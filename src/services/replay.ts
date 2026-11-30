@@ -1,0 +1,39 @@
+import { reactive } from 'vue'
+import type { Evidence, SessionResult, SessionSnapshot } from '../domain/interview'
+import plan01 from './replay/cases/plan-01.json'
+
+interface ReplayCase {
+  title: string
+  source: {
+    synthetic: true
+    mode: 'replay'
+    caseId: string
+    caseVersion: string
+  }
+  snapshots: SessionSnapshot[]
+  result: SessionResult
+  evidence: Evidence[]
+}
+
+export const defaultReplayCase = plan01 as ReplayCase
+
+const frameById = reactive(new Map<string, number>())
+
+export function findReplayCase(sessionId: string) {
+  return defaultReplayCase.snapshots[0].id === sessionId ? defaultReplayCase : undefined
+}
+
+export function replayFrame(replay: ReplayCase) {
+  const frame = frameById.get(replay.snapshots[0].id) ?? 0
+  return replay.snapshots[frame] ?? replay.snapshots[0]
+}
+
+export function advanceReplay(replay: ReplayCase) {
+  const id = replay.snapshots[0].id
+  const next = (frameById.get(id) ?? 0) + 1
+  if (next < replay.snapshots.length) frameById.set(id, next)
+}
+
+export function resetReplay(replay: ReplayCase) {
+  frameById.delete(replay.snapshots[0].id)
+}

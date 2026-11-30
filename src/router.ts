@@ -26,7 +26,10 @@ export const router = createRouter({
     },
     { path: '/:pathMatch(.*)*', redirect: { name: 'setup' } },
   ],
-  scrollBehavior: (_to, _from, savedPosition) => savedPosition ?? { top: 0 },
+  scrollBehavior: (to, _from, savedPosition) => {
+    const turn = to.hash.startsWith('#turn-') ? document.getElementById(to.hash.slice(1)) : null
+    return turn ? { el: turn, top: 12 } : savedPosition ?? { top: 0 }
+  },
 })
 
 router.afterEach((to) => {

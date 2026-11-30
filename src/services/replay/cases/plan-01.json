@@ -1,0 +1,579 @@
+{
+  "title": "科研入门还是工程实践",
+  "source": {
+    "synthetic": true,
+    "mode": "replay",
+    "caseId": "plan-01",
+    "caseVersion": "example-1"
+  },
+  "snapshots": [
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "queued",
+      "stage": "turn",
+      "version": 1,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "比较科研入门和工程实践",
+        "weeklyHours": 8,
+        "maxTurns": 4
+      },
+      "progress": {
+        "currentTopic": null,
+        "coveredTopics": [],
+        "openQuestions": [],
+        "remainingTurns": 4
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "模拟学生",
+          "expertise": "已学程序设计",
+          "knowledgeBoundary": "本人课程基础与时间安排"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "科研训练教师",
+          "expertise": "科研入门",
+          "knowledgeBoundary": "入门实验与复现训练"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "工程实践教师",
+          "expertise": "工程实践",
+          "knowledgeBoundary": "小型软件项目与验收"
+        }
+      ],
+      "turns": []
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 2,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "比较科研入门和工程实践",
+        "weeklyHours": 8,
+        "maxTurns": 4
+      },
+      "progress": {
+        "currentTopic": "方向选择",
+        "coveredTopics": [
+          "方向选择"
+        ],
+        "openQuestions": [
+          "科研入门需要多长的连续时间？"
+        ],
+        "remainingTurns": 3
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "模拟学生",
+          "expertise": "已学程序设计",
+          "knowledgeBoundary": "本人课程基础与时间安排"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "科研训练教师",
+          "expertise": "科研入门",
+          "knowledgeBoundary": "入门实验与复现训练"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "工程实践教师",
+          "expertise": "工程实践",
+          "knowledgeBoundary": "小型软件项目与验收"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "topic": "方向选择",
+          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "decision": {
+            "action": "open",
+            "reason": "先由学生明确目标和时间约束。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "方向选择",
+            "coveredTopics": [
+              "方向选择"
+            ],
+            "openQuestions": [
+              "科研入门需要多长的连续时间？"
+            ],
+            "remainingTurns": 3
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 3,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "比较科研入门和工程实践",
+        "weeklyHours": 8,
+        "maxTurns": 4
+      },
+      "progress": {
+        "currentTopic": "科研训练",
+        "coveredTopics": [
+          "方向选择",
+          "科研训练"
+        ],
+        "openQuestions": [],
+        "remainingTurns": 2
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "模拟学生",
+          "expertise": "已学程序设计",
+          "knowledgeBoundary": "本人课程基础与时间安排"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "科研训练教师",
+          "expertise": "科研入门",
+          "knowledgeBoundary": "入门实验与复现训练"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "工程实践教师",
+          "expertise": "工程实践",
+          "knowledgeBoundary": "小型软件项目与验收"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "topic": "方向选择",
+          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "decision": {
+            "action": "open",
+            "reason": "先由学生明确目标和时间约束。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "方向选择",
+            "coveredTopics": [
+              "方向选择"
+            ],
+            "openQuestions": [
+              "科研入门需要多长的连续时间？"
+            ],
+            "remainingTurns": 3
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "topic": "科研训练",
+          "text": "本案例的复现实验需要连续两小时。能留出这段时间时，可以先做一次复现。",
+          "decision": {
+            "action": "supplement",
+            "reason": "学生未明确能否留出连续时间，科研教师先说明实验要求。",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研训练",
+            "coveredTopics": [
+              "方向选择",
+              "科研训练"
+            ],
+            "openQuestions": [],
+            "remainingTurns": 2
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 4,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "比较科研入门和工程实践",
+        "weeklyHours": 8,
+        "maxTurns": 4
+      },
+      "progress": {
+        "currentTopic": "工程实践",
+        "coveredTopics": [
+          "方向选择",
+          "科研训练",
+          "工程实践"
+        ],
+        "openQuestions": [
+          "工程实践能否拆成小时任务？"
+        ],
+        "remainingTurns": 1
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "模拟学生",
+          "expertise": "已学程序设计",
+          "knowledgeBoundary": "本人课程基础与时间安排"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "科研训练教师",
+          "expertise": "科研入门",
+          "knowledgeBoundary": "入门实验与复现训练"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "工程实践教师",
+          "expertise": "工程实践",
+          "knowledgeBoundary": "小型软件项目与验收"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "topic": "方向选择",
+          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "decision": {
+            "action": "open",
+            "reason": "先由学生明确目标和时间约束。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "方向选择",
+            "coveredTopics": [
+              "方向选择"
+            ],
+            "openQuestions": [
+              "科研入门需要多长的连续时间？"
+            ],
+            "remainingTurns": 3
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "topic": "科研训练",
+          "text": "本案例的复现实验需要连续两小时。能留出这段时间时，可以先做一次复现。",
+          "decision": {
+            "action": "supplement",
+            "reason": "学生未明确能否留出连续时间，科研教师先说明实验要求。",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研训练",
+            "coveredTopics": [
+              "方向选择",
+              "科研训练"
+            ],
+            "openQuestions": [],
+            "remainingTurns": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "stu",
+          "topic": "工程实践",
+          "text": "如果每次只能安排一小时，工程实践能拆开做吗？",
+          "decision": {
+            "action": "ask",
+            "reason": "科研方案有连续时段要求，需要继续比较另一方向。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "工程实践",
+            "coveredTopics": [
+              "方向选择",
+              "科研训练",
+              "工程实践"
+            ],
+            "openQuestions": [
+              "工程实践能否拆成小时任务？"
+            ],
+            "remainingTurns": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "当前关注点",
+              "before": "方向选择",
+              "after": "任务能否分段",
+              "basisTurnId": "t3",
+              "evidenceIds": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "completed",
+      "stage": "done",
+      "version": 8,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "比较科研入门和工程实践",
+        "weeklyHours": 8,
+        "maxTurns": 4
+      },
+      "progress": {
+        "currentTopic": "工程实践",
+        "coveredTopics": [
+          "方向选择",
+          "科研训练",
+          "工程实践"
+        ],
+        "openQuestions": [
+          "需向课程负责人确认验收方式。"
+        ],
+        "remainingTurns": 0
+      },
+      "endReason": "turn_limit",
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "模拟学生",
+          "expertise": "已学程序设计",
+          "knowledgeBoundary": "本人课程基础与时间安排"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "科研训练教师",
+          "expertise": "科研入门",
+          "knowledgeBoundary": "入门实验与复现训练"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "工程实践教师",
+          "expertise": "工程实践",
+          "knowledgeBoundary": "小型软件项目与验收"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "topic": "方向选择",
+          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "decision": {
+            "action": "open",
+            "reason": "先由学生明确目标和时间约束。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "方向选择",
+            "coveredTopics": [
+              "方向选择"
+            ],
+            "openQuestions": [
+              "科研入门需要多长的连续时间？"
+            ],
+            "remainingTurns": 3
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "topic": "科研训练",
+          "text": "本案例的复现实验需要连续两小时。能留出这段时间时，可以先做一次复现。",
+          "decision": {
+            "action": "supplement",
+            "reason": "学生未明确能否留出连续时间，科研教师先说明实验要求。",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研训练",
+            "coveredTopics": [
+              "方向选择",
+              "科研训练"
+            ],
+            "openQuestions": [],
+            "remainingTurns": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "stu",
+          "topic": "工程实践",
+          "text": "如果每次只能安排一小时，工程实践能拆开做吗？",
+          "decision": {
+            "action": "ask",
+            "reason": "科研方案有连续时段要求，需要继续比较另一方向。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "工程实践",
+            "coveredTopics": [
+              "方向选择",
+              "科研训练",
+              "工程实践"
+            ],
+            "openQuestions": [
+              "工程实践能否拆成小时任务？"
+            ],
+            "remainingTurns": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "当前关注点",
+              "before": "方向选择",
+              "after": "任务能否分段",
+              "basisTurnId": "t3",
+              "evidenceIds": []
+            }
+          ]
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "eng",
+          "topic": "工程实践",
+          "text": "如果每次只有一小时，可以先试做一个小功能。选题前再向课程负责人确认验收方式。",
+          "decision": {
+            "action": "supplement",
+            "reason": "请工程教师回应学生刚提出的分段安排问题。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "工程实践",
+            "coveredTopics": [
+              "方向选择",
+              "科研训练",
+              "工程实践"
+            ],
+            "openQuestions": [
+              "需向课程负责人确认验收方式。"
+            ],
+            "remainingTurns": 0
+          },
+          "stateChanges": []
+        }
+      ]
+    }
+  ],
+  "result": {
+    "sessionId": "demo01",
+    "recommendations": [
+      {
+        "id": "a1",
+        "roleId": "res",
+        "turnId": "t2",
+        "text": "先尝试一次复现实验。",
+        "conditions": [
+          "能留出连续两小时"
+        ],
+        "kind": "role_opinion",
+        "evidenceIds": [
+          "e1"
+        ],
+        "pendingChecks": []
+      },
+      {
+        "id": "a2",
+        "roleId": "eng",
+        "turnId": "t4",
+        "text": "先试做一个小功能。",
+        "conditions": [
+          "每次约一小时"
+        ],
+        "kind": "role_opinion",
+        "evidenceIds": [],
+        "pendingChecks": [
+          "需向课程负责人确认验收方式。"
+        ]
+      }
+    ],
+    "openQuestions": [
+      "需向课程负责人确认验收方式。"
+    ],
+    "evidenceIndex": [
+      {
+        "id": "e1",
+        "status": "available",
+        "label": "自拟科研体验任务卡",
+        "locator": "任务一，第 1 段"
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "e1",
+      "status": "available",
+      "label": "自拟科研体验任务卡",
+      "locator": "任务一，第 1 段",
+      "excerpt": "本案例的复现实验需要连续两小时。"
+    }
+  ]
+}

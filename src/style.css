@@ -22,7 +22,7 @@ a {
   color: inherit;
 }
 
-a:focus-visible {
+:is(a, button, summary):focus-visible {
   outline: 3px solid #986023;
   outline-offset: 4px;
 }
@@ -140,6 +140,14 @@ a:focus-visible {
   border-radius: 0.6rem;
 }
 
+button.action {
+  border: 0;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
 .action-primary {
   color: #fff;
   background: var(--accent);
@@ -147,6 +155,26 @@ a:focus-visible {
 
 .action-primary:hover {
   background: #183b33;
+}
+
+.action-secondary {
+  color: var(--accent);
+  background: #e7eee3;
+}
+
+.action-secondary:hover {
+  background: #dbe7d8;
+}
+
+.action-text {
+  color: var(--accent);
+  background: transparent;
+  padding-inline: 0;
+  text-underline-offset: 0.22em;
+}
+
+.action-text:hover {
+  text-decoration: underline;
 }
 
 .back-link {
@@ -157,4 +185,203 @@ a:focus-visible {
 .back-link:hover,
 .wordmark:hover {
   text-decoration: underline;
+}
+
+.case-meta,
+.muted,
+.data-list dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.configuration-panel,
+.replay-progress,
+.result-overview,
+.teacher-result {
+  margin-bottom: 1rem;
+}
+
+summary {
+  padding-block: 0.2rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.replay-progress details {
+  margin-top: 0.55rem;
+}
+
+.section-heading,
+.playback-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.section-heading {
+  justify-content: space-between;
+}
+
+.section-heading h2,
+.playback-controls .action {
+  margin: 0;
+}
+
+.section-heading span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.progress-meter {
+  display: block;
+  width: 100%;
+  height: 0.65rem;
+  margin: 0.65rem 0;
+  accent-color: var(--accent);
+}
+
+.playback-controls {
+  margin-block: 1rem;
+}
+
+.data-list {
+  display: grid;
+  gap: 0.55rem;
+  margin-block: 0.6rem;
+}
+
+.data-list dd {
+  margin: 0;
+}
+
+.compact-list {
+  margin-block: 0.25rem;
+  padding-inline-start: 1.25em;
+}
+
+.role-list,
+.evidence-links,
+.timeline {
+  list-style: none;
+  padding: 0;
+}
+
+.role-list {
+  margin-bottom: 0;
+}
+
+.role-list li {
+  display: grid;
+  padding-block: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.timeline {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.turn {
+  scroll-margin-top: 1rem;
+}
+
+.turn-student {
+  background: #edf1e7;
+}
+
+.panel .turn-text {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.turn h2:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0.2em;
+}
+
+.turn-details {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.turn-details h3,
+.recommendation h3 {
+  margin: 0.85rem 0 0.25rem;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.turn-details .decision-action {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.result-overview p {
+  margin-block: 0.2rem;
+}
+
+.recommendation {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.recommendation h3 {
+  margin-top: 0.25rem;
+}
+
+.panel .verification-note {
+  color: #7b4b21;
+}
+
+.evidence-links {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.6rem;
+}
+
+.evidence-link {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.2rem 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: #f0f3ea;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.evidence-dialog {
+  width: min(33rem, calc(100vw - 2rem));
+  max-height: 85vh;
+  max-height: 85dvh;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: inherit;
+}
+
+.evidence-dialog::backdrop {
+  background: rgb(18 34 27 / 55%);
+}
+
+.dialog-body h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.dialog-body blockquote {
+  margin: 1rem 0 0.3rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid #aebeb1;
 }

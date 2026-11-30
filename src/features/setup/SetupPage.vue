@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import { defaultReplayCase, resetReplay } from '../../services/replay'
+
+const { id: replayId, config } = defaultReplayCase.snapshots[0]
 </script>
 
 <template>
@@ -12,12 +15,17 @@ import { RouterLink } from 'vue-router'
     <div class="entry-list">
       <section class="panel panel-primary" aria-labelledby="replay-title">
         <h2 id="replay-title">离线演示</h2>
-        <p>科研入门或工程实践</p>
+        <p>{{ defaultReplayCase.title }}</p>
+        <p class="case-meta">
+          {{ config.major }} · 大学 {{ config.grade }} 年级 · 每周 {{ config.weeklyHours }} 小时 ·
+          {{ config.maxTurns }} 轮访谈
+        </p>
         <RouterLink
           class="action action-primary"
-          :to="{ name: 'interview', params: { mode: 'replay', id: 'demo01' } }"
+          :to="{ name: 'interview', params: { mode: 'replay', id: replayId } }"
+          @click="resetReplay(defaultReplayCase)"
         >
-          预览圆桌页面
+          打开离线演示
           <span aria-hidden="true">→</span>
         </RouterLink>
       </section>
