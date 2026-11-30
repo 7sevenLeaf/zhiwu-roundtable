@@ -1,0 +1,11 @@
+/node_modules/
+/dist/
+/.env
+/.env.*
+/*.pdf
+/*.docx
+/*.zip
+/data/
+/data_intake/
+/fidelity_check/
+/硅基被试数字人行为忠实度_研究方案与首轮实测
