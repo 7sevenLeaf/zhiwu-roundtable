@@ -8,17 +8,17 @@ export const router = createRouter({
       path: '/setup',
       name: 'setup',
       component: () => import('./features/setup/SetupPage.vue'),
-      meta: { title: '访谈配置' },
+      meta: { title: '新建圆桌' },
     },
     {
-      path: '/interviews/:mode(live|replay)/:id',
+      path: '/interviews/:mode(live|replay|local)/:id',
       name: 'interview',
       component: () => import('./features/interview/InterviewPage.vue'),
       props: true,
-      meta: { title: '圆桌访谈' },
+      meta: { title: '圆桌对话' },
     },
     {
-      path: '/interviews/:mode(live|replay)/:id/result',
+      path: '/interviews/:mode(live|replay|local)/:id/result',
       name: 'result',
       component: () => import('./features/result/ResultPage.vue'),
       props: true,
@@ -28,7 +28,7 @@ export const router = createRouter({
   ],
   scrollBehavior: (to, _from, savedPosition) => {
     const turn = to.hash.startsWith('#turn-') ? document.getElementById(to.hash.slice(1)) : null
-    return turn ? { el: turn, top: 12 } : savedPosition ?? { top: 0 }
+    return turn ? { el: turn, top: 80 } : savedPosition ?? { top: 0 }
   },
 })
 

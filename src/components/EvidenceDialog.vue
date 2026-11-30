@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, useId } from 'vue'
+import { ArrowRight, X } from 'reicon-vue'
 import type { Evidence } from '../domain/interview'
 import { liveMessage } from '../services/live'
 import { openPublicSource } from '../services/platform'
+import AppIcon from './AppIcon.vue'
 
 const headingId = useId()
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -55,21 +57,24 @@ defineExpose({ open })
 <template>
   <dialog ref="dialog" class="evidence-dialog" :aria-labelledby="headingId" @close="restoreFocus">
     <div v-if="selected" class="dialog-body">
-      <h2 :id="headingId">{{ selected.label || '引用资料' }}</h2>
-      <p v-if="loading" role="status">正在读取资料。</p>
-      <p v-else-if="message" role="alert">{{ message }}</p>
-      <template v-else-if="selected.status === 'available'">
-        <p v-if="selected.locator" class="muted">{{ selected.locator }}</p>
-        <blockquote v-if="selected.excerpt">{{ selected.excerpt }}</blockquote>
-        <button v-if="selected.sourceUrl" type="button" class="action action-text" @click="openSource(selected.sourceUrl)">
-          用浏览器打开资料
+      <div class="top-nav">
+        <h2 :id="headingId">{{ selected.label || '引用资料' }}</h2>
+        <button ref="closeButton" type="button" class="btn-inline" aria-label="关闭资料" @click="close">
+          <AppIcon :icon="X" />
         </button>
-        <p v-if="selected.exportStatus === 'restricted'" class="case-meta">可查看，导出受限。</p>
+      </div>
+      <p v-if="loading" class="meta-text" role="status">正在读取资料…</p>
+      <p v-else-if="message" class="field-error" role="alert">{{ message }}</p>
+      <template v-else-if="selected.status === 'available'">
+        <p v-if="selected.locator" class="meta-text">{{ selected.locator }}</p>
+        <blockquote v-if="selected.excerpt">{{ selected.excerpt }}</blockquote>
+        <button v-if="selected.sourceUrl" type="button" class="btn-inline btn-inline-accent" @click="openSource(selected.sourceUrl)">
+          <span>用浏览器打开资料</span>
+          <AppIcon :icon="ArrowRight" />
+        </button>
+        <p v-if="selected.exportStatus === 'restricted'" class="meta-text">可查看，导出受限</p>
       </template>
-      <p v-else>{{ selected.status === 'restricted' ? '此资料查看受限。' : '此资料待核实。' }}</p>
-      <button ref="closeButton" type="button" class="action action-secondary" @click="close">
-        关闭资料
-      </button>
+      <p v-else class="body-text">{{ selected.status === 'restricted' ? '此资料查看受限。' : '此资料待核实。' }}</p>
     </div>
   </dialog>
 </template>

@@ -43,6 +43,11 @@ export function closeDetail() {
     dialog.close()
     return true
   }
+  const sidebarClose = document.querySelector<HTMLButtonElement>('[data-sidebar-close]')
+  if (sidebarClose) {
+    sidebarClose.click()
+    return true
+  }
   const expanded = document.querySelector<HTMLButtonElement>('[data-turn-detail][aria-expanded="true"]')
   if (!expanded) return false
   expanded.click()

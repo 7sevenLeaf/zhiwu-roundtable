@@ -3,7 +3,7 @@ import type { Evidence, SessionResult, SessionSnapshot } from '../domain/intervi
 import { readExport } from '../domain/validateInterview'
 import plan01 from './replay/cases/plan-01.json'
 
-interface ReplayCase {
+export interface ReplayCase {
   title: string
   source: {
     synthetic: true
@@ -25,7 +25,11 @@ export function findReplayCase(sessionId: string) {
 }
 
 export function replayFrame(replay: ReplayCase) {
-  const frame = frameById.get(replay.snapshots[0].id) ?? 0
+  const id = replay.snapshots[0].id
+  if (!frameById.has(id) && replay.snapshots.length > 1) {
+    frameById.set(id, 1)
+  }
+  const frame = frameById.get(id) ?? 0
   return replay.snapshots[frame] ?? replay.snapshots[0]
 }
 
@@ -35,8 +39,10 @@ export function advanceReplay(replay: ReplayCase) {
   if (next < replay.snapshots.length) frameById.set(id, next)
 }
 
-export function resetReplay(replay: ReplayCase) {
-  frameById.delete(replay.snapshots[0].id)
+export function resetReplay(replay: ReplayCase, startAtFirstTurn = true) {
+  const id = replay.snapshots[0].id
+  if (startAtFirstTurn && replay.snapshots.length > 1) frameById.set(id, 1)
+  else frameById.delete(id)
 }
 
 export function getReplayExport(replay: ReplayCase) {

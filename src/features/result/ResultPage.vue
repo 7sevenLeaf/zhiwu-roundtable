@@ -1,40 +1,62 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { ArrowLeft, ArrowRight, Download } from 'reicon-vue'
+import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import type { Evidence, Recommendation, SessionResult } from '../../domain/interview'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
+import { resetHeaderState } from '../../services/headerState'
 import {
   getLiveEvidence, getLiveExport, getLiveResult, getLiveSnapshot, latestLiveSnapshot,
   LiveError, liveMessage, rememberLiveSnapshot,
 } from '../../services/live'
 import { closeDetail, foreground, online } from '../../services/platform'
+import { findProject, getLocalExport, getLocalSimulation, getLocalSnapshot } from '../../services/projects'
 import { findReplayCase, getReplayExport, replayFrame } from '../../services/replay'
 
 const props = defineProps<{
-  mode: 'live' | 'replay'
+  mode: 'live' | 'replay' | 'local'
   id: string
 }>()
 
 const router = useRouter()
 const replay = computed(() => props.mode === 'replay' ? findReplayCase(props.id) : undefined)
+const localSim = computed(() => props.mode === 'local' ? getLocalSimulation(props.id) : undefined)
 const liveResult = ref<SessionResult>()
 const loading = ref(false)
 const message = ref('')
 const exporting = ref(false)
 const exportMessage = ref('')
-const snapshot = computed(() => replay.value ? replayFrame(replay.value)
-  : props.mode === 'live' && latestLiveSnapshot.value?.id === props.id ? latestLiveSnapshot.value : undefined)
-const result = computed(() => replay.value?.result ?? (liveResult.value?.sessionId === props.id ? liveResult.value : undefined))
+const activeTeacher = ref<'all' | string>('all')
+const intentRecId = ref<string>()
+const nearRecIds = ref(new Set<string>())
+let recObserver: IntersectionObserver | undefined
+
+const snapshot = computed(() => {
+  if (replay.value) return replayFrame(replay.value)
+  if (localSim.value) return getLocalSnapshot(props.id)
+  return props.mode === 'live' && latestLiveSnapshot.value?.id === props.id ? latestLiveSnapshot.value : undefined
+})
+const result = computed(() => {
+  if (replay.value) return replay.value.result
+  if (localSim.value) return localSim.value.result
+  return liveResult.value?.sessionId === props.id ? liveResult.value : undefined
+})
+const evidencePool = computed(() => replay.value?.evidence ?? localSim.value?.evidence ?? result.value?.evidenceIndex ?? [])
 const completed = computed(() => snapshot.value?.status === 'completed')
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
 const teachers = computed(() =>
-  snapshot.value?.roles.filter((role) => role.type === 'teacher').map((role) => ({
+  snapshot.value?.roles.filter((role) => role.type === 'teacher').map((role, index) => ({
     ...role,
+    avatarClass: index === 1 ? 'avatar-teacher-b' : 'avatar-teacher-a',
     recommendations: result.value?.recommendations.filter((item) => item.roleId === role.id) ?? [],
   })) ?? [],
+)
+const visibleTeachers = computed(() =>
+  activeTeacher.value === 'all' ? teachers.value : teachers.value.filter((teacher) => teacher.id === activeTeacher.value),
 )
 
 const recommendationTypes: Record<Recommendation['kind'], string> = {
@@ -46,9 +68,41 @@ const recommendationTypes: Record<Recommendation['kind'], string> = {
 let readGeneration = 0
 let reading = false
 let disposed = false
+
+function observeRecommendations() {
+  recObserver?.disconnect()
+  if (typeof IntersectionObserver === 'undefined') return
+  recObserver = new IntersectionObserver(
+    (entries) => {
+      const next = new Set(nearRecIds.value)
+      for (const entry of entries) {
+        const id = entry.target.getAttribute('data-rec-id')
+        if (!id) continue
+        if (entry.isIntersecting) next.add(id)
+        else next.delete(id)
+      }
+      nearRecIds.value = next
+    },
+    { rootMargin: '-20% 0px -20% 0px', threshold: 0.05 },
+  )
+  document.querySelectorAll('[data-rec-id]').forEach((el) => recObserver?.observe(el))
+}
+
+watch(
+  () => [props.mode, props.id] as const,
+  () => {
+    const title = findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '访谈结果'
+    const modeLabel = props.mode === 'replay' ? '演示回放' : props.mode === 'local' ? '本地模拟' : '实时生成'
+    resetHeaderState(`${title} · 结果`, modeLabel)
+  },
+  { immediate: true },
+)
+
+onMounted(observeRecommendations)
 onUnmounted(() => {
   disposed = true
   readGeneration++
+  recObserver?.disconnect()
 })
 
 async function loadResult(ticket = ++readGeneration) {
@@ -82,6 +136,10 @@ async function loadResult(ticket = ++readGeneration) {
 }
 
 watch([() => props.mode, () => props.id, online, foreground], () => { void loadResult() }, { immediate: true })
+watch([visibleTeachers, completed], async () => {
+  await nextTick()
+  observeRecommendations()
+})
 
 function openEvidence(source: Evidence, event: MouseEvent) {
   const id = props.id
@@ -99,13 +157,17 @@ async function exportResult() {
   exporting.value = true
   exportMessage.value = ''
   try {
-    const file = replay.value ? getReplayExport(replay.value) : await getLiveExport(id, result.value?.evidenceIndex ?? [])
+    const file = replay.value
+      ? getReplayExport(replay.value)
+      : localSim.value
+        ? getLocalExport(id)
+        : await getLiveExport(id, result.value?.evidenceIndex ?? [])
     if (disposed || props.id !== id || props.mode !== mode) return
     const outcome = await shareInterview(file)
     exportMessage.value = {
-      canceled: '已取消分享，可以重新导出。',
-      downloaded: '已开始下载 JSON。',
-      shared: '已交给系统分享。',
+      canceled: '已取消分享',
+      downloaded: '已开始下载 JSON',
+      shared: '已交给系统分享',
     }[outcome]
   } catch (error) {
     exportMessage.value = error instanceof ExportFileError ? error.message : liveMessage(error)
@@ -116,91 +178,140 @@ async function exportResult() {
 </script>
 
 <template>
-  <section aria-labelledby="result-title">
-    <RouterLink v-slot="{ href, navigate }" custom :to="{ name: 'interview', params: { mode, id } }">
-      <a class="back-link" :href="href" @click="closeDetail() ? $event.preventDefault() : navigate($event)">
-        <span aria-hidden="true">←</span> 返回圆桌
-      </a>
-    </RouterLink>
-
-    <div class="page-heading">
-      <p class="mode-label">{{ mode === 'replay' ? '演示回放' : '实时生成' }}</p>
-      <h1 id="result-title">访谈结果</h1>
+  <section class="result-stage" aria-labelledby="result-title">
+    <div class="top-nav">
+      <RouterLink v-slot="{ href, navigate }" custom :to="{ name: 'interview', params: { mode, id } }">
+        <a class="back-link" :href="href" @click="closeDetail() ? $event.preventDefault() : navigate($event)">
+          <AppIcon :icon="ArrowLeft" />
+          <span>返回对话</span>
+        </a>
+      </RouterLink>
+      <span v-if="completed && snapshot" class="meta-text">
+        {{ snapshot.endReason === 'turn_limit' ? '已达设定轮次' : '主要议题已收敛' }}
+      </span>
     </div>
 
-    <div v-if="message" class="panel notice">
-      <p role="alert">{{ message }}</p>
-      <button type="button" class="action action-secondary" :disabled="!online" @click="() => loadResult()">重新读取结果</button>
+    <div class="page-header">
+      <h1 id="result-title">访谈结果</h1>
+      <p v-if="snapshot" class="body-text">{{ snapshot.config.goal }}</p>
+    </div>
+
+    <div v-if="message" class="notice-text">
+      <p class="field-error" role="alert">{{ message }}</p>
+      <div>
+        <button type="button" class="btn btn-secondary" :disabled="!online" @click="() => loadResult()">重新读取</button>
+      </div>
     </div>
 
     <template v-if="completed && result && snapshot">
-      <div class="result-overview">
-        <p>{{ replay?.title || snapshot.config.goal }}</p>
-        <p class="case-meta">
-          <template v-if="replay">案例 {{ replay.source.caseId }} · 版本 {{ replay.source.caseVersion }} · </template>
-          {{ snapshot.endReason === 'turn_limit' ? '达到话轮上限' : '主要议题已讨论' }}
-        </p>
+      <div v-if="teachers.length > 1" class="filter-tabs" role="group" aria-label="按教师筛选">
+        <button
+          type="button"
+          class="filter-tab"
+          :aria-pressed="activeTeacher === 'all'"
+          @click="activeTeacher = 'all'"
+        >全部教师</button>
+        <button
+          v-for="teacher in teachers"
+          :key="teacher.id"
+          type="button"
+          class="filter-tab"
+          :aria-pressed="activeTeacher === teacher.id"
+          @click="activeTeacher = teacher.id"
+        >{{ teacher.name }}</button>
       </div>
 
       <section
-        v-for="teacher in teachers"
+        v-for="teacher in visibleTeachers"
         :key="teacher.id"
-        class="panel teacher-result"
+        class="section-stack"
         :aria-labelledby="`teacher-${teacher.id}`"
       >
-        <h2 :id="`teacher-${teacher.id}`">{{ teacher.name }}</h2>
-        <p class="case-meta">{{ teacher.expertise }}</p>
-        <p v-if="!teacher.recommendations.length">本场暂无该教师的建议。</p>
-        <article v-for="item in teacher.recommendations" :key="item.id" class="recommendation">
-          <p class="case-meta">{{ recommendationTypes[item.kind] }}</p>
-          <h3>{{ item.text }}</h3>
-          <dl class="data-list">
-            <div><dt>适用条件</dt><dd>{{ item.conditions.join('、') || '暂无记录' }}</dd></div>
-            <div v-if="item.pendingChecks.length">
-              <dt>待核实事项</dt>
-              <dd>
-                <ul class="compact-list">
-                  <li v-for="check in item.pendingChecks" :key="check">{{ check }}</li>
-                </ul>
-              </dd>
+        <div class="msg-author">
+          <span class="avatar-circle" :class="teacher.avatarClass" aria-hidden="true">
+            {{ teacher.name.slice(0, 1) || '师' }}
+          </span>
+          <div class="msg-author-text">
+            <h2 :id="`teacher-${teacher.id}`">{{ teacher.name }}</h2>
+            <span class="meta-text">{{ teacher.expertise }}</span>
+          </div>
+        </div>
+
+        <p v-if="!teacher.recommendations.length" class="meta-text">暂无建议</p>
+
+        <div v-else class="recommendation-list">
+          <article
+            v-for="item in teacher.recommendations"
+            :key="item.id"
+            :data-rec-id="item.id"
+            :data-intent-active="intentRecId === item.id || nearRecIds.has(item.id)"
+            class="recommendation-item intent-zone"
+            @click="intentRecId = item.id"
+          >
+            <div class="recommendation-head">
+              <span class="meta-text">{{ recommendationTypes[item.kind] }}</span>
+              <RouterLink
+                class="btn-inline btn-inline-accent intent-reveal"
+                :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${item.turnId}` }"
+              >
+                <span>第 {{ turnNumbers.get(item.turnId) }} 轮</span>
+                <AppIcon :icon="ArrowRight" />
+              </RouterLink>
             </div>
-          </dl>
-          <EvidenceLinks
-            v-if="item.evidenceIds.length"
-            :ids="item.evidenceIds"
-            :evidence="replay?.evidence ?? result.evidenceIndex"
-            :remote="!replay"
-            @open="openEvidence"
-          />
-          <p v-else class="verification-note">依据待核实</p>
-          <RouterLink
-            class="action action-text"
-            :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${item.turnId}` }"
-          >返回第 {{ turnNumbers.get(item.turnId) }} 轮发言 <span aria-hidden="true">→</span></RouterLink>
-        </article>
+
+            <h3>{{ item.text }}</h3>
+
+            <p class="meta-text">适用条件：{{ item.conditions.join('、') || '暂无记录' }}</p>
+
+            <div v-if="item.pendingChecks.length" class="detail-block">
+              <span class="meta-text">待核实事项</span>
+              <ul class="plain-list">
+                <li v-for="check in item.pendingChecks" :key="check" class="meta-text">{{ check }}</li>
+              </ul>
+            </div>
+
+            <EvidenceLinks
+              v-if="item.evidenceIds.length"
+              :ids="item.evidenceIds"
+              :evidence="evidencePool"
+              :remote="mode === 'live'"
+              @open="openEvidence"
+            />
+            <p v-else class="accent-value" style="margin: 0; font-size: 14px">依据待核实</p>
+          </article>
+        </div>
       </section>
 
-      <section class="panel" aria-labelledby="open-questions">
-        <h2 id="open-questions">仍待核实的问题</h2>
-        <ul v-if="result.openQuestions.length" class="compact-list">
-          <li v-for="question in result.openQuestions" :key="question">{{ question }}</li>
+      <section class="section-stack" aria-labelledby="open-questions">
+        <div class="top-nav">
+          <h2 id="open-questions">仍待核实的问题</h2>
+          <span class="accent-value" style="font-size: 14px">{{ result.openQuestions.length }} 项</span>
+        </div>
+        <ul v-if="result.openQuestions.length" class="plain-list">
+          <li v-for="question in result.openQuestions" :key="question" class="body-text">{{ question }}</li>
         </ul>
-        <p v-else>暂无待核实的问题。</p>
+        <p v-else class="meta-text">暂无</p>
       </section>
-      <div class="export-actions">
-        <button type="button" class="action action-primary" :disabled="exporting || (mode === 'live' && !online)" @click="exportResult">
-          {{ exporting ? '正在准备导出' : '导出 JSON' }}
+
+      <section class="section-stack">
+        <button
+          type="button"
+          class="btn btn-primary btn-block"
+          :disabled="exporting || (mode === 'live' && !online)"
+          @click="exportResult"
+        >
+          <AppIcon :icon="Download" />
+          <span>{{ exporting ? '正在导出' : '导出 JSON' }}</span>
         </button>
-        <p v-if="mode === 'live' && !online" role="status">联网后可读取本场的导出文件。</p>
-        <p v-if="exportMessage" role="status">{{ exportMessage }}</p>
-      </div>
+        <p v-if="mode === 'live' && !online" class="meta-text" role="status">联网后可导出</p>
+        <p v-if="exportMessage" class="meta-text" role="status">{{ exportMessage }}</p>
+      </section>
+
       <EvidenceDialog ref="evidenceDialog" />
     </template>
 
-    <div v-else-if="!message" class="panel" role="status">
-      <p v-if="mode === 'live'">{{ !online ? '联网后可读取实时访谈结果。' : loading ? '正在读取访谈结果。' : '等待读取访谈结果。' }}</p>
-      <p v-else-if="replay">完成回放后即可查看教师建议与证据。</p>
-      <p v-else>找不到此离线案例。请返回配置页选择案例。</p>
-    </div>
+    <p v-else-if="!message" class="meta-text" role="status">
+      {{ mode === 'live' ? (!online ? '联网后读取结果' : loading ? '正在读取结果…' : '等待读取结果…') : '完成全部轮次后即可查看结果。' }}
+    </p>
   </section>
 </template>
