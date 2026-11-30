@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import type { Evidence, SessionResult, SessionSnapshot } from '../domain/interview'
+import { readExport } from '../domain/validateInterview'
 import plan01 from './replay/cases/plan-01.json'
 
 interface ReplayCase {
@@ -36,4 +37,18 @@ export function advanceReplay(replay: ReplayCase) {
 
 export function resetReplay(replay: ReplayCase) {
   frameById.delete(replay.snapshots[0].id)
+}
+
+export function getReplayExport(replay: ReplayCase) {
+  const { schemaVersion, roles, turns, ...session } = replayFrame(replay)
+  return readExport({
+    schemaVersion,
+    exportedAt: new Date().toISOString(),
+    source: replay.source,
+    session,
+    roles,
+    turns,
+    result: replay.result,
+    evidence: replay.evidence,
+  }, session.id, 'replay')
 }

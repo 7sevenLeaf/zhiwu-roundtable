@@ -22,7 +22,7 @@ a {
   color: inherit;
 }
 
-:is(a, button, summary):focus-visible {
+:is(a, button, summary, input, textarea, select):focus-visible {
   outline: 3px solid #986023;
   outline-offset: 4px;
 }
@@ -384,4 +384,79 @@ summary {
   margin: 1rem 0 0.3rem;
   padding-inline-start: 1rem;
   border-inline-start: 3px solid #aebeb1;
+}
+
+.setup-form,
+.setup-form fieldset,
+.form-field {
+  display: grid;
+  gap: 0.4rem;
+  min-inline-size: 0;
+}
+
+.setup-form {
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.setup-form fieldset {
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+
+.setup-form legend {
+  padding-inline: 0.3rem;
+  font-weight: 650;
+}
+
+.setup-form :is(input, textarea, select) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #a9b8a8;
+  border-radius: 0.45rem;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+
+.setup-form textarea {
+  resize: vertical;
+}
+
+.setup-form [aria-invalid="true"] {
+  border-color: #a74535;
+}
+
+.panel .field-error,
+.field-error {
+  color: #923a2c;
+  font-size: 0.9rem;
+}
+
+.role-preview p {
+  overflow-wrap: anywhere;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.notice {
+  margin-block: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.live-status {
+  margin: 0;
+  color: var(--muted);
+}
+
+.export-actions {
+  padding-bottom: 0.6rem;
 }

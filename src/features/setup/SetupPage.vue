@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import { defaultReplayCase, resetReplay } from '../../services/replay'
+import LiveSetup from './LiveSetup.vue'
 
 const { id: replayId, config } = defaultReplayCase.snapshots[0]
 </script>
@@ -30,10 +31,7 @@ const { id: replayId, config } = defaultReplayCase.snapshots[0]
         </RouterLink>
       </section>
 
-      <section class="panel" aria-labelledby="live-title">
-        <h2 id="live-title">实时访谈</h2>
-        <p>场景配置与实时连接待接入。</p>
-      </section>
+      <LiveSetup />
     </div>
   </section>
 </template>

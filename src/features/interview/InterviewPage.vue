@@ -4,8 +4,11 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
-import type { Turn } from '../../domain/interview'
+import type { Evidence, Turn } from '../../domain/interview'
+import { getLiveEvidence } from '../../services/live'
+import { closeDetail, online } from '../../services/platform'
 import { advanceReplay, findReplayCase, replayFrame, resetReplay } from '../../services/replay'
+import { useLiveInterview } from './useLiveInterview'
 
 const props = defineProps<{
   mode: 'live' | 'replay'
@@ -15,7 +18,9 @@ const props = defineProps<{
 const route = useRoute()
 const router = useRouter()
 const replay = computed(() => props.mode === 'replay' ? findReplayCase(props.id) : undefined)
-const snapshot = computed(() => replay.value && replayFrame(replay.value))
+const live = useLiveInterview(computed(() => props.mode === 'live' ? props.id : undefined))
+const { warning, loading, resuming } = live
+const snapshot = computed(() => replay.value ? replayFrame(replay.value) : live.snapshot.value)
 const completed = computed(() => snapshot.value?.status === 'completed')
 const roles = computed(() => new Map(snapshot.value?.roles.map((role) => [role.id, role])))
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
@@ -29,6 +34,19 @@ const actions: Record<Turn['decision']['action'], string> = {
   ask: '学生追问',
   supplement: '教师补充',
   switch_topic: '切换议题',
+}
+
+const liveStatus = computed(() => {
+  if (snapshot.value?.status === 'queued') return '正在排队'
+  if (snapshot.value?.stage === 'finalize') return '正在整理结果'
+  if (snapshot.value?.status === 'completed') return '访谈已完成'
+  return '正在生成发言'
+})
+
+function openEvidence(item: Evidence, event: MouseEvent) {
+  const sessionId = props.id
+  const load = props.mode === 'live' ? () => getLiveEvidence(sessionId, item.id) : undefined
+  void evidenceDialog.value?.open(item, event, load)
 }
 
 function pause() {
@@ -92,9 +110,9 @@ function pauseWhenHidden() {
 }
 
 watch(
-  () => [props.id, props.mode, route.hash] as const,
+  () => [props.id, props.mode, route.hash, Boolean(snapshot.value)] as const,
   async ([, , hash]) => {
-    pause()
+    if (!replay.value || hash) pause()
     const turnId = hash.startsWith('#turn-') ? hash.slice(6) : undefined
     selectedTurn.value = turnId && turnNumbers.value.has(turnId) ? turnId : undefined
     if (turnId && selectedTurn.value === turnId) {
@@ -114,8 +132,10 @@ onUnmounted(() => {
 
 <template>
   <section aria-labelledby="interview-title">
-    <RouterLink class="back-link" :to="{ name: 'setup' }">
-      <span aria-hidden="true">←</span> 返回配置
+    <RouterLink v-slot="{ href, navigate }" custom :to="{ name: 'setup' }">
+      <a class="back-link" :href="href" @click="closeDetail() ? $event.preventDefault() : navigate($event)">
+        <span aria-hidden="true">←</span> 返回配置
+      </a>
     </RouterLink>
 
     <div class="page-heading">
@@ -123,10 +143,15 @@ onUnmounted(() => {
       <h1 id="interview-title">圆桌访谈</h1>
     </div>
 
-    <template v-if="snapshot && replay">
+    <div v-if="mode === 'live' && (!online || warning)" class="panel notice" role="status">
+      <p>{{ online ? warning : '网络已断开。联网后将查询原场次，已加载的发言可以继续查看。' }}</p>
+      <button v-if="online" type="button" class="action action-secondary" @click="live.refresh">重新查询</button>
+    </div>
+
+    <template v-if="snapshot">
       <details class="panel configuration-panel">
-        <summary>{{ replay.title }}</summary>
-        <p class="case-meta">案例 {{ replay.source.caseId }} · 版本 {{ replay.source.caseVersion }}</p>
+        <summary>{{ replay?.title || '本场配置与角色' }}</summary>
+        <p v-if="replay" class="case-meta">案例 {{ replay.source.caseId }} · 版本 {{ replay.source.caseVersion }}</p>
         <dl class="data-list">
           <div><dt>学生背景</dt><dd>{{ snapshot.config.major }} · 大学 {{ snapshot.config.grade }} 年级</dd></div>
           <div><dt>规划目标</dt><dd>{{ snapshot.config.goal }}</dd></div>
@@ -152,7 +177,10 @@ onUnmounted(() => {
           :max="snapshot.config.maxTurns"
           aria-label="回放话轮进度"
         />
-        <p>{{ snapshot.progress.currentTopic || '准备回放' }} · 剩余 {{ snapshot.progress.remainingTurns }} 轮</p>
+        <p>
+          {{ snapshot.progress.currentTopic || (replay ? '准备回放' : '等待发言') }} ·
+          剩余 {{ snapshot.progress.remainingTurns }} 轮
+        </p>
         <details>
           <summary>查看最新进度详情</summary>
           <ProgressDetails :progress="snapshot.progress" />
@@ -164,14 +192,25 @@ onUnmounted(() => {
           <RouterLink class="action action-primary" :to="{ name: 'result', params: { mode, id } }">
             查看访谈结果 <span aria-hidden="true">→</span>
           </RouterLink>
-          <button type="button" class="action action-secondary" @click="restart">从头重播</button>
+          <button v-if="replay" type="button" class="action action-secondary" @click="restart">从头重播</button>
         </template>
-        <template v-else>
+        <template v-else-if="replay">
           <button type="button" class="action action-primary" @click="playing ? pause() : play()">
             {{ playing ? '暂停播放' : snapshot.turns.length ? '继续播放' : '开始播放' }}
           </button>
           <button type="button" class="action action-secondary" @click="step">下一轮</button>
         </template>
+        <div v-else-if="snapshot.failure" class="notice">
+          <p role="alert">在{{ snapshot.failure.stage === 'finalize' ? '整理结果' : '生成话轮' }}时失败。{{ snapshot.failure.message }}</p>
+          <button
+            v-if="snapshot.failure.retryable"
+            type="button" class="action action-secondary" :disabled="resuming || !online" @click="live.resume"
+          >{{ resuming ? '正在恢复' : '继续本场访谈' }}</button>
+          <RouterLink v-else class="action action-secondary" :to="{ name: 'setup', query: { repeat: snapshot.id } }">
+            用同配置新建一场
+          </RouterLink>
+        </div>
+        <p v-else class="live-status" role="status">{{ liveStatus }}</p>
         <button
           v-if="snapshot.turns.length"
           type="button"
@@ -194,6 +233,7 @@ onUnmounted(() => {
           <button
             type="button"
             class="action action-text"
+            data-turn-detail
             :aria-expanded="selectedTurn === turn.id"
             :aria-controls="`details-${turn.id}`"
             @click="toggleDetails(turn.id)"
@@ -205,8 +245,9 @@ onUnmounted(() => {
             <p>{{ turn.decision.reason }}</p>
             <EvidenceLinks
               :ids="turn.decision.evidenceIds"
-              :evidence="replay.evidence"
-              @open="(item, event) => evidenceDialog?.open(item, event)"
+              :evidence="replay?.evidence || []"
+              :remote="!replay"
+              @open="openEvidence"
             />
             <h3>本轮结束时的进度</h3>
             <ProgressDetails :progress="turn.progressAfter" />
@@ -225,8 +266,9 @@ onUnmounted(() => {
                 <p v-else>依据见本轮发言。</p>
                 <EvidenceLinks
                   :ids="change.evidenceIds"
-                  :evidence="replay.evidence"
-                  @open="(item, event) => evidenceDialog?.open(item, event)"
+                  :evidence="replay?.evidence || []"
+                  :remote="!replay"
+                  @open="openEvidence"
                 />
               </li>
             </ul>
@@ -236,8 +278,13 @@ onUnmounted(() => {
       <EvidenceDialog ref="evidenceDialog" />
     </template>
 
-    <div v-else class="panel">
-      <p>{{ mode === 'replay' ? '找不到此离线案例。请返回配置页选择案例。' : '实时访谈数据待接入。' }}</p>
+    <div v-else-if="mode === 'replay' || (online && !warning)" class="panel">
+      <p role="status">
+        {{ mode === 'replay' ? '找不到此离线案例。请返回配置页选择案例。' : loading ? '正在查询场次。' : '等待查询场次。' }}
+      </p>
     </div>
+    <RouterLink v-if="mode === 'live' && !snapshot && !online" class="action action-secondary" :to="{ name: 'setup' }">
+      返回首页观看离线演示
+    </RouterLink>
   </section>
 </template>

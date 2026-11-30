@@ -1,9 +1,24 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { App } from '@capacitor/app'
+import { onMounted, ref, watch } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { clearExpiredExports } from './services/exportInterview'
+import { closeDetail, observePlatform } from './services/platform'
 
 const route = useRoute()
+const router = useRouter()
 const mainContent = ref<HTMLElement | null>(null)
+
+onMounted(() => {
+  void clearExpiredExports()
+  void observePlatform((canGoBack) => {
+    if (closeDetail()) return
+    if (canGoBack) router.back()
+    else if (route.name === 'result') void router.replace({ name: 'interview', params: route.params })
+    else if (route.name !== 'setup') void router.replace({ name: 'setup' })
+    else void App.exitApp()
+  }).catch(() => {})
+})
 
 watch(
   () => route.path,
