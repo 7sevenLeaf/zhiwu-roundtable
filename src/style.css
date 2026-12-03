@@ -1600,6 +1600,12 @@ h3 {
   background: var(--bg);
 }
 
+.recommendation-item > h3 {
+  font-size: 24px;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
 .rec-tone-dark,
 .rec-tone-accent {
   border-color: transparent;
