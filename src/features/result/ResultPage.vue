@@ -6,6 +6,7 @@ import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import type { Evidence, SessionResult } from '../../domain/interview'
+import { avatarImage } from '../../services/avatars'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
 import { resetHeaderState } from '../../services/headerState'
 import {
@@ -183,25 +184,10 @@ async function exportResult() {
         >{{ teacher.name }}</button>
       </div>
 
-      <section
-        v-for="teacher in visibleTeachers"
-        :key="teacher.id"
-        class="section-stack"
-        :aria-labelledby="`teacher-${teacher.id}`"
-      >
-        <div class="msg-author">
-          <span class="avatar-circle" :class="teacher.avatarClass" aria-hidden="true">
-            {{ teacher.name.slice(0, 1) || '师' }}
-          </span>
-          <div class="msg-author-text">
-            <h2 :id="`teacher-${teacher.id}`">{{ teacher.name }}</h2>
-            <span class="meta-text topic-dot">{{ teacher.expertise }}</span>
-          </div>
-        </div>
+      <div class="recommendation-list">
+        <template v-for="teacher in visibleTeachers" :key="teacher.id">
+          <p v-if="!teacher.recommendations.length" class="meta-text">{{ teacher.name }} · 暂无建议</p>
 
-        <p v-if="!teacher.recommendations.length" class="meta-text recommendation-empty">暂无建议</p>
-
-        <div v-else class="recommendation-list">
           <article
             v-for="item in teacher.recommendations"
             :key="item.id"
@@ -236,9 +222,25 @@ async function exportResult() {
                 <AppIcon :icon="ArrowRight" />
               </RouterLink>
             </div>
+
+            <div class="rec-signature">
+              <div class="rec-signature-text">
+                <span class="rec-signature-name">{{ teacher.name }}</span>
+                <span class="meta-text topic-dot">{{ teacher.expertise }}</span>
+              </div>
+              <img
+                v-if="avatarImage(teacher)"
+                class="avatar-signature"
+                :src="avatarImage(teacher)"
+                :alt="teacher.name"
+              />
+              <span v-else class="avatar-circle" :class="teacher.avatarClass" aria-hidden="true">
+                {{ teacher.name.slice(0, 1) || '师' }}
+              </span>
+            </div>
           </article>
-        </div>
-      </section>
+        </template>
+      </div>
 
       <section class="section-stack" aria-labelledby="open-questions">
         <div class="top-nav">

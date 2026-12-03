@@ -6,6 +6,7 @@ import AppIcon from '../../components/AppIcon.vue'
 import { catalogErrors, createSchema } from '../../domain/catalog'
 import type { Catalog, CreateSession } from '../../domain/catalog'
 import type { InterviewConfig } from '../../domain/interview'
+import { avatarImage } from '../../services/avatars'
 import { resetHeaderState } from '../../services/headerState'
 import { createLive, getCatalog, getRecentLive, latestLiveSnapshot, liveBaseUrl, LiveError, liveMessage } from '../../services/live'
 import { foreground, online } from '../../services/platform'
@@ -426,7 +427,8 @@ watch([foreground, online], ([active, connected]) => {
                 @click="selection[field.key] = role.id; clearField(field.key)"
               >
                 <span class="option-avatar-row">
-                  <span class="avatar-circle" :class="role.type === 'student' ? 'avatar-student' : 'avatar-teacher-a'">
+                  <img v-if="avatarImage(role)" class="avatar-img" :src="avatarImage(role)" :alt="role.name" />
+                  <span v-else class="avatar-circle" :class="role.type === 'student' ? 'avatar-student' : 'avatar-teacher-a'">
                     {{ role.type === 'student' ? '学' : role.name.slice(0, 1) }}
                   </span>
                   <span class="option-title">{{ role.name }}</span>

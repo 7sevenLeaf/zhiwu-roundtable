@@ -7,6 +7,7 @@ import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
 import type { Evidence, RoleSnapshot } from '../../domain/interview'
+import { avatarImage } from '../../services/avatars'
 import { headerState } from '../../services/headerState'
 import { getLiveEvidence } from '../../services/live'
 import { online } from '../../services/platform'
@@ -246,7 +247,8 @@ onUnmounted(() => {
               class="participant-chip"
               :class="{ 'is-speaking': latestTurn?.roleId === role.id }"
             >
-              <span class="avatar-circle avatar-sm" :class="avatarTone(role)" aria-hidden="true">{{ avatarChar(role) }}</span>
+              <img v-if="avatarImage(role)" class="avatar-img avatar-sm" :src="avatarImage(role)" :alt="role.name" />
+              <span v-else class="avatar-circle avatar-sm" :class="avatarTone(role)" aria-hidden="true">{{ avatarChar(role) }}</span>
               <span class="participant-name">{{ role.name }}</span>
             </span>
           </div>
@@ -301,7 +303,13 @@ onUnmounted(() => {
           >
             <div class="msg-header">
               <div class="msg-author">
-                <span class="avatar-circle" :class="avatarTone(roles.get(turn.roleId))" aria-hidden="true">
+                <img
+                  v-if="avatarImage(roles.get(turn.roleId))"
+                  class="avatar-img"
+                  :src="avatarImage(roles.get(turn.roleId))"
+                  :alt="roles.get(turn.roleId)?.name"
+                />
+                <span v-else class="avatar-circle" :class="avatarTone(roles.get(turn.roleId))" aria-hidden="true">
                   {{ avatarChar(roles.get(turn.roleId)) }}
                 </span>
                 <div class="msg-author-text">
