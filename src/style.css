@@ -1452,12 +1452,30 @@ h3 {
 
 .recommendation-list {
   display: grid;
-  gap: 40px;
+  gap: 24px;
+  margin-left: 44px;
+}
+
+.recommendation-empty {
+  margin-left: 44px;
 }
 
 .recommendation-item {
   display: grid;
   gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.recommendation-item .evidence-btn {
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.recommendation-item .evidence-btn:hover {
+  background: var(--surface-hover);
 }
 
 .recommendation-foot {

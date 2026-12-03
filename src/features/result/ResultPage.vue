@@ -199,7 +199,7 @@ async function exportResult() {
           </div>
         </div>
 
-        <p v-if="!teacher.recommendations.length" class="meta-text">暂无建议</p>
+        <p v-if="!teacher.recommendations.length" class="meta-text recommendation-empty">暂无建议</p>
 
         <div v-else class="recommendation-list">
           <article
