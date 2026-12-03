@@ -321,7 +321,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <div class="msg-content" :class="{ 'msg-bubble': roles.get(turn.roleId)?.type === 'student' }">
+            <div class="msg-content msg-bubble">
               <p class="body-text">{{ turn.text }}</p>
             </div>
 

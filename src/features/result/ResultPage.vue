@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Download } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, Download, PenLine } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
@@ -154,9 +154,17 @@ async function exportResult() {
       </RouterLink>
     </div>
 
-    <div class="page-header">
+    <div class="page-header result-page-header">
       <h1 id="result-title">访谈结果</h1>
-      <p v-if="snapshot" class="body-text">{{ snapshot.config.goal }}</p>
+      <div v-if="snapshot" class="result-goal">
+        <div class="result-goal-writing">
+          <p class="result-goal-text">{{ snapshot.config.goal }}</p>
+          <AppIcon :icon="PenLine" class="result-goal-pen" />
+        </div>
+        <svg class="result-goal-underline" viewBox="0 0 320 12" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M3 8 C 78 4, 184 11, 317 4" />
+        </svg>
+      </div>
     </div>
 
     <div v-if="message" class="notice-text">
@@ -192,6 +200,7 @@ async function exportResult() {
             v-for="item in teacher.recommendations"
             :key="item.id"
             class="recommendation-item"
+            :class="['rec-tone-dark', 'rec-tone-accent', 'rec-tone-grid'][result.recommendations.findIndex((rec) => rec.id === item.id) % 3]"
           >
             <h3>{{ item.text }}</h3>
 
