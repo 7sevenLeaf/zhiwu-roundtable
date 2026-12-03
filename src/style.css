@@ -1452,19 +1452,17 @@ h3 {
 
 .recommendation-list {
   display: grid;
-  gap: 36px;
+  gap: 40px;
 }
 
 .recommendation-item {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
-.recommendation-head {
+.recommendation-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
 }
 
 .notice-text {

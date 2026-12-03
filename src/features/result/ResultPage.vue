@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Download } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
-import type { Evidence, Recommendation, SessionResult } from '../../domain/interview'
+import type { Evidence, SessionResult } from '../../domain/interview'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
 import { resetHeaderState } from '../../services/headerState'
 import {
@@ -30,9 +30,6 @@ const message = ref('')
 const exporting = ref(false)
 const exportMessage = ref('')
 const activeTeacher = ref<'all' | string>('all')
-const intentRecId = ref<string>()
-const nearRecIds = ref(new Set<string>())
-let recObserver: IntersectionObserver | undefined
 
 const snapshot = computed(() => {
   if (replay.value) return replayFrame(replay.value)
@@ -59,34 +56,9 @@ const visibleTeachers = computed(() =>
   activeTeacher.value === 'all' ? teachers.value : teachers.value.filter((teacher) => teacher.id === activeTeacher.value),
 )
 
-const recommendationTypes: Record<Recommendation['kind'], string> = {
-  fact: '事实',
-  role_opinion: '角色观点',
-  model_inference: '模型推断',
-}
-
 let readGeneration = 0
 let reading = false
 let disposed = false
-
-function observeRecommendations() {
-  recObserver?.disconnect()
-  if (typeof IntersectionObserver === 'undefined') return
-  recObserver = new IntersectionObserver(
-    (entries) => {
-      const next = new Set(nearRecIds.value)
-      for (const entry of entries) {
-        const id = entry.target.getAttribute('data-rec-id')
-        if (!id) continue
-        if (entry.isIntersecting) next.add(id)
-        else next.delete(id)
-      }
-      nearRecIds.value = next
-    },
-    { rootMargin: '-20% 0px -20% 0px', threshold: 0.05 },
-  )
-  document.querySelectorAll('[data-rec-id]').forEach((el) => recObserver?.observe(el))
-}
 
 watch(
   () => [props.mode, props.id] as const,
@@ -97,11 +69,9 @@ watch(
   { immediate: true },
 )
 
-onMounted(observeRecommendations)
 onUnmounted(() => {
   disposed = true
   readGeneration++
-  recObserver?.disconnect()
 })
 
 async function loadResult(ticket = ++readGeneration) {
@@ -135,10 +105,6 @@ async function loadResult(ticket = ++readGeneration) {
 }
 
 watch([() => props.mode, () => props.id, online, foreground], () => { void loadResult() }, { immediate: true })
-watch([visibleTeachers, completed], async () => {
-  await nextTick()
-  observeRecommendations()
-})
 
 function openEvidence(source: Evidence, event: MouseEvent) {
   const id = props.id
@@ -185,9 +151,6 @@ async function exportResult() {
           <span>返回对话</span>
         </a>
       </RouterLink>
-      <span v-if="completed && snapshot" class="meta-text">
-        {{ snapshot.endReason === 'turn_limit' ? '已达设定轮次' : '主要议题已收敛' }}
-      </span>
     </div>
 
     <div class="page-header">
@@ -232,7 +195,7 @@ async function exportResult() {
           </span>
           <div class="msg-author-text">
             <h2 :id="`teacher-${teacher.id}`">{{ teacher.name }}</h2>
-            <span class="meta-text">{{ teacher.expertise }}</span>
+            <span class="meta-text topic-dot">{{ teacher.expertise }}</span>
           </div>
         </div>
 
@@ -242,22 +205,8 @@ async function exportResult() {
           <article
             v-for="item in teacher.recommendations"
             :key="item.id"
-            :data-rec-id="item.id"
-            :data-intent-active="intentRecId === item.id || nearRecIds.has(item.id)"
-            class="recommendation-item intent-zone"
-            @click="intentRecId = item.id"
+            class="recommendation-item"
           >
-            <div class="recommendation-head">
-              <span class="meta-text">{{ recommendationTypes[item.kind] }}</span>
-              <RouterLink
-                class="btn-inline btn-inline-accent intent-reveal"
-                :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${item.turnId}` }"
-              >
-                <span>第 {{ turnNumbers.get(item.turnId) }} 轮</span>
-                <AppIcon :icon="ArrowRight" />
-              </RouterLink>
-            </div>
-
             <h3>{{ item.text }}</h3>
 
             <p class="meta-text">适用条件：{{ item.conditions.join('、') || '暂无记录' }}</p>
@@ -277,6 +226,16 @@ async function exportResult() {
               @open="openEvidence"
             />
             <p v-else class="accent-value" style="margin: 0; font-size: 14px">依据待核实</p>
+
+            <div class="recommendation-foot">
+              <RouterLink
+                class="btn-inline btn-inline-accent"
+                :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${item.turnId}` }"
+              >
+                <span>回到第 {{ turnNumbers.get(item.turnId) }} 轮</span>
+                <AppIcon :icon="ArrowRight" />
+              </RouterLink>
+            </div>
           </article>
         </div>
       </section>
