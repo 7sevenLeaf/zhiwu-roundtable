@@ -71,7 +71,6 @@ watch(
           <span v-if="headerState.progressText" class="accent-value" style="font-size: 14px">
             {{ headerState.progressText }}
           </span>
-          <span v-if="headerState.modeLabel" class="meta-text">{{ headerState.modeLabel }}</span>
         </div>
 
         <div

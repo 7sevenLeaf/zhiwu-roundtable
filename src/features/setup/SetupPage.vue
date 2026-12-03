@@ -140,7 +140,7 @@ async function readRecent() {
 }
 
 async function initialize() {
-  resetHeaderState('新建圆桌', isLiveConfigured ? '实时模式' : '本地模拟')
+  resetHeaderState('新建圆桌')
   await readRecent()
   if (isLiveConfigured && !catalog.value) await loadDirectory()
 }

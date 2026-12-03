@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { AngleDown, AngleUp, ArrowRight, ArrowUp, Pause, Play, Refresh, SkipNext, Sliders } from 'reicon-vue'
+import { ArrowRight, ArrowUp, Lightbulb, Pause, Play, Refresh, SkipNext, Sliders } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
-import type { Evidence, RoleSnapshot, Turn } from '../../domain/interview'
+import type { Evidence, RoleSnapshot } from '../../domain/interview'
 import { headerState } from '../../services/headerState'
 import { getLiveEvidence } from '../../services/live'
 import { online } from '../../services/platform'
@@ -57,24 +57,11 @@ const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
 let timer: number | undefined
 let turnObserver: IntersectionObserver | undefined
 
-const actions: Record<Turn['decision']['action'], string> = {
-  open: '开启访谈',
-  ask: '学生追问',
-  supplement: '教师补充',
-  switch_topic: '切换议题',
-}
-
 const liveStatus = computed(() => {
   if (snapshot.value?.status === 'queued') return '正在排队'
   if (snapshot.value?.stage === 'finalize') return '正在整理结果'
   if (snapshot.value?.status === 'completed') return '访谈已完成'
   return '正在生成发言'
-})
-
-const modeText = computed(() => {
-  if (props.mode === 'replay') return '演示回放'
-  if (props.mode === 'local') return '本地模拟'
-  return '实时生成'
 })
 
 const projectTitle = computed(() => {
@@ -83,7 +70,6 @@ const projectTitle = computed(() => {
 
 function syncHeader() {
   headerState.title = projectTitle.value
-  headerState.modeLabel = modeText.value
   const snap = snapshot.value
   if (snap && snap.config.maxTurns > 0) {
     headerState.showProgress = true
@@ -198,7 +184,7 @@ function observeTurns() {
   document.querySelectorAll('[data-turn-id]').forEach((el) => turnObserver?.observe(el))
 }
 
-watch([snapshot, projectTitle, modeText], syncHeader, { immediate: true })
+watch([snapshot, projectTitle], syncHeader, { immediate: true })
 
 watch(
   () => [props.id, props.mode, route.hash, Boolean(snapshot.value)] as const,
@@ -322,7 +308,7 @@ onUnmounted(() => {
                   <h2 :id="`heading-${turn.id}`" class="msg-nickname" tabindex="-1">
                     {{ roles.get(turn.roleId)?.name }}
                   </h2>
-                  <span class="meta-text">{{ turn.topic }}</span>
+                  <span class="meta-text topic-dot">{{ turn.topic }}</span>
                 </div>
               </div>
             </div>
@@ -332,18 +318,17 @@ onUnmounted(() => {
             </div>
 
             <div class="msg-actions">
-              <span class="meta-text">{{ actions[turn.decision.action] }}</span>
               <button
                 type="button"
-                class="btn-inline intent-reveal"
+                class="reason-btn intent-reveal"
                 data-turn-detail
                 :data-always-visible="selectedTurn === turn.id"
                 :aria-expanded="selectedTurn === turn.id"
                 :aria-controls="`details-${turn.id}`"
+                :aria-label="selectedTurn === turn.id ? '收起调度理由' : '查看调度理由'"
                 @click.stop="toggleDetails(turn.id)"
               >
-                <span>{{ selectedTurn === turn.id ? '收起调度' : '调度理由' }}</span>
-                <AppIcon :icon="selectedTurn === turn.id ? AngleUp : AngleDown" />
+                <AppIcon :icon="Lightbulb" />
               </button>
             </div>
 

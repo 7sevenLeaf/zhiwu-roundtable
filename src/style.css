@@ -1079,9 +1079,48 @@ h3 {
   padding-left: 44px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   min-height: 40px;
+}
+
+/* 发言主题前的圆点 */
+.topic-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topic-dot::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 40px;
+  background: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+/* 调度理由圆钮 */
+.reason-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.reason-btn:hover,
+.reason-btn[aria-expanded='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .msg-details {

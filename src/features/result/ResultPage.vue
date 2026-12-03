@@ -92,8 +92,7 @@ watch(
   () => [props.mode, props.id] as const,
   () => {
     const title = findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '访谈结果'
-    const modeLabel = props.mode === 'replay' ? '演示回放' : props.mode === 'local' ? '本地模拟' : '实时生成'
-    resetHeaderState(`${title} · 结果`, modeLabel)
+    resetHeaderState(`${title} · 结果`)
   },
   { immediate: true },
 )
