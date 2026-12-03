@@ -1,0 +1,54 @@
+# Collaboration, Adaptive Gating, Memory & Circuit-Breaker Policy
+# Grounded in DOWN (2025), DebateOrVote (2025), ReM-MoA (2026), TreeOfConcerns (2026), SharedCognitiveSubstrates (2026)
+
+paths:
+  artifacts_dir: artifacts
+  manifest_file: artifacts/manifest.json
+
+gating:
+  # DOWN (2025) confidence threshold calibrated on Val via 95% Wilson lower bound
+  confidence_threshold: 0.78
+  wilson_z: 1.645
+  skip_rate_min: 0.15
+  # DebateOrVote (2025) & MACA (2025) Vote-First agreement threshold
+  consensus_threshold: 0.84
+  # IntentGuard drift threshold (calibrated on Val split only)
+  drift_threshold: 0.50
+
+collaboration:
+  n_proposers: 3                  # MAD_Liang Table 7: <=3-4 avoids long-context degradation
+  max_debate_rounds: 2            # DebateOrVote Table 1: T=2 outperforms T=5
+  max_concern_tree_depth: 1       # TreeOfConcerns §3.3: depth=1 maximizes precision
+  blind_anonymize_candidates: true  # MAD_Liang Table 6: neutralize same-family judge bias
+  enable_vote_first: true         # DebateOrVote: skip debate if parallel proposers reach high consensus
+  enable_rem_memory: true         # ReM-MoA: RankedReasoningMemory + Top/Bot/Con diversified routing
+  enable_concern_tree: true       # TreeOfConcerns: isolated skeptic branches + Advocate rebuttal + PanelReview
+
+energy_pool:
+  # SharedCognitiveSubstrates (2026) resource budget & circuit breakers
+  max_tokens_per_turn: 4500
+  max_latency_ms_per_turn: 25000
+  max_cost_usd_per_turn: 0.05
+  max_llm_calls_per_turn: 12
+
+retrieval:
+  top_k: 3
+  min_relevance_sim: 0.72         # Reject irrelevant RAG chunks (fixes cross-topic bridge mismatch)
+  agent_boost: 0.10
+  cohesion_boost: 0.05
+  lang_boost: 0.18
+  mmr_lambda: 0.72
+
+domestic_mvp:
+  confidence_threshold: 0.78
+  coverage_threshold: 0.78
+  min_relevance_sim: 0.75
+  deadline_s: 15
+  local_review_reserve_s: 8
+  max_calls: 6                    # FGI 圆桌最多 4 位导师发言，另留盲评余量
+  max_tokens: 6000
+  max_new_tokens: 112
+  max_cost_usd: 0.02
+  scheduler:
+    # 动态调度按主题缺口、信息增益、导师专长与重复惩罚重排圆桌发言顺序
+    weights: {topic_gap: 0.4, info_gain: 0.3, expertise: 0.2, repetition: 0.1}

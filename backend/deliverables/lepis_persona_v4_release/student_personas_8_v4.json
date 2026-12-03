@@ -1,0 +1,3485 @@
+{
+  "role": "student",
+  "seed": 42,
+  "theme_version": "v4.0-student-frozen",
+  "corpus": {
+    "path": "D:\\数据\\artifacts\\mvp\\domestic\\data\\consultations.jsonl+D:\\数据\\zhiwu_data_persona_package_v2\\00_全局汇总\\training_sft_all.jsonl",
+    "persons": 461,
+    "retained_for_clustering": 461,
+    "sparse_or_zero_flagged": 0,
+    "initial_codes": 3329,
+    "intra_person_merged": 0,
+    "unique_codes": 45,
+    "themes": 45
+  },
+  "theme_audit": {
+    "version": "v4.0-student-frozen",
+    "input_themes": 45,
+    "approved_themes": 45,
+    "revisions": [],
+    "inference_review_flagged": 8,
+    "low_freq_preserved": 0,
+    "checks": {
+      "component_fit": true,
+      "intra_coherence": true,
+      "inter_distinctiveness": true,
+      "evidence_sufficiency": true
+    }
+  },
+  "clustering": {
+    "k": 2,
+    "scores": {
+      "2": {
+        "silhouette": 0.2301,
+        "stability": 0.7237,
+        "inertia": 189.7005,
+        "score": 0.2662,
+        "min_size": 139
+      }
+    },
+    "names": {
+      "0": "克制核实反应链·具象可执行认可激励",
+      "1": "留学与境外深造·985/211本科背景"
+    },
+    "sizes": {
+      "0": 322,
+      "1": 139
+    },
+    "sparse_flagged_sample": []
+  },
+  "components": {
+    "age_grade": "年龄与年级阶段",
+    "major_background": "专业背景",
+    "origin_tier": "院校层次与生源背景",
+    "course_foundation": "已修课程与知识基础",
+    "stage_goal": "阶段目标",
+    "planning_orientation": "规划取向与权衡观",
+    "learning_preference": "学习与实践偏好",
+    "personality_openness": "认知倾向与开放程度",
+    "questioning_style": "提问逻辑与表达话术",
+    "negative_triggers": "负面情绪触发与痛点敏感词",
+    "positive_triggers": "正面情绪触发因素",
+    "reaction_chain": "情绪与行为反应链",
+    "current_concern": "当前关注点与核心疑问"
+  },
+  "themes": [
+    {
+      "theme_id": "TH_age_grade_00",
+      "component": "age_grade",
+      "name": "低年级本科",
+      "description": "低年级本科在读（大一/大二阶段），处于专业与学业基础积累期",
+      "distinction_note": "与同组件近邻主题（往届/在职考生、研究生/申博阶段、高年级本科/应届）按核心关注点区分",
+      "persons": 32,
+      "codes": [
+        "UC_age_grade_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_age_grade_01",
+      "component": "age_grade",
+      "name": "往届/在职考生",
+      "description": "往届、二战或在职备考阶段，需兼顾工作/脱产时间与学历提升",
+      "distinction_note": "与同组件近邻主题（低年级本科、研究生/申博阶段、高年级本科/应届）按核心关注点区分",
+      "persons": 16,
+      "codes": [
+        "UC_age_grade_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_age_grade_02",
+      "component": "age_grade",
+      "name": "研究生/申博阶段",
+      "description": "研究生在读或申博准备阶段，关注学术深造与博士路径",
+      "distinction_note": "与同组件近邻主题（低年级本科、往届/在职考生、高年级本科/应届）按核心关注点区分",
+      "persons": 14,
+      "codes": [
+        "UC_age_grade_003"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_age_grade_03",
+      "component": "age_grade",
+      "name": "高年级本科/应届",
+      "description": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+      "distinction_note": "与同组件近邻主题（低年级本科、往届/在职考生、研究生/申博阶段）按核心关注点区分",
+      "persons": 160,
+      "codes": [
+        "UC_age_grade_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_course_foundation_00",
+      "component": "course_foundation",
+      "name": "外语与复试基础",
+      "description": "关注英语成绩、复试口语或外语能力对升学的影响",
+      "distinction_note": "与同组件近邻主题（科研与项目基础、绩点排名基础、跨考与先修基础）按核心关注点区分",
+      "persons": 85,
+      "codes": [
+        "UC_course_foundation_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_course_foundation_01",
+      "component": "course_foundation",
+      "name": "科研与项目基础",
+      "description": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+      "distinction_note": "与同组件近邻主题（外语与复试基础、绩点排名基础、跨考与先修基础）按核心关注点区分",
+      "persons": 79,
+      "codes": [
+        "UC_course_foundation_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_course_foundation_02",
+      "component": "course_foundation",
+      "name": "绩点排名基础",
+      "description": "已明确提及绩点、GPA或专业排名情况，关注推免与入营门槛",
+      "distinction_note": "与同组件近邻主题（外语与复试基础、科研与项目基础、跨考与先修基础）按核心关注点区分",
+      "persons": 17,
+      "codes": [
+        "UC_course_foundation_003"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_course_foundation_03",
+      "component": "course_foundation",
+      "name": "跨考与先修基础",
+      "description": "涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径",
+      "distinction_note": "与同组件近邻主题（外语与复试基础、科研与项目基础、绩点排名基础）按核心关注点区分",
+      "persons": 36,
+      "codes": [
+        "UC_course_foundation_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_current_concern_00",
+      "component": "current_concern",
+      "name": "择校与资格口径疑问",
+      "description": "当前最迫切想明确自身条件是否符合报考口径及合理择校梯度",
+      "distinction_note": "与同组件近邻主题（路径取舍与时间线疑问）按核心关注点区分",
+      "persons": 51,
+      "codes": [
+        "UC_current_concern_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_current_concern_01",
+      "component": "current_concern",
+      "name": "路径取舍与时间线疑问",
+      "description": "当前最急切想在有限时间内确定主攻路径与分月执行节奏",
+      "distinction_note": "与同组件近邻主题（择校与资格口径疑问）按核心关注点区分",
+      "persons": 88,
+      "codes": [
+        "UC_current_concern_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_learning_preference_00",
+      "component": "learning_preference",
+      "name": "实战项目驱动",
+      "description": "偏好通过具体项目、实验或实习积累可展示成果",
+      "distinction_note": "与同组件近邻主题（数据口径对比偏好、清单化阶段推进）按核心关注点区分",
+      "persons": 84,
+      "codes": [
+        "UC_learning_preference_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_learning_preference_01",
+      "component": "learning_preference",
+      "name": "数据口径对比偏好",
+      "description": "喜欢基于公开目录、分数线与政策口径做横向对比决策",
+      "distinction_note": "与同组件近邻主题（实战项目驱动、清单化阶段推进）按核心关注点区分",
+      "persons": 42,
+      "codes": [
+        "UC_learning_preference_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_learning_preference_02",
+      "component": "learning_preference",
+      "name": "清单化阶段推进",
+      "description": "习惯按时间节点和清晰清单推进备考或申请准备",
+      "distinction_note": "与同组件近邻主题（实战项目驱动、数据口径对比偏好）按核心关注点区分",
+      "persons": 47,
+      "codes": [
+        "UC_learning_preference_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_00",
+      "component": "major_background",
+      "name": "人文社科与法学教育",
+      "description": "所属专业方向为人文社科与法学教育",
+      "distinction_note": "与同组件近邻主题（传统工科（机械/土木/材料/能源）、医药生命与农学类、基础理学（数理化地））按核心关注点区分",
+      "persons": 55,
+      "codes": [
+        "UC_major_background_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_01",
+      "component": "major_background",
+      "name": "传统工科（机械/土木/材料/能源）",
+      "description": "所属专业方向为传统工科（机械/土木/材料/能源）",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、医药生命与农学类、基础理学（数理化地））按核心关注点区分",
+      "persons": 36,
+      "codes": [
+        "UC_major_background_005"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_02",
+      "component": "major_background",
+      "name": "医药生命与农学类",
+      "description": "所属专业方向为医药生命与农学类",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、传统工科（机械/土木/材料/能源）、基础理学（数理化地））按核心关注点区分",
+      "persons": 46,
+      "codes": [
+        "UC_major_background_004"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_03",
+      "component": "major_background",
+      "name": "基础理学（数理化地）",
+      "description": "所属专业方向为基础理学（数理化地）",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、传统工科（机械/土木/材料/能源）、医药生命与农学类）按核心关注点区分",
+      "persons": 18,
+      "codes": [
+        "UC_major_background_007"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_04",
+      "component": "major_background",
+      "name": "经管金融与商科财会",
+      "description": "所属专业方向为经管金融与商科财会",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、传统工科（机械/土木/材料/能源）、医药生命与农学类）按核心关注点区分",
+      "persons": 51,
+      "codes": [
+        "UC_major_background_003"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_05",
+      "component": "major_background",
+      "name": "艺术设计与传媒类",
+      "description": "所属专业方向为艺术设计与传媒类",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、传统工科（机械/土木/材料/能源）、医药生命与农学类）按核心关注点区分",
+      "persons": 35,
+      "codes": [
+        "UC_major_background_006"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_06",
+      "component": "major_background",
+      "name": "计算机与电子信息类",
+      "description": "所属专业方向为计算机与电子信息类",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、传统工科（机械/土木/材料/能源）、医药生命与农学类）按核心关注点区分",
+      "persons": 58,
+      "codes": [
+        "UC_major_background_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_major_background_07",
+      "component": "major_background",
+      "name": "跨学科与通用专业",
+      "description": "所属专业方向为跨学科与通用专业",
+      "distinction_note": "与同组件近邻主题（人文社科与法学教育、传统工科（机械/土木/材料/能源）、医药生命与农学类）按核心关注点区分",
+      "persons": 162,
+      "codes": [
+        "UC_major_background_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_negative_triggers_00",
+      "component": "negative_triggers",
+      "name": "出身与能力否定痛点",
+      "description": "被暗示「双非没希望」「跨考/基础差肯定不行」「二战浪费时间」等出身与能力否定表述",
+      "distinction_note": "与同组件近邻主题（敷衍武断回应痛点）按核心关注点区分",
+      "persons": 34,
+      "codes": [
+        "UC_negative_triggers_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_negative_triggers_01",
+      "component": "negative_triggers",
+      "name": "敷衍武断回应痛点",
+      "description": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+      "distinction_note": "与同组件近邻主题（出身与能力否定痛点）按核心关注点区分",
+      "persons": 285,
+      "codes": [
+        "UC_negative_triggers_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_origin_tier_00",
+      "component": "origin_tier",
+      "name": "985/211本科背景",
+      "description": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+      "distinction_note": "与同组件近邻主题（专科与专升本背景、双非普通本科背景）按核心关注点区分",
+      "persons": 39,
+      "codes": [
+        "UC_origin_tier_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_origin_tier_01",
+      "component": "origin_tier",
+      "name": "专科与专升本背景",
+      "description": "专科或专升本起点，关注报考资格限制与加试政策",
+      "distinction_note": "与同组件近邻主题（985/211本科背景、双非普通本科背景）按核心关注点区分",
+      "persons": 17,
+      "codes": [
+        "UC_origin_tier_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_origin_tier_02",
+      "component": "origin_tier",
+      "name": "双非普通本科背景",
+      "description": "双非或普通本科院校背景，关注报考条件与复试竞争机会",
+      "distinction_note": "与同组件近邻主题（985/211本科背景、专科与专升本背景）按核心关注点区分",
+      "persons": 18,
+      "codes": [
+        "UC_origin_tier_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_personality_openness_00",
+      "component": "personality_openness",
+      "name": "高尽责严谨倾向",
+      "description": "做事严谨细心（高尽责性），习惯提前核实资格与流程细节",
+      "distinction_note": "与同组件近邻主题（高开放权衡倾向、高敏感焦虑倾向）按核心关注点区分",
+      "persons": 89,
+      "codes": [
+        "UC_personality_openness_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_personality_openness_01",
+      "component": "personality_openness",
+      "name": "高开放权衡倾向",
+      "description": "对备选路径保持较高开放度，愿意综合多方意见调整规划",
+      "distinction_note": "与同组件近邻主题（高尽责严谨倾向、高敏感焦虑倾向）按核心关注点区分",
+      "persons": 79,
+      "codes": [
+        "UC_personality_openness_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_personality_openness_02",
+      "component": "personality_openness",
+      "name": "高敏感焦虑倾向",
+      "description": "面对不确定性容易产生焦虑感（较高神经质），急需明确方向安抚",
+      "distinction_note": "与同组件近邻主题（高尽责严谨倾向、高开放权衡倾向）按核心关注点区分",
+      "persons": 17,
+      "codes": [
+        "UC_personality_openness_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_planning_orientation_00",
+      "component": "planning_orientation",
+      "name": "冲刺名校平台",
+      "description": "希望借助升学实现学校层次跃升，愿意承担一定竞争压力",
+      "distinction_note": "与同组件近邻主题（学术科研导向、就业回报实用导向、求稳与风险控制）按核心关注点区分",
+      "persons": 30,
+      "codes": [
+        "UC_planning_orientation_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_planning_orientation_01",
+      "component": "planning_orientation",
+      "name": "学术科研导向",
+      "description": "看重科研训练质量、导师指导风格与长期学术潜力",
+      "distinction_note": "与同组件近邻主题（冲刺名校平台、就业回报实用导向、求稳与风险控制）按核心关注点区分",
+      "persons": 64,
+      "codes": [
+        "UC_planning_orientation_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_planning_orientation_02",
+      "component": "planning_orientation",
+      "name": "就业回报实用导向",
+      "description": "以毕业去向和职业发展回报为核心判据，注重实用性",
+      "distinction_note": "与同组件近邻主题（冲刺名校平台、学术科研导向、求稳与风险控制）按核心关注点区分",
+      "persons": 72,
+      "codes": [
+        "UC_planning_orientation_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_planning_orientation_03",
+      "component": "planning_orientation",
+      "name": "求稳与风险控制",
+      "description": "决策上偏重风险控制与上岸确定性，关注保底梯度与止损节点",
+      "distinction_note": "与同组件近邻主题（冲刺名校平台、学术科研导向、就业回报实用导向）按核心关注点区分",
+      "persons": 10,
+      "codes": [
+        "UC_planning_orientation_003"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_positive_triggers_00",
+      "component": "positive_triggers",
+      "name": "具象可执行认可激励",
+      "description": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+      "distinction_note": "组件内独立主题",
+      "persons": 292,
+      "codes": [
+        "UC_positive_triggers_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_questioning_style_00",
+      "component": "questioning_style",
+      "name": "条理对比假设型话术",
+      "description": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+      "distinction_note": "与同组件近邻主题（礼貌详述背景型话术、紧迫追问求证型话术）按核心关注点区分",
+      "persons": 105,
+      "codes": [
+        "UC_questioning_style_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_questioning_style_01",
+      "component": "questioning_style",
+      "name": "礼貌详述背景型话术",
+      "description": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+      "distinction_note": "与同组件近邻主题（条理对比假设型话术、紧迫追问求证型话术）按核心关注点区分",
+      "persons": 206,
+      "codes": [
+        "UC_questioning_style_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_questioning_style_02",
+      "component": "questioning_style",
+      "name": "紧迫追问求证型话术",
+      "description": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+      "distinction_note": "与同组件近邻主题（条理对比假设型话术、礼貌详述背景型话术）按核心关注点区分",
+      "persons": 37,
+      "codes": [
+        "UC_questioning_style_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_reaction_chain_00",
+      "component": "reaction_chain",
+      "name": "克制核实反应链",
+      "description": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话",
+      "distinction_note": "与同组件近邻主题（防御质疑反应链）按核心关注点区分",
+      "persons": 324,
+      "codes": [
+        "UC_reaction_chain_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_reaction_chain_01",
+      "component": "reaction_chain",
+      "name": "防御质疑反应链",
+      "description": "停顿并反问具体依据；回答变短并显露防御情绪；若持续被否定则拒绝采纳或要求换导师",
+      "distinction_note": "与同组件近邻主题（克制核实反应链）按核心关注点区分",
+      "persons": 40,
+      "codes": [
+        "UC_reaction_chain_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_stage_goal_00",
+      "component": "stage_goal",
+      "name": "保研推免与夏令营",
+      "description": "目标为争取保研推免资格并参与夏令营或预推免申请",
+      "distinction_note": "与同组件近邻主题（就业考公与升学权衡、留学与境外深造、考研择校与上岸）按核心关注点区分",
+      "persons": 46,
+      "codes": [
+        "UC_stage_goal_003"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_stage_goal_01",
+      "component": "stage_goal",
+      "name": "就业考公与升学权衡",
+      "description": "在读研深造与就业、实习、秋招或考公之间做权衡",
+      "distinction_note": "与同组件近邻主题（保研推免与夏令营、留学与境外深造、考研择校与上岸）按核心关注点区分",
+      "persons": 48,
+      "codes": [
+        "UC_stage_goal_002"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_stage_goal_02",
+      "component": "stage_goal",
+      "name": "留学与境外深造",
+      "description": "目标为评估留学出国、香港/海外高校或中外合办项目",
+      "distinction_note": "与同组件近邻主题（保研推免与夏令营、就业考公与升学权衡、考研择校与上岸）按核心关注点区分",
+      "persons": 53,
+      "codes": [
+        "UC_stage_goal_001"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_stage_goal_03",
+      "component": "stage_goal",
+      "name": "考研择校与上岸",
+      "description": "目标为通过考研择校、初试/复试或调剂顺利录取",
+      "distinction_note": "与同组件近邻主题（保研推免与夏令营、就业考公与升学权衡、留学与境外深造）按核心关注点区分",
+      "persons": 155,
+      "codes": [
+        "UC_stage_goal_000"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_stage_goal_04",
+      "component": "stage_goal",
+      "name": "读博与学术深造",
+      "description": "目标为评估并推进读博、申博、直博或申请考核等学术路径",
+      "distinction_note": "与同组件近邻主题（保研推免与夏令营、就业考公与升学权衡、留学与境外深造）按核心关注点区分",
+      "persons": 38,
+      "codes": [
+        "UC_stage_goal_004"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    },
+    {
+      "theme_id": "TH_stage_goal_05",
+      "component": "stage_goal",
+      "name": "转专业与赛道切换",
+      "description": "希望通过转专业或跨考切换专业方向",
+      "distinction_note": "与同组件近邻主题（保研推免与夏令营、就业考公与升学权衡、留学与境外深造）按核心关注点区分",
+      "persons": 19,
+      "codes": [
+        "UC_stage_goal_005"
+      ],
+      "review_status": "approved",
+      "version": "v4.0-student-frozen",
+      "is_low_freq_preserved": false
+    }
+  ],
+  "clusters": [
+    {
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "size": 322,
+      "proportion": 0.6985,
+      "schema": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "coverage_by_component": {
+        "positive_triggers": 0.795,
+        "personality_openness": 0.382,
+        "current_concern": 0.2671,
+        "reaction_chain": 0.9255,
+        "stage_goal": 0.6863,
+        "planning_orientation": 0.3106,
+        "age_grade": 0.5124,
+        "major_background": 1.0,
+        "questioning_style": 0.7205,
+        "negative_triggers": 0.7795,
+        "course_foundation": 0.4161,
+        "learning_preference": 0.3913,
+        "origin_tier": 0.0901
+      },
+      "support_rates": {
+        "TH_age_grade_00": 0.0435,
+        "TH_age_grade_01": 0.0466,
+        "TH_age_grade_02": 0.0186,
+        "TH_age_grade_03": 0.4503,
+        "TH_course_foundation_00": 0.2516,
+        "TH_course_foundation_01": 0.1739,
+        "TH_course_foundation_02": 0.028,
+        "TH_course_foundation_03": 0.1087,
+        "TH_current_concern_00": 0.1366,
+        "TH_current_concern_01": 0.1863,
+        "TH_learning_preference_00": 0.1957,
+        "TH_learning_preference_01": 0.1242,
+        "TH_learning_preference_02": 0.1429,
+        "TH_major_background_00": 0.1025,
+        "TH_major_background_01": 0.0963,
+        "TH_major_background_02": 0.087,
+        "TH_major_background_03": 0.0497,
+        "TH_major_background_04": 0.0714,
+        "TH_major_background_05": 0.0963,
+        "TH_major_background_06": 0.0963,
+        "TH_major_background_07": 0.4006,
+        "TH_negative_triggers_00": 0.087,
+        "TH_negative_triggers_01": 0.7609,
+        "TH_origin_tier_00": 0.0186,
+        "TH_origin_tier_01": 0.0528,
+        "TH_origin_tier_02": 0.0217,
+        "TH_personality_openness_00": 0.2733,
+        "TH_personality_openness_01": 0.1366,
+        "TH_personality_openness_02": 0.0248,
+        "TH_planning_orientation_00": 0.0155,
+        "TH_planning_orientation_01": 0.118,
+        "TH_planning_orientation_02": 0.1801,
+        "TH_planning_orientation_03": 0.0311,
+        "TH_positive_triggers_00": 0.795,
+        "TH_questioning_style_00": 0.2298,
+        "TH_questioning_style_01": 0.6398,
+        "TH_questioning_style_02": 0.0714,
+        "TH_reaction_chain_00": 0.9193,
+        "TH_reaction_chain_01": 0.0714,
+        "TH_stage_goal_00": 0.1304,
+        "TH_stage_goal_01": 0.0963,
+        "TH_stage_goal_02": 0.0217,
+        "TH_stage_goal_03": 0.4783,
+        "TH_stage_goal_04": 0.0807,
+        "TH_stage_goal_05": 0.0559
+      },
+      "judgeable_rates": {
+        "TH_age_grade_00": 0.0435,
+        "TH_age_grade_01": 0.0466,
+        "TH_age_grade_02": 0.0186,
+        "TH_age_grade_03": 0.4503,
+        "TH_course_foundation_00": 0.2516,
+        "TH_course_foundation_01": 0.1739,
+        "TH_course_foundation_02": 0.028,
+        "TH_course_foundation_03": 0.1087,
+        "TH_current_concern_00": 0.1366,
+        "TH_current_concern_01": 0.1863,
+        "TH_learning_preference_00": 0.1957,
+        "TH_learning_preference_01": 0.1242,
+        "TH_learning_preference_02": 0.1429,
+        "TH_major_background_00": 0.1025,
+        "TH_major_background_01": 0.0963,
+        "TH_major_background_02": 0.087,
+        "TH_major_background_03": 0.0497,
+        "TH_major_background_04": 0.0714,
+        "TH_major_background_05": 0.0963,
+        "TH_major_background_06": 0.0963,
+        "TH_major_background_07": 0.4006,
+        "TH_negative_triggers_00": 0.087,
+        "TH_negative_triggers_01": 0.7609,
+        "TH_origin_tier_00": 0.0186,
+        "TH_origin_tier_01": 0.0528,
+        "TH_origin_tier_02": 0.0217,
+        "TH_personality_openness_00": 0.2733,
+        "TH_personality_openness_01": 0.1366,
+        "TH_personality_openness_02": 0.0248,
+        "TH_planning_orientation_00": 0.0155,
+        "TH_planning_orientation_01": 0.118,
+        "TH_planning_orientation_02": 0.1801,
+        "TH_planning_orientation_03": 0.0311,
+        "TH_positive_triggers_00": 0.795,
+        "TH_questioning_style_00": 0.2298,
+        "TH_questioning_style_01": 0.6398,
+        "TH_questioning_style_02": 0.0714,
+        "TH_reaction_chain_00": 0.9193,
+        "TH_reaction_chain_01": 0.0714,
+        "TH_stage_goal_00": 0.1304,
+        "TH_stage_goal_01": 0.0963,
+        "TH_stage_goal_02": 0.0217,
+        "TH_stage_goal_03": 0.4783,
+        "TH_stage_goal_04": 0.0807,
+        "TH_stage_goal_05": 0.0559
+      },
+      "cooccurrence_pairs": 743,
+      "high_freq_themes": [
+        "TH_reaction_chain_00",
+        "TH_positive_triggers_00",
+        "TH_negative_triggers_01",
+        "TH_questioning_style_01",
+        "TH_stage_goal_03",
+        "TH_age_grade_03",
+        "TH_major_background_07"
+      ],
+      "discriminative_themes": [
+        "TH_age_grade_03",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_questioning_style_01",
+        "TH_reaction_chain_00",
+        "TH_stage_goal_03"
+      ],
+      "low_freq_distinctive_themes": [
+        "TH_planning_orientation_00",
+        "TH_age_grade_02",
+        "TH_origin_tier_00",
+        "TH_origin_tier_02",
+        "TH_stage_goal_02",
+        "TH_personality_openness_02",
+        "TH_course_foundation_02",
+        "TH_planning_orientation_03",
+        "TH_age_grade_00",
+        "TH_age_grade_01",
+        "TH_major_background_03",
+        "TH_origin_tier_01",
+        "TH_stage_goal_05",
+        "TH_major_background_04",
+        "TH_questioning_style_02",
+        "TH_reaction_chain_01",
+        "TH_stage_goal_04",
+        "TH_major_background_02",
+        "TH_negative_triggers_00",
+        "TH_major_background_01",
+        "TH_major_background_05",
+        "TH_major_background_06",
+        "TH_stage_goal_01",
+        "TH_major_background_00",
+        "TH_course_foundation_03",
+        "TH_planning_orientation_01",
+        "TH_learning_preference_01",
+        "TH_stage_goal_00",
+        "TH_current_concern_00",
+        "TH_personality_openness_01",
+        "TH_learning_preference_02"
+      ],
+      "quota": 6
+    },
+    {
+      "cluster_id": 1,
+      "cluster_name": "留学与境外深造·985/211本科背景",
+      "size": 139,
+      "proportion": 0.3015,
+      "schema": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [],
+      "coverage_by_component": {
+        "age_grade": 0.2878,
+        "major_background": 1.0,
+        "stage_goal": 0.5324,
+        "origin_tier": 0.2734,
+        "positive_triggers": 0.259,
+        "negative_triggers": 0.3094,
+        "personality_openness": 0.2878,
+        "reaction_chain": 0.3022,
+        "planning_orientation": 0.4317,
+        "course_foundation": 0.2518,
+        "current_concern": 0.2446,
+        "learning_preference": 0.1727,
+        "questioning_style": 0.295
+      },
+      "support_rates": {
+        "TH_age_grade_00": 0.1295,
+        "TH_age_grade_01": 0.0072,
+        "TH_age_grade_02": 0.0576,
+        "TH_age_grade_03": 0.1079,
+        "TH_course_foundation_00": 0.0288,
+        "TH_course_foundation_01": 0.1655,
+        "TH_course_foundation_02": 0.0576,
+        "TH_course_foundation_03": 0.0072,
+        "TH_current_concern_00": 0.0504,
+        "TH_current_concern_01": 0.2014,
+        "TH_learning_preference_00": 0.1511,
+        "TH_learning_preference_01": 0.0144,
+        "TH_learning_preference_02": 0.0072,
+        "TH_major_background_00": 0.1583,
+        "TH_major_background_01": 0.036,
+        "TH_major_background_02": 0.1295,
+        "TH_major_background_03": 0.0144,
+        "TH_major_background_04": 0.2014,
+        "TH_major_background_05": 0.0288,
+        "TH_major_background_06": 0.1942,
+        "TH_major_background_07": 0.2374,
+        "TH_negative_triggers_00": 0.0432,
+        "TH_negative_triggers_01": 0.2878,
+        "TH_origin_tier_00": 0.2374,
+        "TH_origin_tier_02": 0.0791,
+        "TH_personality_openness_00": 0.0072,
+        "TH_personality_openness_01": 0.2518,
+        "TH_personality_openness_02": 0.0647,
+        "TH_planning_orientation_00": 0.1799,
+        "TH_planning_orientation_01": 0.1871,
+        "TH_planning_orientation_02": 0.1007,
+        "TH_positive_triggers_00": 0.259,
+        "TH_questioning_style_00": 0.223,
+        "TH_questioning_style_02": 0.1007,
+        "TH_reaction_chain_00": 0.2014,
+        "TH_reaction_chain_01": 0.1223,
+        "TH_stage_goal_00": 0.0288,
+        "TH_stage_goal_01": 0.1223,
+        "TH_stage_goal_02": 0.3309,
+        "TH_stage_goal_03": 0.0072,
+        "TH_stage_goal_04": 0.0863,
+        "TH_stage_goal_05": 0.0072
+      },
+      "judgeable_rates": {
+        "TH_age_grade_00": 0.1295,
+        "TH_age_grade_01": 0.0072,
+        "TH_age_grade_02": 0.0576,
+        "TH_age_grade_03": 0.1079,
+        "TH_course_foundation_00": 0.0288,
+        "TH_course_foundation_01": 0.1655,
+        "TH_course_foundation_02": 0.0576,
+        "TH_course_foundation_03": 0.0072,
+        "TH_current_concern_00": 0.0504,
+        "TH_current_concern_01": 0.2014,
+        "TH_learning_preference_00": 0.1511,
+        "TH_learning_preference_01": 0.0144,
+        "TH_learning_preference_02": 0.0072,
+        "TH_major_background_00": 0.1583,
+        "TH_major_background_01": 0.036,
+        "TH_major_background_02": 0.1295,
+        "TH_major_background_03": 0.0144,
+        "TH_major_background_04": 0.2014,
+        "TH_major_background_05": 0.0288,
+        "TH_major_background_06": 0.1942,
+        "TH_major_background_07": 0.2374,
+        "TH_negative_triggers_00": 0.0432,
+        "TH_negative_triggers_01": 0.2878,
+        "TH_origin_tier_00": 0.2374,
+        "TH_origin_tier_02": 0.0791,
+        "TH_personality_openness_00": 0.0072,
+        "TH_personality_openness_01": 0.2518,
+        "TH_personality_openness_02": 0.0647,
+        "TH_planning_orientation_00": 0.1799,
+        "TH_planning_orientation_01": 0.1871,
+        "TH_planning_orientation_02": 0.1007,
+        "TH_positive_triggers_00": 0.259,
+        "TH_questioning_style_00": 0.223,
+        "TH_questioning_style_02": 0.1007,
+        "TH_reaction_chain_00": 0.2014,
+        "TH_reaction_chain_01": 0.1223,
+        "TH_stage_goal_00": 0.0288,
+        "TH_stage_goal_01": 0.1223,
+        "TH_stage_goal_02": 0.3309,
+        "TH_stage_goal_03": 0.0072,
+        "TH_stage_goal_04": 0.0863,
+        "TH_stage_goal_05": 0.0072
+      },
+      "cooccurrence_pairs": 454,
+      "high_freq_themes": [],
+      "discriminative_themes": [
+        "TH_stage_goal_02"
+      ],
+      "low_freq_distinctive_themes": [
+        "TH_age_grade_01",
+        "TH_course_foundation_03",
+        "TH_learning_preference_02",
+        "TH_personality_openness_00",
+        "TH_stage_goal_03",
+        "TH_stage_goal_05",
+        "TH_learning_preference_01",
+        "TH_major_background_03",
+        "TH_course_foundation_00",
+        "TH_major_background_05",
+        "TH_stage_goal_00",
+        "TH_major_background_01",
+        "TH_negative_triggers_00",
+        "TH_current_concern_00",
+        "TH_age_grade_02",
+        "TH_course_foundation_02",
+        "TH_personality_openness_02",
+        "TH_origin_tier_02",
+        "TH_stage_goal_04",
+        "TH_planning_orientation_02",
+        "TH_questioning_style_02",
+        "TH_age_grade_03",
+        "TH_reaction_chain_01",
+        "TH_stage_goal_01",
+        "TH_age_grade_00",
+        "TH_major_background_02"
+      ],
+      "quota": 2
+    }
+  ],
+  "personas": [
+    {
+      "persona_id": "STU0-01",
+      "cluster_id": 0,
+      "seed": 42,
+      "role": "student",
+      "synthetic_name": "林晨",
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "fields": {
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为基础理学（数理化地）",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径；关注英语成绩、复试口语或外语能力对升学的影响",
+        "stage_goal": "在读研深造与就业、实习、秋招或考公之间做权衡；目标为争取保研推免资格并参与夏令营或预推免申请",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问；逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+          "theme_id": "TH_age_grade_03",
+          "unique_code_id": "UC_age_grade_000",
+          "initial_code_id": "IC_S_cc0672410f_01",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为基础理学（数理化地）",
+          "theme_id": "TH_major_background_03",
+          "unique_code_id": "UC_major_background_007",
+          "initial_code_id": "IC_S_4df5da9819_00",
+          "quote": "[结构化属性 major=06_基础理学_数理化地] 【咨询院校：中国矿业大学(北京)】老师，您好，请问:1.今年的招生简章大概什么时候发布呀？ 2.数学专业报名时是不是先不区分研究方向呀？ 3.数学专业统考招生名额包含推免生吗？",
+          "person_id": "STU_CHSI_7d4df5da9819",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "专科或专升本起点，关注报考资格限制与加试政策",
+          "theme_id": "TH_origin_tier_01",
+          "unique_code_id": "UC_origin_tier_002",
+          "initial_code_id": "IC_S_274d2e545b_01",
+          "quote": "【咨询院校：宁波大学】老师好，想问一下材料与化工专业专升本可以报考吗，谢谢",
+          "person_id": "STU_CHSI_14274d2e545b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径",
+          "theme_id": "TH_course_foundation_03",
+          "unique_code_id": "UC_course_foundation_002",
+          "initial_code_id": "IC_S_aa1807cecd_01",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "关注英语成绩、复试口语或外语能力对升学的影响",
+          "theme_id": "TH_course_foundation_00",
+          "unique_code_id": "UC_course_foundation_000",
+          "initial_code_id": "IC_S_83dc291335_01",
+          "quote": "本科的学校会影响复试中的分数吗？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "在读研深造与就业、实习、秋招或考公之间做权衡",
+          "theme_id": "TH_stage_goal_01",
+          "unique_code_id": "UC_stage_goal_002",
+          "initial_code_id": "IC_S_507b8b172c_01",
+          "quote": "【咨询院校：河海大学】老师你好 ，我是跨考贵校水利水电工程专业 1.跨专业能报吗，有附加要求吗 ，要专硕吗 2.少干计划一般要多少人，排名方式是国排还是省排，进复试比例和最后淘汰比例几比几 3.定向就业要求和奖学金覆盖率如何",
+          "person_id": "STU_CHSI_892b01145931",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为争取保研推免资格并参与夏令营或预推免申请",
+          "theme_id": "TH_stage_goal_00",
+          "unique_code_id": "UC_stage_goal_003",
+          "initial_code_id": "IC_S_cc0672410f_02",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+          "theme_id": "TH_questioning_style_01",
+          "unique_code_id": "UC_questioning_style_000",
+          "initial_code_id": "IC_S_83dc291335_04",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+          "theme_id": "TH_questioning_style_00",
+          "unique_code_id": "UC_questioning_style_001",
+          "initial_code_id": "IC_S_553e0078df_09",
+          "quote": "【咨询院校：武汉工业学院】1. 专科毕业满2年报考，近三年有没有同等学力专科考生最终拟录取（不是仅进入复试）？",
+          "person_id": "STU_CHSI_22553e0078df",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "negative_triggers",
+          "text": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+          "theme_id": "TH_negative_triggers_01",
+          "unique_code_id": "UC_negative_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_05",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "positive_triggers",
+          "text": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+          "theme_id": "TH_positive_triggers_00",
+          "unique_code_id": "UC_positive_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_06",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "reaction_chain",
+          "text": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话",
+          "theme_id": "TH_reaction_chain_00",
+          "unique_code_id": "UC_reaction_chain_000",
+          "initial_code_id": "IC_S_aa1807cecd_07",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_03",
+        "TH_origin_tier_01",
+        "TH_course_foundation_03",
+        "TH_course_foundation_00",
+        "TH_stage_goal_01",
+        "TH_stage_goal_00",
+        "TH_questioning_style_01",
+        "TH_questioning_style_00",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_03",
+        "TH_origin_tier_01",
+        "TH_course_foundation_03",
+        "TH_course_foundation_00",
+        "TH_stage_goal_01",
+        "TH_stage_goal_00",
+        "TH_questioning_style_01",
+        "TH_questioning_style_00",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "code_ids": [
+        "UC_age_grade_000",
+        "UC_major_background_007",
+        "UC_origin_tier_002",
+        "UC_course_foundation_002",
+        "UC_course_foundation_000",
+        "UC_stage_goal_002",
+        "UC_stage_goal_003",
+        "UC_questioning_style_000",
+        "UC_questioning_style_001",
+        "UC_negative_triggers_000",
+        "UC_positive_triggers_000",
+        "UC_reaction_chain_000"
+      ],
+      "fixed_layer": {
+        "Name": "林晨",
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为基础理学（数理化地）",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径；关注英语成绩、复试口语或外语能力对升学的影响"
+      },
+      "stable_layer": {
+        "stage_goal": "在读研深造与就业、实习、秋招或考公之间做权衡；目标为争取保研推免资格并参与夏令营或预推免申请",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问；逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "在读研深造与就业、实习、秋招或考公之间做权衡；目标为争取保研推免资格并参与夏令营或预推免申请"
+      },
+      "behavior_params": {
+        "patience": 0.867,
+        "vigilance": 0.557,
+        "expressiveness": 0.747,
+        "aggressiveness": 0.188,
+        "emotional_stability": 0.778,
+        "tradeoff_threshold": 0.608
+      },
+      "speaking_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问；逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+      "negative_triggers": [
+        "被用空泛车轱辘话敷衍",
+        "未结合自身条件直接下武断结论"
+      ],
+      "positive_triggers": [
+        "背景被准确记住",
+        "获得分阶段可执行清单与温和肯定"
+      ],
+      "reaction_chain": [
+        "先停顿确认规则出处",
+        "回答趋于简短克制",
+        "若反复无法回应核心诉求则礼貌结束对话"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_03aa1807cecd",
+        "STU_CHSI_0483dc291335",
+        "STU_CHSI_07cc0672410f",
+        "STU_CHSI_14274d2e545b",
+        "STU_CHSI_22553e0078df",
+        "STU_CHSI_7d4df5da9819",
+        "STU_CHSI_892b01145931"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU0-02",
+      "cluster_id": 0,
+      "seed": 43,
+      "role": "student",
+      "synthetic_name": "苏念",
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "fields": {
+        "age_grade": "低年级本科在读（大一/大二阶段），处于专业与学业基础积累期",
+        "major_background": "所属专业方向为传统工科（机械/土木/材料/能源）",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配；关注英语成绩、复试口语或外语能力对升学的影响；涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径",
+        "stage_goal": "目标为通过考研择校、初试/复试或调剂顺利录取",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "低年级本科在读（大一/大二阶段），处于专业与学业基础积累期",
+          "theme_id": "TH_age_grade_00",
+          "unique_code_id": "UC_age_grade_001",
+          "initial_code_id": "IC_S_5667fcebde_01",
+          "quote": "我当前大四 老师好，我当前大四上，从小最喜欢数学， 是高中时校数学特长生，在大学学习工科专业的同时，从大一开始也在学数学，本次希望报考山东大学的基础数学学硕，希望将来从事数学研究，请问： 1）今年的基础数学学硕是否接收工科跨考？",
+          "person_id": "STU_CNG_2842ba3750794f5667fcebde",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为传统工科（机械/土木/材料/能源）",
+          "theme_id": "TH_major_background_01",
+          "unique_code_id": "UC_major_background_005",
+          "initial_code_id": "IC_S_274d2e545b_00",
+          "quote": "[结构化属性 major=02_传统工科_机械土木材料能源] 【咨询院校：宁波大学】老师好，想问一下材料与化工专业专升本可以报考吗，谢谢",
+          "person_id": "STU_CHSI_14274d2e545b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "专科或专升本起点，关注报考资格限制与加试政策",
+          "theme_id": "TH_origin_tier_01",
+          "unique_code_id": "UC_origin_tier_002",
+          "initial_code_id": "IC_S_274d2e545b_01",
+          "quote": "【咨询院校：宁波大学】老师好，想问一下材料与化工专业专升本可以报考吗，谢谢",
+          "person_id": "STU_CHSI_14274d2e545b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+          "theme_id": "TH_course_foundation_01",
+          "unique_code_id": "UC_course_foundation_001",
+          "initial_code_id": "IC_S_553e0078df_02",
+          "quote": "除加试之外，是否强制要求英语四级、论文、本科主干课程成绩单？",
+          "person_id": "STU_CHSI_22553e0078df",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "关注英语成绩、复试口语或外语能力对升学的影响",
+          "theme_id": "TH_course_foundation_00",
+          "unique_code_id": "UC_course_foundation_000",
+          "initial_code_id": "IC_S_83dc291335_01",
+          "quote": "本科的学校会影响复试中的分数吗？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径",
+          "theme_id": "TH_course_foundation_03",
+          "unique_code_id": "UC_course_foundation_002",
+          "initial_code_id": "IC_S_aa1807cecd_01",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为通过考研择校、初试/复试或调剂顺利录取",
+          "theme_id": "TH_stage_goal_03",
+          "unique_code_id": "UC_stage_goal_000",
+          "initial_code_id": "IC_S_aa1807cecd_02",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+          "theme_id": "TH_questioning_style_01",
+          "unique_code_id": "UC_questioning_style_000",
+          "initial_code_id": "IC_S_83dc291335_04",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "negative_triggers",
+          "text": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+          "theme_id": "TH_negative_triggers_01",
+          "unique_code_id": "UC_negative_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_05",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "positive_triggers",
+          "text": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+          "theme_id": "TH_positive_triggers_00",
+          "unique_code_id": "UC_positive_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_06",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "reaction_chain",
+          "text": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话",
+          "theme_id": "TH_reaction_chain_00",
+          "unique_code_id": "UC_reaction_chain_000",
+          "initial_code_id": "IC_S_aa1807cecd_07",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_00",
+        "TH_major_background_01",
+        "TH_origin_tier_01",
+        "TH_course_foundation_01",
+        "TH_course_foundation_00",
+        "TH_course_foundation_03",
+        "TH_stage_goal_03",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_00",
+        "TH_major_background_01",
+        "TH_origin_tier_01",
+        "TH_course_foundation_01",
+        "TH_course_foundation_00",
+        "TH_course_foundation_03",
+        "TH_stage_goal_03",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "code_ids": [
+        "UC_age_grade_001",
+        "UC_major_background_005",
+        "UC_origin_tier_002",
+        "UC_course_foundation_001",
+        "UC_course_foundation_000",
+        "UC_course_foundation_002",
+        "UC_stage_goal_000",
+        "UC_questioning_style_000",
+        "UC_negative_triggers_000",
+        "UC_positive_triggers_000",
+        "UC_reaction_chain_000"
+      ],
+      "fixed_layer": {
+        "Name": "苏念",
+        "age_grade": "低年级本科在读（大一/大二阶段），处于专业与学业基础积累期",
+        "major_background": "所属专业方向为传统工科（机械/土木/材料/能源）",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配；关注英语成绩、复试口语或外语能力对升学的影响；涉及跨专业、先修课或专业课/408复习基础问题，关注补足路径"
+      },
+      "stable_layer": {
+        "stage_goal": "目标为通过考研择校、初试/复试或调剂顺利录取",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "目标为通过考研择校、初试/复试或调剂顺利录取"
+      },
+      "behavior_params": {
+        "patience": 0.852,
+        "vigilance": 0.578,
+        "expressiveness": 0.701,
+        "aggressiveness": 0.226,
+        "emotional_stability": 0.74,
+        "tradeoff_threshold": 0.664
+      },
+      "speaking_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+      "negative_triggers": [
+        "被用空泛车轱辘话敷衍",
+        "未结合自身条件直接下武断结论"
+      ],
+      "positive_triggers": [
+        "背景被准确记住",
+        "获得分阶段可执行清单与温和肯定"
+      ],
+      "reaction_chain": [
+        "先停顿确认规则出处",
+        "回答趋于简短克制",
+        "若反复无法回应核心诉求则礼貌结束对话"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_03aa1807cecd",
+        "STU_CHSI_0483dc291335",
+        "STU_CHSI_14274d2e545b",
+        "STU_CHSI_22553e0078df",
+        "STU_CNG_2842ba3750794f5667fcebde"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU0-03",
+      "cluster_id": 0,
+      "seed": 44,
+      "role": "student",
+      "synthetic_name": "周明远",
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "fields": {
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为跨学科与通用专业",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "关注英语成绩、复试口语或外语能力对升学的影响",
+        "stage_goal": "在读研深造与就业、实习、秋招或考公之间做权衡；希望通过转专业或跨考切换专业方向",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+          "theme_id": "TH_age_grade_03",
+          "unique_code_id": "UC_age_grade_000",
+          "initial_code_id": "IC_S_cc0672410f_01",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为跨学科与通用专业",
+          "theme_id": "TH_major_background_07",
+          "unique_code_id": "UC_major_background_000",
+          "initial_code_id": "IC_S_4dfb93c595_00",
+          "quote": "[结构化属性 major=00_跨学科与通用升学规划] 【咨询院校：东北大学】老师，请问理学院化学四个方向拟录取人数分别是47，还是总的加起来47，院校历年报名录取总人数中是包括推免人数的吗",
+          "person_id": "STU_CHSI_844dfb93c595",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "专科或专升本起点，关注报考资格限制与加试政策",
+          "theme_id": "TH_origin_tier_01",
+          "unique_code_id": "UC_origin_tier_002",
+          "initial_code_id": "IC_S_274d2e545b_01",
+          "quote": "【咨询院校：宁波大学】老师好，想问一下材料与化工专业专升本可以报考吗，谢谢",
+          "person_id": "STU_CHSI_14274d2e545b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "关注英语成绩、复试口语或外语能力对升学的影响",
+          "theme_id": "TH_course_foundation_00",
+          "unique_code_id": "UC_course_foundation_000",
+          "initial_code_id": "IC_S_83dc291335_01",
+          "quote": "本科的学校会影响复试中的分数吗？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "在读研深造与就业、实习、秋招或考公之间做权衡",
+          "theme_id": "TH_stage_goal_01",
+          "unique_code_id": "UC_stage_goal_002",
+          "initial_code_id": "IC_S_507b8b172c_01",
+          "quote": "【咨询院校：河海大学】老师你好 ，我是跨考贵校水利水电工程专业 1.跨专业能报吗，有附加要求吗 ，要专硕吗 2.少干计划一般要多少人，排名方式是国排还是省排，进复试比例和最后淘汰比例几比几 3.定向就业要求和奖学金覆盖率如何",
+          "person_id": "STU_CHSI_892b01145931",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "希望通过转专业或跨考切换专业方向",
+          "theme_id": "TH_stage_goal_05",
+          "unique_code_id": "UC_stage_goal_005",
+          "initial_code_id": "IC_S_aa1807cecd_03",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+          "theme_id": "TH_questioning_style_01",
+          "unique_code_id": "UC_questioning_style_000",
+          "initial_code_id": "IC_S_83dc291335_04",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "negative_triggers",
+          "text": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+          "theme_id": "TH_negative_triggers_01",
+          "unique_code_id": "UC_negative_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_05",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "positive_triggers",
+          "text": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+          "theme_id": "TH_positive_triggers_00",
+          "unique_code_id": "UC_positive_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_06",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "reaction_chain",
+          "text": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话",
+          "theme_id": "TH_reaction_chain_00",
+          "unique_code_id": "UC_reaction_chain_000",
+          "initial_code_id": "IC_S_aa1807cecd_07",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_07",
+        "TH_origin_tier_01",
+        "TH_course_foundation_00",
+        "TH_stage_goal_01",
+        "TH_stage_goal_05",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_07",
+        "TH_origin_tier_01",
+        "TH_course_foundation_00",
+        "TH_stage_goal_01",
+        "TH_stage_goal_05",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "code_ids": [
+        "UC_age_grade_000",
+        "UC_major_background_000",
+        "UC_origin_tier_002",
+        "UC_course_foundation_000",
+        "UC_stage_goal_002",
+        "UC_stage_goal_005",
+        "UC_questioning_style_000",
+        "UC_negative_triggers_000",
+        "UC_positive_triggers_000",
+        "UC_reaction_chain_000"
+      ],
+      "fixed_layer": {
+        "Name": "周明远",
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为跨学科与通用专业",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "关注英语成绩、复试口语或外语能力对升学的影响"
+      },
+      "stable_layer": {
+        "stage_goal": "在读研深造与就业、实习、秋招或考公之间做权衡；希望通过转专业或跨考切换专业方向",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "在读研深造与就业、实习、秋招或考公之间做权衡；希望通过转专业或跨考切换专业方向"
+      },
+      "behavior_params": {
+        "patience": 0.796,
+        "vigilance": 0.538,
+        "expressiveness": 0.817,
+        "aggressiveness": 0.189,
+        "emotional_stability": 0.76,
+        "tradeoff_threshold": 0.638
+      },
+      "speaking_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+      "negative_triggers": [
+        "被用空泛车轱辘话敷衍",
+        "未结合自身条件直接下武断结论"
+      ],
+      "positive_triggers": [
+        "背景被准确记住",
+        "获得分阶段可执行清单与温和肯定"
+      ],
+      "reaction_chain": [
+        "先停顿确认规则出处",
+        "回答趋于简短克制",
+        "若反复无法回应核心诉求则礼貌结束对话"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_03aa1807cecd",
+        "STU_CHSI_0483dc291335",
+        "STU_CHSI_07cc0672410f",
+        "STU_CHSI_14274d2e545b",
+        "STU_CHSI_844dfb93c595",
+        "STU_CHSI_892b01145931"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU0-04",
+      "cluster_id": 0,
+      "seed": 45,
+      "role": "student",
+      "synthetic_name": "陈思语",
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "fields": {
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为人文社科与法学教育",
+        "origin_tier": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+        "course_foundation": "关注英语成绩、复试口语或外语能力对升学的影响",
+        "stage_goal": "目标为通过考研择校、初试/复试或调剂顺利录取；目标为争取保研推免资格并参与夏令营或预推免申请",
+        "questioning_style": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+          "theme_id": "TH_age_grade_03",
+          "unique_code_id": "UC_age_grade_000",
+          "initial_code_id": "IC_S_cc0672410f_01",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为人文社科与法学教育",
+          "theme_id": "TH_major_background_00",
+          "unique_code_id": "UC_major_background_002",
+          "initial_code_id": "IC_S_aa1807cecd_00",
+          "quote": "[结构化属性 major=04_人文社科与法学教育] 【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+          "theme_id": "TH_origin_tier_00",
+          "unique_code_id": "UC_origin_tier_000",
+          "initial_code_id": "IC_S_d5d931db41_01",
+          "quote": "普通211大学与top10大学的数学系差距在哪?",
+          "person_id": "STU_QA_15ffe16a8ba2",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "关注英语成绩、复试口语或外语能力对升学的影响",
+          "theme_id": "TH_course_foundation_00",
+          "unique_code_id": "UC_course_foundation_000",
+          "initial_code_id": "IC_S_83dc291335_01",
+          "quote": "本科的学校会影响复试中的分数吗？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为通过考研择校、初试/复试或调剂顺利录取",
+          "theme_id": "TH_stage_goal_03",
+          "unique_code_id": "UC_stage_goal_000",
+          "initial_code_id": "IC_S_aa1807cecd_02",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为争取保研推免资格并参与夏令营或预推免申请",
+          "theme_id": "TH_stage_goal_00",
+          "unique_code_id": "UC_stage_goal_003",
+          "initial_code_id": "IC_S_cc0672410f_02",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+          "theme_id": "TH_questioning_style_00",
+          "unique_code_id": "UC_questioning_style_001",
+          "initial_code_id": "IC_S_553e0078df_09",
+          "quote": "【咨询院校：武汉工业学院】1. 专科毕业满2年报考，近三年有没有同等学力专科考生最终拟录取（不是仅进入复试）？",
+          "person_id": "STU_CHSI_22553e0078df",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "negative_triggers",
+          "text": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+          "theme_id": "TH_negative_triggers_01",
+          "unique_code_id": "UC_negative_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_05",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "positive_triggers",
+          "text": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+          "theme_id": "TH_positive_triggers_00",
+          "unique_code_id": "UC_positive_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_06",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "reaction_chain",
+          "text": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话",
+          "theme_id": "TH_reaction_chain_00",
+          "unique_code_id": "UC_reaction_chain_000",
+          "initial_code_id": "IC_S_aa1807cecd_07",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_00",
+        "TH_origin_tier_00",
+        "TH_course_foundation_00",
+        "TH_stage_goal_03",
+        "TH_stage_goal_00",
+        "TH_questioning_style_00",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_00",
+        "TH_origin_tier_00",
+        "TH_course_foundation_00",
+        "TH_stage_goal_03",
+        "TH_stage_goal_00",
+        "TH_questioning_style_00",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "code_ids": [
+        "UC_age_grade_000",
+        "UC_major_background_002",
+        "UC_origin_tier_000",
+        "UC_course_foundation_000",
+        "UC_stage_goal_000",
+        "UC_stage_goal_003",
+        "UC_questioning_style_001",
+        "UC_negative_triggers_000",
+        "UC_positive_triggers_000",
+        "UC_reaction_chain_000"
+      ],
+      "fixed_layer": {
+        "Name": "陈思语",
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为人文社科与法学教育",
+        "origin_tier": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+        "course_foundation": "关注英语成绩、复试口语或外语能力对升学的影响"
+      },
+      "stable_layer": {
+        "stage_goal": "目标为通过考研择校、初试/复试或调剂顺利录取；目标为争取保研推免资格并参与夏令营或预推免申请",
+        "questioning_style": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "目标为通过考研择校、初试/复试或调剂顺利录取；目标为争取保研推免资格并参与夏令营或预推免申请"
+      },
+      "behavior_params": {
+        "patience": 0.846,
+        "vigilance": 0.604,
+        "expressiveness": 0.674,
+        "aggressiveness": 0.2,
+        "emotional_stability": 0.772,
+        "tradeoff_threshold": 0.737
+      },
+      "speaking_style": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+      "negative_triggers": [
+        "被用空泛车轱辘话敷衍",
+        "未结合自身条件直接下武断结论"
+      ],
+      "positive_triggers": [
+        "背景被准确记住",
+        "获得分阶段可执行清单与温和肯定"
+      ],
+      "reaction_chain": [
+        "先停顿确认规则出处",
+        "回答趋于简短克制",
+        "若反复无法回应核心诉求则礼貌结束对话"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_03aa1807cecd",
+        "STU_CHSI_0483dc291335",
+        "STU_CHSI_07cc0672410f",
+        "STU_CHSI_22553e0078df",
+        "STU_QA_15ffe16a8ba2"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU0-05",
+      "cluster_id": 0,
+      "seed": 46,
+      "role": "student",
+      "synthetic_name": "陆景行",
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "fields": {
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为跨学科与通用专业",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+        "stage_goal": "目标为争取保研推免资格并参与夏令营或预推免申请",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "停顿并反问具体依据；回答变短并显露防御情绪；若持续被否定则拒绝采纳或要求换导师"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+          "theme_id": "TH_age_grade_03",
+          "unique_code_id": "UC_age_grade_000",
+          "initial_code_id": "IC_S_cc0672410f_01",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为跨学科与通用专业",
+          "theme_id": "TH_major_background_07",
+          "unique_code_id": "UC_major_background_000",
+          "initial_code_id": "IC_S_4dfb93c595_00",
+          "quote": "[结构化属性 major=00_跨学科与通用升学规划] 【咨询院校：东北大学】老师，请问理学院化学四个方向拟录取人数分别是47，还是总的加起来47，院校历年报名录取总人数中是包括推免人数的吗",
+          "person_id": "STU_CHSI_844dfb93c595",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "专科或专升本起点，关注报考资格限制与加试政策",
+          "theme_id": "TH_origin_tier_01",
+          "unique_code_id": "UC_origin_tier_002",
+          "initial_code_id": "IC_S_274d2e545b_01",
+          "quote": "【咨询院校：宁波大学】老师好，想问一下材料与化工专业专升本可以报考吗，谢谢",
+          "person_id": "STU_CHSI_14274d2e545b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+          "theme_id": "TH_course_foundation_01",
+          "unique_code_id": "UC_course_foundation_001",
+          "initial_code_id": "IC_S_553e0078df_02",
+          "quote": "除加试之外，是否强制要求英语四级、论文、本科主干课程成绩单？",
+          "person_id": "STU_CHSI_22553e0078df",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为争取保研推免资格并参与夏令营或预推免申请",
+          "theme_id": "TH_stage_goal_00",
+          "unique_code_id": "UC_stage_goal_003",
+          "initial_code_id": "IC_S_cc0672410f_02",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+          "theme_id": "TH_questioning_style_01",
+          "unique_code_id": "UC_questioning_style_000",
+          "initial_code_id": "IC_S_83dc291335_04",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "negative_triggers",
+          "text": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+          "theme_id": "TH_negative_triggers_01",
+          "unique_code_id": "UC_negative_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_05",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "positive_triggers",
+          "text": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+          "theme_id": "TH_positive_triggers_00",
+          "unique_code_id": "UC_positive_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_06",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "reaction_chain",
+          "text": "停顿并反问具体依据；回答变短并显露防御情绪；若持续被否定则拒绝采纳或要求换导师",
+          "theme_id": "TH_reaction_chain_01",
+          "unique_code_id": "UC_reaction_chain_001",
+          "initial_code_id": "IC_S_aa1807cecd_06",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_07",
+        "TH_origin_tier_01",
+        "TH_course_foundation_01",
+        "TH_stage_goal_00",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_01"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_07",
+        "TH_origin_tier_01",
+        "TH_course_foundation_01",
+        "TH_stage_goal_00",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_01"
+      ],
+      "code_ids": [
+        "UC_age_grade_000",
+        "UC_major_background_000",
+        "UC_origin_tier_002",
+        "UC_course_foundation_001",
+        "UC_stage_goal_003",
+        "UC_questioning_style_000",
+        "UC_negative_triggers_000",
+        "UC_positive_triggers_000",
+        "UC_reaction_chain_001"
+      ],
+      "fixed_layer": {
+        "Name": "陆景行",
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为跨学科与通用专业",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配"
+      },
+      "stable_layer": {
+        "stage_goal": "目标为争取保研推免资格并参与夏令营或预推免申请",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "停顿并反问具体依据；回答变短并显露防御情绪；若持续被否定则拒绝采纳或要求换导师"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "目标为争取保研推免资格并参与夏令营或预推免申请"
+      },
+      "behavior_params": {
+        "patience": 0.797,
+        "vigilance": 0.608,
+        "expressiveness": 0.698,
+        "aggressiveness": 0.192,
+        "emotional_stability": 0.747,
+        "tradeoff_threshold": 0.666
+      },
+      "speaking_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+      "negative_triggers": [
+        "被用空泛车轱辘话敷衍",
+        "未结合自身条件直接下武断结论"
+      ],
+      "positive_triggers": [
+        "背景被准确记住",
+        "获得分阶段可执行清单与温和肯定"
+      ],
+      "reaction_chain": [
+        "停顿并反问具体依据",
+        "回答变短并显露防御情绪",
+        "若持续被否定则拒绝采纳或要求换导师"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_03aa1807cecd",
+        "STU_CHSI_0483dc291335",
+        "STU_CHSI_07cc0672410f",
+        "STU_CHSI_14274d2e545b",
+        "STU_CHSI_22553e0078df",
+        "STU_CHSI_844dfb93c595"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU0-06",
+      "cluster_id": 0,
+      "seed": 47,
+      "role": "student",
+      "synthetic_name": "许嘉禾",
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style",
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [
+        "negative_triggers",
+        "positive_triggers",
+        "reaction_chain"
+      ],
+      "fields": {
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为艺术设计与传媒类",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "关注英语成绩、复试口语或外语能力对升学的影响；具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+        "stage_goal": "目标为评估留学出国、香港/海外高校或中外合办项目",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+          "theme_id": "TH_age_grade_03",
+          "unique_code_id": "UC_age_grade_000",
+          "initial_code_id": "IC_S_cc0672410f_01",
+          "quote": "推免人数预计大概是多少呢，实际统招人数预计是多少？",
+          "person_id": "STU_CHSI_07cc0672410f",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为艺术设计与传媒类",
+          "theme_id": "TH_major_background_05",
+          "unique_code_id": "UC_major_background_006",
+          "initial_code_id": "IC_S_c403b58023_00",
+          "quote": "[结构化属性 major=07_艺术设计与体育传媒] 【咨询院校：南京大学】老师，您好！我想请问今年戏剧影视专硕改考变动大不大？复习重点偏向哪方面呢？目前招生人数确定了吗？",
+          "person_id": "STU_CHSI_08c403b58023",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "专科或专升本起点，关注报考资格限制与加试政策",
+          "theme_id": "TH_origin_tier_01",
+          "unique_code_id": "UC_origin_tier_002",
+          "initial_code_id": "IC_S_274d2e545b_01",
+          "quote": "【咨询院校：宁波大学】老师好，想问一下材料与化工专业专升本可以报考吗，谢谢",
+          "person_id": "STU_CHSI_14274d2e545b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "关注英语成绩、复试口语或外语能力对升学的影响",
+          "theme_id": "TH_course_foundation_00",
+          "unique_code_id": "UC_course_foundation_000",
+          "initial_code_id": "IC_S_83dc291335_01",
+          "quote": "本科的学校会影响复试中的分数吗？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+          "theme_id": "TH_course_foundation_01",
+          "unique_code_id": "UC_course_foundation_001",
+          "initial_code_id": "IC_S_553e0078df_02",
+          "quote": "除加试之外，是否强制要求英语四级、论文、本科主干课程成绩单？",
+          "person_id": "STU_CHSI_22553e0078df",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为评估留学出国、香港/海外高校或中外合办项目",
+          "theme_id": "TH_stage_goal_02",
+          "unique_code_id": "UC_stage_goal_001",
+          "initial_code_id": "IC_S_11641d474c_01",
+          "quote": "学英语专业的出国，学什么专业，去哪个国家呢？",
+          "person_id": "STU_QA_3edf7077d91b",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+          "theme_id": "TH_questioning_style_01",
+          "unique_code_id": "UC_questioning_style_000",
+          "initial_code_id": "IC_S_83dc291335_04",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "negative_triggers",
+          "text": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+          "theme_id": "TH_negative_triggers_01",
+          "unique_code_id": "UC_negative_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_05",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "positive_triggers",
+          "text": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+          "theme_id": "TH_positive_triggers_00",
+          "unique_code_id": "UC_positive_triggers_000",
+          "initial_code_id": "IC_S_83dc291335_06",
+          "quote": "【咨询院校：中南财经政法大学】老师您好，请问贵校的人工智能和大数据专业首招之后大概多少分会比较稳一点？",
+          "person_id": "STU_CHSI_0483dc291335",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "reaction_chain",
+          "text": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话",
+          "theme_id": "TH_reaction_chain_00",
+          "unique_code_id": "UC_reaction_chain_000",
+          "initial_code_id": "IC_S_aa1807cecd_07",
+          "quote": "【咨询院校：西南师范大学】老师好，我本科是戏剧影视文学专业，想跨考贵校的心理学硕士可行吗，跨考生有什么限制吗，或者跨考要加试吗",
+          "person_id": "STU_CHSI_03aa1807cecd",
+          "support_type": "inferred",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_05",
+        "TH_origin_tier_01",
+        "TH_course_foundation_00",
+        "TH_course_foundation_01",
+        "TH_stage_goal_02",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_05",
+        "TH_origin_tier_01",
+        "TH_course_foundation_00",
+        "TH_course_foundation_01",
+        "TH_stage_goal_02",
+        "TH_questioning_style_01",
+        "TH_negative_triggers_01",
+        "TH_positive_triggers_00",
+        "TH_reaction_chain_00"
+      ],
+      "code_ids": [
+        "UC_age_grade_000",
+        "UC_major_background_006",
+        "UC_origin_tier_002",
+        "UC_course_foundation_000",
+        "UC_course_foundation_001",
+        "UC_stage_goal_001",
+        "UC_questioning_style_000",
+        "UC_negative_triggers_000",
+        "UC_positive_triggers_000",
+        "UC_reaction_chain_000"
+      ],
+      "fixed_layer": {
+        "Name": "许嘉禾",
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为艺术设计与传媒类",
+        "origin_tier": "专科或专升本起点，关注报考资格限制与加试政策",
+        "course_foundation": "关注英语成绩、复试口语或外语能力对升学的影响；具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配"
+      },
+      "stable_layer": {
+        "stage_goal": "目标为评估留学出国、香港/海外高校或中外合办项目",
+        "questioning_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+        "negative_triggers": "被用空泛车轱辘话敷衍、未结合自身条件直接下武断结论",
+        "positive_triggers": "背景被准确记住、获得分阶段可执行清单与温和肯定",
+        "reaction_chain": "先停顿确认规则出处；回答趋于简短克制；若反复无法回应核心诉求则礼貌结束对话"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "目标为评估留学出国、香港/海外高校或中外合办项目"
+      },
+      "behavior_params": {
+        "patience": 0.867,
+        "vigilance": 0.533,
+        "expressiveness": 0.69,
+        "aggressiveness": 0.235,
+        "emotional_stability": 0.758,
+        "tradeoff_threshold": 0.705
+      },
+      "speaking_style": "表达礼貌谦逊，常用「老师您好/请问/谢谢」开篇并先交代自身背景再发问",
+      "negative_triggers": [
+        "被用空泛车轱辘话敷衍",
+        "未结合自身条件直接下武断结论"
+      ],
+      "positive_triggers": [
+        "背景被准确记住",
+        "获得分阶段可执行清单与温和肯定"
+      ],
+      "reaction_chain": [
+        "先停顿确认规则出处",
+        "回答趋于简短克制",
+        "若反复无法回应核心诉求则礼貌结束对话"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_03aa1807cecd",
+        "STU_CHSI_0483dc291335",
+        "STU_CHSI_07cc0672410f",
+        "STU_CHSI_08c403b58023",
+        "STU_CHSI_14274d2e545b",
+        "STU_CHSI_22553e0078df",
+        "STU_QA_3edf7077d91b"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU1-01",
+      "cluster_id": 1,
+      "seed": 142,
+      "role": "student",
+      "synthetic_name": "沈知夏",
+      "cluster_name": "留学与境外深造·985/211本科背景",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [],
+      "fields": {
+        "age_grade": "研究生在读或申博准备阶段，关注学术深造与博士路径",
+        "major_background": "所属专业方向为经管金融与商科财会",
+        "origin_tier": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+        "stage_goal": "在读研深造与就业、实习、秋招或考公之间做权衡",
+        "questioning_style": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "研究生在读或申博准备阶段，关注学术深造与博士路径",
+          "theme_id": "TH_age_grade_02",
+          "unique_code_id": "UC_age_grade_003",
+          "initial_code_id": "IC_S_ac175f90fe_01",
+          "quote": "【咨询院校：对外经济贸易大学】硕博连读是发几个毕业证和学位证啊",
+          "person_id": "STU_CHSI_e6ac175f90fe",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为经管金融与商科财会",
+          "theme_id": "TH_major_background_04",
+          "unique_code_id": "UC_major_background_003",
+          "initial_code_id": "IC_S_45044c226c_00",
+          "quote": "[结构化属性 major=03_经管金融与商科财会] 【咨询院校：对外经济贸易大学】金融工程今年预推免招满了吗？没招满的话剩了几个名额？",
+          "person_id": "STU_CHSI_33dc510bbdb1",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+          "theme_id": "TH_origin_tier_00",
+          "unique_code_id": "UC_origin_tier_000",
+          "initial_code_id": "IC_S_d5d931db41_01",
+          "quote": "考了一所普通一本（非211），已经读了快一年半了，还想复读，冲刺Top2或者华五?",
+          "person_id": "STU_QA_03d5d931db41",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+          "theme_id": "TH_course_foundation_01",
+          "unique_code_id": "UC_course_foundation_001",
+          "initial_code_id": "IC_S_553e0078df_02",
+          "quote": "【咨询院校：天津中医药大学】我真的好失落 我拼命想考进去的学校 我同学作弊四级刚过线科研不会家里找关系就能推免上",
+          "person_id": "STU_CHSI_f30a9ce9f125",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "在读研深造与就业、实习、秋招或考公之间做权衡",
+          "theme_id": "TH_stage_goal_01",
+          "unique_code_id": "UC_stage_goal_002",
+          "initial_code_id": "IC_S_507b8b172c_01",
+          "quote": "国际关系学院研究生就业有没有优待政策比如便捷入编，内部定向招录公务员，国安 公安系统到校内部定向招录公务员或者警察？",
+          "person_id": "STU_CHSI_4f507b8b172c",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+          "theme_id": "TH_questioning_style_02",
+          "unique_code_id": "UC_questioning_style_002",
+          "initial_code_id": "IC_S_553e0078df_08",
+          "quote": "【咨询院校：中央戏剧学院】想想问问咱们学校招生简章上的人数是不是固定的呀？",
+          "person_id": "STU_CHSI_33676a28db1d",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_02",
+        "TH_major_background_04",
+        "TH_origin_tier_00",
+        "TH_course_foundation_01",
+        "TH_stage_goal_01",
+        "TH_questioning_style_02"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_02",
+        "TH_major_background_04",
+        "TH_origin_tier_00",
+        "TH_course_foundation_01",
+        "TH_stage_goal_01",
+        "TH_questioning_style_02"
+      ],
+      "code_ids": [
+        "UC_age_grade_003",
+        "UC_major_background_003",
+        "UC_origin_tier_000",
+        "UC_course_foundation_001",
+        "UC_stage_goal_002",
+        "UC_questioning_style_002"
+      ],
+      "fixed_layer": {
+        "Name": "沈知夏",
+        "age_grade": "研究生在读或申博准备阶段，关注学术深造与博士路径",
+        "major_background": "所属专业方向为经管金融与商科财会",
+        "origin_tier": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配"
+      },
+      "stable_layer": {
+        "stage_goal": "在读研深造与就业、实习、秋招或考公之间做权衡",
+        "questioning_style": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "在读研深造与就业、实习、秋招或考公之间做权衡"
+      },
+      "behavior_params": {
+        "patience": 0.613,
+        "vigilance": 0.43,
+        "expressiveness": 0.648,
+        "aggressiveness": 0.185,
+        "emotional_stability": 0.636,
+        "tradeoff_threshold": 0.512
+      },
+      "speaking_style": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+      "negative_triggers": [],
+      "positive_triggers": [],
+      "reaction_chain": [
+        "停顿",
+        "缩短回答",
+        "明确拒绝"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_33676a28db1d",
+        "STU_CHSI_33dc510bbdb1",
+        "STU_CHSI_4f507b8b172c",
+        "STU_CHSI_e6ac175f90fe",
+        "STU_CHSI_f30a9ce9f125",
+        "STU_QA_03d5d931db41"
+      ],
+      "conflict_audit_log": []
+    },
+    {
+      "persona_id": "STU1-02",
+      "cluster_id": 1,
+      "seed": 143,
+      "role": "student",
+      "synthetic_name": "顾清扬",
+      "cluster_name": "留学与境外深造·985/211本科背景",
+      "schema_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "required_fields": [
+        "age_grade",
+        "major_background",
+        "origin_tier",
+        "course_foundation",
+        "stage_goal",
+        "questioning_style"
+      ],
+      "adaptive_fields": [],
+      "fields": {
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为人文社科与法学教育",
+        "origin_tier": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+        "stage_goal": "目标为评估留学出国、香港/海外高校或中外合办项目",
+        "questioning_style": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复"
+      },
+      "claims": [
+        {
+          "field": "age_grade",
+          "text": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+          "theme_id": "TH_age_grade_03",
+          "unique_code_id": "UC_age_grade_000",
+          "initial_code_id": "IC_S_cc0672410f_01",
+          "quote": "【咨询院校：对外经济贸易大学】金融工程今年预推免招满了吗？",
+          "person_id": "STU_CHSI_33dc510bbdb1",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "major_background",
+          "text": "所属专业方向为人文社科与法学教育",
+          "theme_id": "TH_major_background_00",
+          "unique_code_id": "UC_major_background_002",
+          "initial_code_id": "IC_S_aa1807cecd_00",
+          "quote": "[结构化属性 major=04_人文社科与法学教育] 【咨询院校：中央戏剧学院】想想问问咱们学校招生简章上的人数是不是固定的呀？感觉比去年招的少了",
+          "person_id": "STU_CHSI_33676a28db1d",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "origin_tier",
+          "text": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+          "theme_id": "TH_origin_tier_00",
+          "unique_code_id": "UC_origin_tier_000",
+          "initial_code_id": "IC_S_d5d931db41_01",
+          "quote": "考了一所普通一本（非211），已经读了快一年半了，还想复读，冲刺Top2或者华五?",
+          "person_id": "STU_QA_03d5d931db41",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "course_foundation",
+          "text": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配",
+          "theme_id": "TH_course_foundation_01",
+          "unique_code_id": "UC_course_foundation_001",
+          "initial_code_id": "IC_S_553e0078df_02",
+          "quote": "【咨询院校：天津中医药大学】我真的好失落 我拼命想考进去的学校 我同学作弊四级刚过线科研不会家里找关系就能推免上",
+          "person_id": "STU_CHSI_f30a9ce9f125",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "stage_goal",
+          "text": "目标为评估留学出国、香港/海外高校或中外合办项目",
+          "theme_id": "TH_stage_goal_02",
+          "unique_code_id": "UC_stage_goal_001",
+          "initial_code_id": "IC_S_11641d474c_01",
+          "quote": "现在出国留学意义还大吗？",
+          "person_id": "STU_QA_0011641d474c",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        },
+        {
+          "field": "questioning_style",
+          "text": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+          "theme_id": "TH_questioning_style_02",
+          "unique_code_id": "UC_questioning_style_002",
+          "initial_code_id": "IC_S_553e0078df_08",
+          "quote": "【咨询院校：中央戏剧学院】想想问问咱们学校招生简章上的人数是不是固定的呀？",
+          "person_id": "STU_CHSI_33676a28db1d",
+          "support_type": "direct",
+          "is_rule_constrained": false,
+          "time_scope": "present",
+          "condition": "",
+          "subject": "self"
+        }
+      ],
+      "theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_00",
+        "TH_origin_tier_00",
+        "TH_course_foundation_01",
+        "TH_stage_goal_02",
+        "TH_questioning_style_02"
+      ],
+      "frozen_target_theme_ids": [
+        "TH_age_grade_03",
+        "TH_major_background_00",
+        "TH_origin_tier_00",
+        "TH_course_foundation_01",
+        "TH_stage_goal_02",
+        "TH_questioning_style_02"
+      ],
+      "code_ids": [
+        "UC_age_grade_000",
+        "UC_major_background_002",
+        "UC_origin_tier_000",
+        "UC_course_foundation_001",
+        "UC_stage_goal_001",
+        "UC_questioning_style_002"
+      ],
+      "fixed_layer": {
+        "Name": "顾清扬",
+        "age_grade": "高年级本科或应届报考阶段（大三/大四/应届本科），处于升学决策期",
+        "major_background": "所属专业方向为人文社科与法学教育",
+        "origin_tier": "985/211或双一流高校本科背景，关注平台层次与升学匹配",
+        "course_foundation": "具备科研、论文、竞赛或项目经历，关注成果呈现与导师匹配"
+      },
+      "stable_layer": {
+        "stage_goal": "目标为评估留学出国、香港/海外高校或中外合办项目",
+        "questioning_style": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复"
+      },
+      "adaptive_layer": {
+        "emotion_value": 5.0,
+        "emotion_label": "平静",
+        "current_stance": "目标为评估留学出国、香港/海外高校或中外合办项目"
+      },
+      "behavior_params": {
+        "patience": 0.659,
+        "vigilance": 0.487,
+        "expressiveness": 0.611,
+        "aggressiveness": 0.169,
+        "emotional_stability": 0.679,
+        "tradeoff_threshold": 0.618
+      },
+      "speaking_style": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+      "negative_triggers": [],
+      "positive_triggers": [],
+      "reaction_chain": [
+        "停顿",
+        "缩短回答",
+        "明确拒绝"
+      ],
+      "knowledge_boundary": [],
+      "original_evidence_person_ids": [
+        "STU_CHSI_33676a28db1d",
+        "STU_CHSI_33dc510bbdb1",
+        "STU_CHSI_f30a9ce9f125",
+        "STU_QA_0011641d474c",
+        "STU_QA_03d5d931db41"
+      ],
+      "conflict_audit_log": []
+    }
+  ],
+  "distribution_audit": {
+    "total_personas": 8,
+    "cluster_distribution": {
+      "0": {
+        "cluster_name": "克制核实反应链·具象可执行认可激励",
+        "generated_count": 6,
+        "generated_proportion": 0.75,
+        "real_proportion": 0.6985,
+        "proportion_abs_diff": 0.0515,
+        "mean_theme_rate_abs_diff": 0.1569
+      },
+      "1": {
+        "cluster_name": "留学与境外深造·985/211本科背景",
+        "generated_count": 2,
+        "generated_proportion": 0.25,
+        "real_proportion": 0.3015,
+        "proportion_abs_diff": 0.0515,
+        "mean_theme_rate_abs_diff": 0.1893
+      }
+    },
+    "mean_theme_rate_abs_diff": 0.1731,
+    "ok": true
+  },
+  "conflict_audits": [
+    {
+      "persona_id": "STU0-01",
+      "role": "student",
+      "synthetic_name": "林晨",
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 66,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU0-02",
+      "role": "student",
+      "synthetic_name": "苏念",
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 55,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU0-03",
+      "role": "student",
+      "synthetic_name": "周明远",
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 45,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU0-04",
+      "role": "student",
+      "synthetic_name": "陈思语",
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 45,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU0-05",
+      "role": "student",
+      "synthetic_name": "陆景行",
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 36,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU0-06",
+      "role": "student",
+      "synthetic_name": "许嘉禾",
+      "cluster_id": 0,
+      "cluster_name": "克制核实反应链·具象可执行认可激励",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 45,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU1-01",
+      "role": "student",
+      "synthetic_name": "沈知夏",
+      "cluster_id": 1,
+      "cluster_name": "留学与境外深造·985/211本科背景",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 15,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    },
+    {
+      "persona_id": "STU1-02",
+      "role": "student",
+      "synthetic_name": "顾清扬",
+      "cluster_id": 1,
+      "cluster_name": "留学与境外深造·985/211本科背景",
+      "checks": {
+        "gender_consistency": true,
+        "age_family_experience_consistency": true,
+        "single_value_uniqueness": true,
+        "title_name_style_consistency": true,
+        "zero_fact_or_stance_conflict": true
+      },
+      "comparable_claim_pairs": 15,
+      "field_conflicts": [],
+      "claim_conflicts": [],
+      "passed": true
+    }
+  ],
+  "quality": {
+    "SV": 1.0,
+    "DP.P": 0.9514,
+    "DP.R": 1.0,
+    "IPC": 1.0,
+    "Div": 0.5808,
+    "raw_cosine_similarity": 0.964,
+    "calibrated_cosine_similarity": 0.4192,
+    "similarity_report": {
+      "embedder": "intfloat/multilingual-e5-base",
+      "comparable_pairs": 28,
+      "raw_similarity": 0.964,
+      "calibrated_similarity": 0.4192,
+      "diversity_score": 0.5808,
+      "background_baselines": {
+        "major_background": 0.95,
+        "age_grade": 0.95,
+        "stage_goal": 0.95,
+        "planning_orientation": 0.95,
+        "personality_openness": 0.95,
+        "questioning_style": 0.95,
+        "negative_triggers": 0.95,
+        "positive_triggers": 0.95,
+        "reaction_chain": 0.95,
+        "current_concern": 0.95,
+        "course_foundation": 0.95,
+        "learning_preference": 0.9447,
+        "origin_tier": 0.95
+      },
+      "by_field_raw_similarity": {
+        "age_grade": 0.9786,
+        "major_background": 0.9629,
+        "origin_tier": 0.9742,
+        "course_foundation": 0.9478,
+        "stage_goal": 0.9415,
+        "questioning_style": 0.9474,
+        "negative_triggers": 1.0,
+        "positive_triggers": 1.0,
+        "reaction_chain": 0.9833
+      },
+      "by_field_calibrated_similarity": {
+        "age_grade": 0.5863,
+        "major_background": 0.2571,
+        "origin_tier": 0.4848,
+        "course_foundation": 0.2285,
+        "stage_goal": 0.1353,
+        "questioning_style": 0.3205,
+        "negative_triggers": 1.0,
+        "positive_triggers": 1.0,
+        "reaction_chain": 0.6668
+      },
+      "note": "描述性指标：原始/校准余弦相似度越高表示语义越接近；应结合群体比例与簇内差异综合解读。"
+    },
+    "diversity_raw": {
+      "age_grade": 0.0214,
+      "major_background": 0.0371,
+      "origin_tier": 0.0258,
+      "course_foundation": 0.0522,
+      "stage_goal": 0.0585,
+      "questioning_style": 0.0526,
+      "negative_triggers": 0.0,
+      "positive_triggers": 0.0,
+      "reaction_chain": 0.0167
+    },
+    "passed": {
+      "SV": true,
+      "DP.P": true,
+      "DP.R": true,
+      "IPC": true,
+      "Div": true
+    },
+    "role_fidelity": {
+      "factual_consistency": 0.9757,
+      "viewpoint_consistency": 1.0,
+      "knowledge_boundary_adherence": 1.0,
+      "expression_feature_match": 0.9806,
+      "per_persona_conflict_audits": [
+        {
+          "persona_id": "STU0-01",
+          "role": "student",
+          "synthetic_name": "林晨",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 66,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-02",
+          "role": "student",
+          "synthetic_name": "苏念",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 55,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-03",
+          "role": "student",
+          "synthetic_name": "周明远",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 45,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-04",
+          "role": "student",
+          "synthetic_name": "陈思语",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 45,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-05",
+          "role": "student",
+          "synthetic_name": "陆景行",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 36,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-06",
+          "role": "student",
+          "synthetic_name": "许嘉禾",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 45,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU1-01",
+          "role": "student",
+          "synthetic_name": "沈知夏",
+          "cluster_id": 1,
+          "cluster_name": "留学与境外深造·985/211本科背景",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 15,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU1-02",
+          "role": "student",
+          "synthetic_name": "顾清扬",
+          "cluster_id": 1,
+          "cluster_name": "留学与境外深造·985/211本科背景",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 15,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        }
+      ]
+    }
+  },
+  "evidence_chain": {
+    "total_claims": 74,
+    "ok": true,
+    "broken": []
+  }
+}

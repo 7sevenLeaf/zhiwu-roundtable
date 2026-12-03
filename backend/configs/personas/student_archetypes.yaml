@@ -1,0 +1,13 @@
+student_archetypes:
+  - id: exam
+    label: 考研择校与跨考
+    weights: {考研: 4, 跨考: 4, 择校: 2, 调剂: 2}
+    mentors: [PathwayStrategyAgent, AcademicPositioningAgent, CompetencyCoachingAgent]
+  - id: recommendation
+    label: 推免与夏令营
+    weights: {保研: 4, 推免: 4, 夏令营: 3, 科研: 1}
+    mentors: [AcademicPositioningAgent, CompetencyCoachingAgent, PathwayStrategyAgent]
+  - id: research
+    label: 博士申请与导师选择
+    weights: {申博: 4, 读博: 4, 导师: 3, 科研: 2}
+    mentors: [CompetencyCoachingAgent, PathwayStrategyAgent, AcademicPositioningAgent]
