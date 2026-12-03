@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, ArrowUp, Lightbulb, Pause, Play, Refresh, SkipNext, Sliders } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
+import ParticipantEditDialog from '../../components/ParticipantEditDialog.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
 import type { Evidence, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
@@ -21,6 +22,8 @@ import {
 } from '../../services/projects'
 import { advanceReplay, findReplayCase, replayFrame, resetReplay } from '../../services/replay'
 import { useLiveInterview } from './useLiveInterview'
+
+const RoundtableScene = defineAsyncComponent(() => import('../../components/RoundtableScene.vue'))
 
 const props = defineProps<{
   mode: 'live' | 'replay' | 'local'
@@ -42,7 +45,14 @@ const snapshot = computed(() => {
 })
 const evidencePool = computed(() => replay.value?.evidence ?? localSim.value?.evidence ?? [])
 const completed = computed(() => snapshot.value?.status === 'completed')
-const roles = computed(() => new Map(snapshot.value?.roles.map((role) => [role.id, role])))
+const participantOverrides = ref<Record<string, Pick<RoleSnapshot, 'name' | 'expertise'>>>({})
+const roles = computed(() => new Map(snapshot.value?.roles.map((role) => [
+  role.id,
+  { ...role, ...participantOverrides.value[role.id] },
+]) ?? []))
+const sceneRoles = computed(() => snapshot.value?.roles
+  .map((role) => roles.value.get(role.id))
+  .filter((role): role is RoleSnapshot => Boolean(role)) ?? [])
 const teacherOrder = computed(() => snapshot.value?.roles.filter((r) => r.type === 'teacher').map((r) => r.id) ?? [])
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
 const latestTurn = computed(() => snapshot.value?.turns.at(-1))
@@ -55,6 +65,7 @@ const turnMenuOpen = ref(false)
 const followUpInput = ref('')
 const playing = ref(false)
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
+const participantDialog = ref<InstanceType<typeof ParticipantEditDialog>>()
 let timer: number | undefined
 let turnObserver: IntersectionObserver | undefined
 
@@ -91,6 +102,18 @@ function avatarChar(role?: RoleSnapshot) {
   if (!role) return '角'
   if (role.type === 'student') return '学'
   return role.name.slice(0, 1) || '师'
+}
+
+function openParticipantEditor(role: RoleSnapshot) {
+  pause()
+  participantDialog.value?.open(role)
+}
+
+function saveParticipant(role: RoleSnapshot) {
+  participantOverrides.value = {
+    ...participantOverrides.value,
+    [role.id]: { name: role.name, expertise: role.expertise },
+  }
 }
 
 function openEvidence(item: Evidence, event: MouseEvent) {
@@ -237,25 +260,13 @@ onUnmounted(() => {
     </div>
 
     <template v-if="snapshot">
-      <!-- 顶部精简角色头像栏与进度/背景抽屉 -->
+      <!-- 顶部立体圆桌与进度/背景抽屉 -->
       <div class="chat-inner">
-        <div class="participants-bar">
-          <div class="participant-avatars" aria-label="参会角色">
-            <span
-              v-for="role in snapshot.roles"
-              :key="role.id"
-              class="participant-chip"
-              :class="{ 'is-speaking': latestTurn?.roleId === role.id }"
-            >
-              <img v-if="avatarImage(role)" class="avatar-img avatar-sm" :src="avatarImage(role)" :alt="role.name" />
-              <span v-else class="avatar-circle avatar-sm" :class="avatarTone(role)" aria-hidden="true">{{ avatarChar(role) }}</span>
-              <span class="participant-name">{{ role.name }}</span>
-            </span>
-          </div>
-
+        <div class="roundtable-panel">
+          <RoundtableScene :roles="sceneRoles" :active-role-id="latestTurn?.roleId" @select="openParticipantEditor" />
           <button
             type="button"
-            class="btn-inline"
+            class="btn-inline scene-context-btn"
             :aria-expanded="showContext"
             @click="showContext = !showContext"
           >
@@ -264,12 +275,14 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <div v-if="showContext" class="context-drawer">
-          <p class="meta-text">
-            {{ snapshot.config.major }} · 大{{ snapshot.config.grade }} · 每周 {{ snapshot.config.weeklyHours }} 小时
-          </p>
-          <ProgressDetails :progress="snapshot.progress" />
-        </div>
+        <Transition name="fade-slide">
+          <div v-if="showContext" class="context-drawer">
+            <p class="meta-text">
+              {{ snapshot.config.major }} · 大{{ snapshot.config.grade }} · 每周 {{ snapshot.config.weeklyHours }} 小时
+            </p>
+            <ProgressDetails :progress="snapshot.progress" />
+          </div>
+        </Transition>
 
         <div v-if="mode === 'live' && snapshot.failure" class="notice-text">
           <p class="field-error" role="alert">
@@ -290,7 +303,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Agent 对话流：头像 + 昵称 + 消息体 + 按意图显示调度操作 -->
-        <ol v-if="snapshot.turns.length" class="chat-stream" aria-label="圆桌对话">
+        <TransitionGroup v-if="snapshot.turns.length" name="message-list" tag="ol" class="chat-stream" aria-label="圆桌对话">
           <li
             v-for="turn in snapshot.turns"
             :id="`turn-${turn.id}`"
@@ -377,7 +390,7 @@ onUnmounted(() => {
               </div>
             </div>
           </li>
-        </ol>
+        </TransitionGroup>
 
         <p v-else class="meta-text" style="padding: 24px 0">等待首轮发言…</p>
       </div>
@@ -483,6 +496,7 @@ onUnmounted(() => {
         </ol>
       </nav>
 
+      <ParticipantEditDialog ref="participantDialog" @save="saveParticipant" />
       <EvidenceDialog ref="evidenceDialog" />
     </template>
 
