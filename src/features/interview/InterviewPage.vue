@@ -50,6 +50,7 @@ const selectedTurn = ref<string>()
 const intentTurnId = ref<string>()
 const nearTurnIds = ref(new Set<string>())
 const showContext = ref(false)
+const turnMenuOpen = ref(false)
 const followUpInput = ref('')
 const playing = ref(false)
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
@@ -321,9 +322,7 @@ onUnmounted(() => {
                   <h2 :id="`heading-${turn.id}`" class="msg-nickname" tabindex="-1">
                     {{ roles.get(turn.roleId)?.name }}
                   </h2>
-                  <span class="meta-text">
-                    {{ roles.get(turn.roleId)?.expertise }} · 第 {{ turn.seq }} 轮 · {{ turn.topic }}
-                  </span>
+                  <span class="meta-text">{{ turn.topic }}</span>
                 </div>
               </div>
             </div>
@@ -459,6 +458,37 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+
+      <nav
+        v-if="snapshot.turns.length"
+        class="turn-rail"
+        :class="{ 'is-open': turnMenuOpen }"
+        aria-label="话轮导航"
+      >
+        <button
+          type="button"
+          class="turn-rail-handle"
+          :aria-expanded="turnMenuOpen"
+          aria-label="查看话轮列表"
+          @click="turnMenuOpen = !turnMenuOpen"
+        >
+          <span class="turn-rail-count">{{ snapshot.turns.length }}</span>
+          <span class="turn-rail-handle-text">话轮</span>
+        </button>
+        <ol class="turn-rail-list">
+          <li v-for="turn in snapshot.turns" :key="turn.id">
+            <RouterLink
+              class="turn-rail-item"
+              :class="{ 'is-current': selectedTurn === turn.id }"
+              :to="{ hash: `#turn-${turn.id}` }"
+              @click="turnMenuOpen = false"
+            >
+              <span class="turn-rail-meta">第 {{ turn.seq }} 轮 · {{ roles.get(turn.roleId)?.name }}</span>
+              <span class="turn-rail-excerpt">{{ turn.text.slice(0, 32) }}{{ turn.text.length > 32 ? '…' : '' }}</span>
+            </RouterLink>
+          </li>
+        </ol>
+      </nav>
 
       <EvidenceDialog ref="evidenceDialog" />
     </template>

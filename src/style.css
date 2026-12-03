@@ -1142,6 +1142,112 @@ h3 {
   gap: 12px;
 }
 
+/* 侧边隐藏式话轮菜单：悬停 / 聚焦 / 点按展开 */
+.turn-rail {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+.turn-rail-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.turn-rail-handle:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.turn-rail-count {
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-rail-handle-text {
+  writing-mode: vertical-rl;
+  letter-spacing: 4px;
+}
+
+.turn-rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  max-width: 0;
+  max-height: 64vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  opacity: 0;
+  visibility: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px 0 0 16px;
+  background: var(--bg);
+  transition: max-width 200ms ease, opacity 160ms ease, visibility 200ms;
+}
+
+.turn-rail:hover .turn-rail-list,
+.turn-rail:focus-within .turn-rail-list,
+.turn-rail.is-open .turn-rail-list {
+  max-width: 264px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.turn-rail-item {
+  display: grid;
+  gap: 4px;
+  width: 240px;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.turn-rail-item:hover {
+  background: var(--surface);
+}
+
+.turn-rail-item.is-current {
+  background: var(--accent-soft);
+}
+
+.turn-rail-meta {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.turn-rail-item.is-current .turn-rail-meta {
+  color: var(--accent);
+}
+
+.turn-rail-excerpt {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 859px) {
+  .turn-rail-item {
+    width: 208px;
+  }
+}
+
 /* 进度与列表 */
 .progress-grid {
   display: grid;
