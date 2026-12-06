@@ -1,0 +1,77 @@
+# Multi-Vendor & Local Open-Source Model Registry (MoA / Dr. MAS heterogeneous role assignment)
+default_provider: qwen_local_small
+provider_priority: [deepseek_chat, qwen_cloud_plus, openai_gpt4o_mini, qwen_local_small]
+
+embedding:
+  model_name: intfloat/multilingual-e5-base
+  local_files_only: true
+  device: auto
+
+providers:
+  qwen_local_small:
+    backend: local_hf
+    model_id: Qwen/Qwen2.5-0.5B-Instruct
+    family: qwen2.5
+    local_files_only: true
+    dtype: bfloat16
+    supports_logprobs: true
+    cost_per_1k_tokens_usd: 0.0
+    max_new_tokens: 220
+
+  qwen_local_diverse:
+    backend: local_hf
+    model_id: Qwen/Qwen2.5-0.5B-Instruct
+    family: qwen2.5
+    local_files_only: true
+    dtype: bfloat16
+    supports_logprobs: true
+    temperature: 0.55
+    top_p: 0.90
+    cost_per_1k_tokens_usd: 0.0
+    max_new_tokens: 220
+
+  # Extensible OpenAI-compatible / external vendor slots (activated automatically when env API keys exist)
+  deepseek_chat:
+    backend: openai_compat
+    model_id: deepseek-chat
+    family: deepseek
+    base_url_env: DEEPSEEK_BASE_URL
+    api_key_env: DEEPSEEK_API_KEY
+    supports_logprobs: true
+    cost_per_1k_tokens_usd: 0.0004
+    enabled: true
+
+  qwen_cloud_plus:
+    backend: openai_compat
+    model_id: qwen-plus
+    family: qwen_cloud
+    base_url_env: QWEN_BASE_URL
+    api_key_env: QWEN_API_KEY
+    supports_logprobs: false
+    cost_per_1k_tokens_usd: 0.0008
+    enabled: true
+
+  openai_gpt4o_mini:
+    backend: openai_compat
+    model_id: gpt-4o-mini
+    family: openai
+    base_url_env: OPENAI_BASE_URL
+    api_key_env: OPENAI_API_KEY
+    supports_logprobs: true
+    cost_per_1k_tokens_usd: 0.0006
+    enabled: true
+
+# Role-to-Provider Assignment Matrix (falls back cleanly to local Qwen small model when external keys are unset)
+role_routing:
+  mvp_generator: [deepseek_chat, qwen_cloud_plus, openai_gpt4o_mini, qwen_local_small]
+  mvp_reviewer: [qwen_cloud_plus, deepseek_chat, openai_gpt4o_mini, qwen_local_small]
+  fast_proposer: qwen_local_small
+  proposer_pool:
+    - qwen_local_small
+    - qwen_local_diverse
+    - qwen_local_diverse
+  reviewer: qwen_local_small
+  skeptic: qwen_local_diverse
+  advocate: qwen_local_small
+  panel_judge: qwen_local_small
+  aggregator: qwen_local_small

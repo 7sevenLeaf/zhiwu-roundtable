@@ -1,0 +1,14 @@
+# Isolated Category-Specialized Skeptic Personas (Tree-of-Concerns, 2026)
+# Each branch operates independently before Panel Review to prevent critique groupthink.
+skeptics:
+  - lens_id: factuality_policy
+    cn_name: 事实与招生政策审查员
+    constraint: 仅核查专业名称、考试科目（如西医综合306/数一数二/408/396）、院校层次（严禁编造“五本”或曲解专业术语）以及招生政策时效性错误。
+
+  - lens_id: feasibility_risk
+    cn_name: 可行性与隐性风险审查员
+    constraint: 仅核查目标与学生当前GPA/排名/预算/时间周期是否存在严重脱节、遗漏退路或忽视隐性硬门槛（如规培四证合一、跨考数学先修要求）。
+
+  - lens_id: actionability_completeness
+    cn_name: 可执行性与三维完备审查员
+    constraint: 仅核查回复是否给出具体、可执行的分阶段步骤（定位判断、路径对比、明确时间节点），剔除空泛套话与答非所问。

@@ -1,0 +1,46 @@
+services:
+  api:
+    build:
+      context: .
+      args:
+        PRELOAD_MODELS: ${PRELOAD_MODELS:-true}
+    image: collab-mas:latest
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      # 单进程 SQLite，数据目录落在具名卷 mvp-data 上。
+      COLLAB_MAS_MVP_DB: /data/runtime.sqlite3
+      COLLAB_MAS_OFFLINE_ONLY: ${COLLAB_MAS_OFFLINE_ONLY:-true}
+      COLLAB_MAS_LOG_JSON: ${COLLAB_MAS_LOG_JSON:-true}
+      COLLAB_MAS_RATE_LIMIT_PER_MIN: ${COLLAB_MAS_RATE_LIMIT_PER_MIN:-60}
+      COLLAB_MAS_MAX_CONCURRENCY: ${COLLAB_MAS_MAX_CONCURRENCY:-4}
+      # 请求保护、优雅停机与数据清理。
+      COLLAB_MAS_REQUEST_TIMEOUT: ${COLLAB_MAS_REQUEST_TIMEOUT:-60}
+      COLLAB_MAS_MAX_BODY_BYTES: ${COLLAB_MAS_MAX_BODY_BYTES:-1048576}
+      COLLAB_MAS_SHUTDOWN_GRACE: ${COLLAB_MAS_SHUTDOWN_GRACE:-5}
+      COLLAB_MAS_IDEMPOTENCY_TTL: ${COLLAB_MAS_IDEMPOTENCY_TTL:-86400}
+      COLLAB_MAS_RETENTION_DAYS: ${COLLAB_MAS_RETENTION_DAYS:-30}
+      COLLAB_MAS_CLEANUP_INTERVAL: ${COLLAB_MAS_CLEANUP_INTERVAL:-3600}
+      # 身份校验：配置 JWT 密钥后优先走用户令牌，网关令牌保留给内网部署。
+      COLLAB_MAS_JWT_SECRET: ${COLLAB_MAS_JWT_SECRET:-}
+      COLLAB_MAS_MVP_PROXY_TOKEN: ${COLLAB_MAS_MVP_PROXY_TOKEN:-}
+      # 可选云端模型，未配置时回退到镜像内置的本地 Qwen。
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+    volumes:
+      - mvp-data:/data
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  mvp-data:

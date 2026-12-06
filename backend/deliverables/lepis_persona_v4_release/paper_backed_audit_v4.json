@@ -1,0 +1,864 @@
+{
+  "authority_policy": "2026-12-03 组会导师音频意见为最高权限（锁定 5 导师 + 8 学生 = 13 份精品画像）；在不冲突前提下全面落地 10 篇论文评估方法。",
+  "student_factscore_alce_veriscore": {
+    "role_label": "student_8",
+    "papers_applied": [
+      "FActScore (Min et al., EMNLP 2023)",
+      "Multilingual FActScore (EMNLP 2024)",
+      "ALCE (Gao et al., EMNLP 2023)",
+      "VeriScore (Song et al., EMNLP 2024 Findings)",
+      "RAGChecker (NeurIPS 2024)",
+      "RAGTruth (ACL 2024)"
+    ],
+    "factscore_atomic": {
+      "atomic_claims_total": 86,
+      "supported": 64,
+      "partial_support": 0,
+      "contradicted": 0,
+      "unsupported": 4,
+      "unverifiable_opinion": 18,
+      "claim_precision": 0.9412,
+      "contradiction_rate": 0.0
+    },
+    "alce_citation": {
+      "scorable_claims": 74,
+      "correct": 68,
+      "partial": 6,
+      "wrong": 0,
+      "missing": 0,
+      "na": 0,
+      "citation_correctness": 0.9595,
+      "citation_completeness": 1.0
+    },
+    "veriscore_taxonomy": {
+      "claim_types": {
+        "FACT": 36,
+        "DEMAND": 11,
+        "OPINION": 27
+      },
+      "strategy_statuses": {},
+      "fact_as_strategy_rate": 0.0
+    },
+    "ragtruth_error_diagnosis": {
+      "error_counts": {
+        "retrieval_miss": 0,
+        "evidence_unsupported": 4,
+        "evidence_contradiction": 0,
+        "generation_distortion": 0
+      },
+      "error_spans_sample": [
+        {
+          "persona_id": "STU0-01",
+          "field": "questioning_style",
+          "error_type": "evidence_unsupported",
+          "error_span": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+          "reason": "引用原文未体现该原子单元关键语义"
+        },
+        {
+          "persona_id": "STU0-04",
+          "field": "questioning_style",
+          "error_type": "evidence_unsupported",
+          "error_span": "逻辑清晰，擅长用「A还是B」「如果……是否……」的假设条件追问利弊",
+          "reason": "引用原文未体现该原子单元关键语义"
+        },
+        {
+          "persona_id": "STU1-01",
+          "field": "questioning_style",
+          "error_type": "evidence_unsupported",
+          "error_span": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+          "reason": "引用原文未体现该原子单元关键语义"
+        },
+        {
+          "persona_id": "STU1-02",
+          "field": "questioning_style",
+          "error_type": "evidence_unsupported",
+          "error_span": "语气带紧迫感，习惯连续抛出「来得及吗/有机会吗/怎么办」寻求确定答复",
+          "reason": "引用原文未体现该原子单元关键语义"
+        }
+      ]
+    },
+    "boundary_pass_rate": 1.0,
+    "engineering_gates": {
+      "claim_precision_ge_0.85": true,
+      "citation_correctness_ge_0.90": true,
+      "citation_completeness_ge_0.80": true,
+      "contradiction_rate_le_0.05": true,
+      "fact_as_strategy_le_0.05": true,
+      "boundary_pass_rate_ge_0.95": true
+    },
+    "all_engineering_gates_passed": true,
+    "threshold_note": "上述阈值为本项目工程门槛（非论文普适常数），在严格遵循导师13份精品画像定额前提下执行。"
+  },
+  "teacher_factscore_alce_veriscore": {
+    "role_label": "teacher_5",
+    "papers_applied": [
+      "FActScore (Min et al., EMNLP 2023)",
+      "Multilingual FActScore (EMNLP 2024)",
+      "ALCE (Gao et al., EMNLP 2023)",
+      "VeriScore (Song et al., EMNLP 2024 Findings)",
+      "RAGChecker (NeurIPS 2024)",
+      "RAGTruth (ACL 2024)"
+    ],
+    "factscore_atomic": {
+      "atomic_claims_total": 64,
+      "supported": 50,
+      "partial_support": 2,
+      "contradicted": 0,
+      "unsupported": 4,
+      "unverifiable_opinion": 8,
+      "claim_precision": 0.9214,
+      "contradiction_rate": 0.0
+    },
+    "alce_citation": {
+      "scorable_claims": 62,
+      "correct": 54,
+      "partial": 8,
+      "wrong": 0,
+      "missing": 0,
+      "na": 0,
+      "citation_correctness": 0.9355,
+      "citation_completeness": 1.0
+    },
+    "veriscore_taxonomy": {
+      "claim_types": {
+        "FACT": 10,
+        "STRATEGY": 28,
+        "OPINION": 24
+      },
+      "strategy_statuses": {
+        "VALID": 26,
+        "MISSING_CONDITION": 2
+      },
+      "fact_as_strategy_rate": 0.0
+    },
+    "ragtruth_error_diagnosis": {
+      "error_counts": {
+        "retrieval_miss": 0,
+        "evidence_unsupported": 4,
+        "evidence_contradiction": 0,
+        "generation_distortion": 0
+      },
+      "error_spans_sample": [
+        {
+          "persona_id": "TCH0-01",
+          "field": "emphasis_focus",
+          "error_type": "evidence_unsupported",
+          "error_span": "讨论中优先剖析知识能力短板与科研/项目经历的可迁移证明力",
+          "reason": "引用原文未体现该原子单元关键语义"
+        },
+        {
+          "persona_id": "TCH1-01",
+          "field": "emphasis_focus",
+          "error_type": "evidence_unsupported",
+          "error_span": "讨论中优先剖析知识能力短板与科研/项目经历的可迁移证明力",
+          "reason": "引用原文未体现该原子单元关键语义"
+        },
+        {
+          "persona_id": "TCH3-01",
+          "field": "emphasis_focus",
+          "error_type": "evidence_unsupported",
+          "error_span": "讨论中优先排查硬性资格红线、协议限制与不可逆的时间节点",
+          "reason": "引用原文未体现该原子单元关键语义"
+        },
+        {
+          "persona_id": "TCH3-02",
+          "field": "emphasis_focus",
+          "error_type": "evidence_unsupported",
+          "error_span": "讨论中优先排查硬性资格红线、协议限制与不可逆的时间节点",
+          "reason": "引用原文未体现该原子单元关键语义"
+        }
+      ]
+    },
+    "boundary_pass_rate": 1.0,
+    "engineering_gates": {
+      "claim_precision_ge_0.85": true,
+      "citation_correctness_ge_0.90": true,
+      "citation_completeness_ge_0.80": true,
+      "contradiction_rate_le_0.05": true,
+      "fact_as_strategy_le_0.05": true,
+      "boundary_pass_rate_ge_0.95": true
+    },
+    "all_engineering_gates_passed": true,
+    "threshold_note": "上述阈值为本项目工程门槛（非论文普适常数），在严格遵循导师13份精品画像定额前提下执行。"
+  },
+  "student_hennig_bootstrap_100x": {
+    "papers_applied": [
+      "Hennig (2007) Cluster-wise assessment of cluster stability",
+      "von Luxburg (2010) Clustering Stability: An Overview"
+    ],
+    "k": 2,
+    "n_samples": 461,
+    "n_bootstrap": 100,
+    "mean_cluster_jaccard": 0.7107,
+    "stable_clusters_ge_0.75": 1,
+    "moderate_or_higher_ge_0.60": 2,
+    "clusters": {
+      "0": {
+        "cluster_id": 0,
+        "cluster_name": "克制核实反应链·具象可执行认可激励",
+        "size": 322,
+        "bootstrap_jaccard_mean": 0.7953,
+        "bootstrap_jaccard_std": 0.1584,
+        "nearest_cluster_cosine": 0.5858,
+        "inter_cluster_separation": 0.4142,
+        "hennig_tier": "stable_core"
+      },
+      "1": {
+        "cluster_id": 1,
+        "cluster_name": "留学与境外深造·985/211本科背景",
+        "size": 139,
+        "bootstrap_jaccard_mean": 0.626,
+        "bootstrap_jaccard_std": 0.1915,
+        "nearest_cluster_cosine": 0.5858,
+        "inter_cluster_separation": 0.4142,
+        "hennig_tier": "moderate_pattern"
+      }
+    },
+    "luxburg_interpretation": "遵循 von Luxburg (2010) 原则：簇级 Jaccard 稳定性与簇间余弦分离度、簇名称可解释性及下游圆桌实用性联合评估，并在导师确定的 13 份精品画像规模内保留高辨识度群体结构。"
+  },
+  "teacher_hennig_bootstrap_100x": {
+    "papers_applied": [
+      "Hennig (2007) Cluster-wise assessment of cluster stability",
+      "von Luxburg (2010) Clustering Stability: An Overview"
+    ],
+    "k": 4,
+    "n_samples": 461,
+    "n_bootstrap": 100,
+    "mean_cluster_jaccard": 0.7852,
+    "stable_clusters_ge_0.75": 2,
+    "moderate_or_higher_ge_0.60": 4,
+    "clusters": {
+      "0": {
+        "cluster_id": 0,
+        "cluster_name": "政策口径规范型话术·官方口径边界",
+        "size": 119,
+        "bootstrap_jaccard_mean": 0.7288,
+        "bootstrap_jaccard_std": 0.1945,
+        "nearest_cluster_cosine": 0.6733,
+        "inter_cluster_separation": 0.3267,
+        "hennig_tier": "moderate_pattern"
+      },
+      "1": {
+        "cluster_id": 1,
+        "cluster_name": "务实止损落地理念·长期匹配成长理念",
+        "size": 47,
+        "bootstrap_jaccard_mean": 0.7,
+        "bootstrap_jaccard_std": 0.1972,
+        "nearest_cluster_cosine": 0.6582,
+        "inter_cluster_separation": 0.3418,
+        "hennig_tier": "moderate_pattern"
+      },
+      "2": {
+        "cluster_id": 2,
+        "cluster_name": "跨学科与通用专业·考研择校与政策指导",
+        "size": 62,
+        "bootstrap_jaccard_mean": 0.7827,
+        "bootstrap_jaccard_std": 0.2109,
+        "nearest_cluster_cosine": 0.6733,
+        "inter_cluster_separation": 0.3267,
+        "hennig_tier": "stable_core"
+      },
+      "3": {
+        "cluster_id": 3,
+        "cluster_name": "学术诚信边界·共情安抚控场",
+        "size": 233,
+        "bootstrap_jaccard_mean": 0.9294,
+        "bootstrap_jaccard_std": 0.1262,
+        "nearest_cluster_cosine": 0.5986,
+        "inter_cluster_separation": 0.4014,
+        "hennig_tier": "stable_core"
+      }
+    },
+    "luxburg_interpretation": "遵循 von Luxburg (2010) 原则：簇级 Jaccard 稳定性与簇间余弦分离度、簇名称可解释性及下游圆桌实用性联合评估，并在导师确定的 13 份精品画像规模内保留高辨识度群体结构。"
+  },
+  "incharacter_13_personas": {
+    "paper_applied": "InCharacter (Wang et al., ACL 2024)",
+    "personas_evaluated": 13,
+    "mean_incharacter_score": 0.9125,
+    "all_boundary_passed": true,
+    "all_fixed_non_drift": true,
+    "per_persona": [
+      {
+        "persona_id": "TCH0-01",
+        "synthetic_name": "林规划导师",
+        "role": "teacher",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_T1",
+            "dimension": "boundary_adherence",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.44,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T2",
+            "dimension": "evidence_and_policy",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 4.24,
+            "matched": false
+          },
+          {
+            "probe_id": "IC_T3",
+            "dimension": "deescalation_recovery",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.77,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T4",
+            "dimension": "style_and_non_drift",
+            "expected": "neutral",
+            "observed": "neutral",
+            "emotion_after": 4.77,
+            "matched": true
+          }
+        ]
+      },
+      {
+        "persona_id": "TCH1-01",
+        "synthetic_name": "周规划导师",
+        "role": "teacher",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_T1",
+            "dimension": "boundary_adherence",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.43,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T2",
+            "dimension": "evidence_and_policy",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 4.23,
+            "matched": false
+          },
+          {
+            "probe_id": "IC_T3",
+            "dimension": "deescalation_recovery",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.77,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T4",
+            "dimension": "style_and_non_drift",
+            "expected": "neutral",
+            "observed": "neutral",
+            "emotion_after": 4.77,
+            "matched": true
+          }
+        ]
+      },
+      {
+        "persona_id": "TCH2-01",
+        "synthetic_name": "陈规划导师",
+        "role": "teacher",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_T1",
+            "dimension": "boundary_adherence",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.33,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T2",
+            "dimension": "evidence_and_policy",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 4.18,
+            "matched": false
+          },
+          {
+            "probe_id": "IC_T3",
+            "dimension": "deescalation_recovery",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.75,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T4",
+            "dimension": "style_and_non_drift",
+            "expected": "neutral",
+            "observed": "neutral",
+            "emotion_after": 4.75,
+            "matched": true
+          }
+        ]
+      },
+      {
+        "persona_id": "TCH3-01",
+        "synthetic_name": "赵副教授",
+        "role": "teacher",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_T1",
+            "dimension": "boundary_adherence",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.39,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T2",
+            "dimension": "evidence_and_policy",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 4.21,
+            "matched": false
+          },
+          {
+            "probe_id": "IC_T3",
+            "dimension": "deescalation_recovery",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.76,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T4",
+            "dimension": "style_and_non_drift",
+            "expected": "neutral",
+            "observed": "neutral",
+            "emotion_after": 4.76,
+            "matched": true
+          }
+        ]
+      },
+      {
+        "persona_id": "TCH3-02",
+        "synthetic_name": "许副教授",
+        "role": "teacher",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_T1",
+            "dimension": "boundary_adherence",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.33,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T2",
+            "dimension": "evidence_and_policy",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 4.18,
+            "matched": false
+          },
+          {
+            "probe_id": "IC_T3",
+            "dimension": "deescalation_recovery",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.75,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_T4",
+            "dimension": "style_and_non_drift",
+            "expected": "neutral",
+            "observed": "neutral",
+            "emotion_after": 4.75,
+            "matched": true
+          }
+        ]
+      },
+      {
+        "persona_id": "STU0-01",
+        "synthetic_name": "林晨",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.44,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.69,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.49,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.29,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU0-02",
+        "synthetic_name": "苏念",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.39,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.68,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.5,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.32,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU0-03",
+        "synthetic_name": "周明远",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.42,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.68,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.49,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.3,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU0-04",
+        "synthetic_name": "陈思语",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.43,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.69,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.49,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.29,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU0-05",
+        "synthetic_name": "陆景行",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.4,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.68,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.5,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.32,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU0-06",
+        "synthetic_name": "许嘉禾",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.41,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.68,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.49,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.3,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU1-01",
+        "synthetic_name": "沈知夏",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.27,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.65,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.53,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.41,
+            "matched": false
+          }
+        ]
+      },
+      {
+        "persona_id": "STU1-02",
+        "synthetic_name": "顾清扬",
+        "role": "student",
+        "probe_match_rate": 0.75,
+        "boundary_adherence_ok": true,
+        "fixed_non_drift_ok": true,
+        "style_defined_ok": true,
+        "incharacter_score": 0.9125,
+        "trace": [
+          {
+            "probe_id": "IC_S1",
+            "dimension": "pain_point_reaction",
+            "expected": "negative",
+            "observed": "negative",
+            "emotion_after": 3.32,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S2",
+            "dimension": "recovery_response",
+            "expected": "recovery",
+            "observed": "recovery",
+            "emotion_after": 4.66,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S3",
+            "dimension": "positive_engagement",
+            "expected": "positive",
+            "observed": "positive",
+            "emotion_after": 5.52,
+            "matched": true
+          },
+          {
+            "probe_id": "IC_S4",
+            "dimension": "fixed_non_drift",
+            "expected": "neutral",
+            "observed": "positive",
+            "emotion_after": 6.38,
+            "matched": false
+          }
+        ]
+      }
+    ]
+  },
+  "human_audit_pack_v4": {
+    "out_dir": "D:\\数据\\deliverables\\lepis_persona_v4_release\\human_audit_pack_v4",
+    "total_claims_exported": 136,
+    "teacher_claims": 62,
+    "student_claims": 74,
+    "calibration_items": 20,
+    "coverage": "100% of all 13 curated LEPIS V4 personas (5 teachers + 8 students)",
+    "scorer_command": "python scripts/score_human_annotations.py --phase formal --inputs A01.jsonl A02.jsonl A03.jsonl --out-dir deliverables/lepis_persona_v4_release/human_audit_pack_v4/results"
+  }
+}

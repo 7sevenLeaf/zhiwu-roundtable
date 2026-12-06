@@ -18,7 +18,6 @@ import {
   X,
 } from 'reicon-vue'
 import { shareInterview } from '../services/exportInterview'
-import { liveBaseUrl } from '../services/live'
 import {
   allProjects,
   deleteProject,
@@ -403,8 +402,8 @@ onUnmounted(clearTimers)
       </section>
     </div>
 
-    <div class="sidebar-foot">
-      <span class="meta-text">{{ toastText || (liveBaseUrl ? '实时服务已接入' : '本地模拟与演示') }}</span>
+    <div v-if="toastText" class="sidebar-foot" role="status">
+      <span class="meta-text">{{ toastText }}</span>
     </div>
   </aside>
 

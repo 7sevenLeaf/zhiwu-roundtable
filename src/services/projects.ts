@@ -216,129 +216,124 @@ export function registerLiveProject(snapshot: SessionSnapshot) {
   persist()
 }
 
+function resolveLocalRoles(roleIds: string[]) {
+  return roleIds
+    .map((roleId) => defaultLocalCatalog.roles.find((role) => role.id === roleId))
+    .filter((role): role is RoleSnapshot => Boolean(role))
+}
+
+function validLocalRoles(roles: RoleSnapshot[], roleIds: string[]) {
+  return roles.length >= 2 && roles.length <= 6 && roles.length === roleIds.length &&
+    new Set(roleIds).size === roleIds.length && roles.some((role) => role.type === 'student') &&
+    roles.some((role) => role.type === 'teacher')
+}
+
 function buildLocalSimulation(
   id: string,
   title: string,
   config: InterviewConfig,
   roles: RoleSnapshot[],
 ): LocalSimulation {
-  const [student, teacherA, teacherB] = roles
+  const student = roles.find((role) => role.type === 'student')!
+  const teachers = roles.filter((role) => role.type === 'teacher')
   const hours = config.weeklyHours
-  const maxTurns = Math.max(4, config.maxTurns)
-  const evA: Evidence = {
-    id: `${id}-ev-a`,
+  const maxTurns = Math.max(config.maxTurns, teachers.length + 1)
+  const evidence: Evidence[] = teachers.map((teacher, index) => ({
+    id: `${id}-ev-${index + 1}`,
     status: 'available',
-    label: `${teacherA.expertise}入门评估清单`,
+    label: `${teacher.expertise}入门评估清单`,
     locator: '时间投入与阶段门槛',
-    excerpt: `${teacherA.expertise}方向通常建议每周保留连续 2 小时以上专注块，先完成一个最小闭环验证兴趣与适配度。`,
-  }
-  const evB: Evidence = {
-    id: `${id}-ev-b`,
-    status: 'available',
-    label: `${teacherB.expertise}拆分训练建议`,
-    locator: '模块化推进方案',
-    excerpt: `当周内时间较零散时，${teacherB.expertise}可通过按周拆分里程碑（设计、实现、复盘）持续产出可见成果。`,
+    excerpt: `${teacher.expertise}方向建议先完成一个最小闭环，记录真实耗时与卡点，再验证兴趣、适配度和持续投入方式。`,
+  }))
+  const turns: Turn[] = []
+  const covered = new Set<string>(['明确诉求'])
+
+  function pushTurn(
+    role: RoleSnapshot,
+    topic: string,
+    text: string,
+    action: Turn['decision']['action'],
+    reason: string,
+    evidenceIds: string[],
+    stateChanges: Turn['stateChanges'] = [],
+  ) {
+    const seq = turns.length + 1
+    covered.add(topic)
+    turns.push({
+      id: `t${seq}`,
+      seq,
+      roleId: role.id,
+      topic,
+      text,
+      decision: { action, reason, evidenceIds },
+      progressAfter: {
+        currentTopic: topic,
+        coveredTopics: [...covered],
+        openQuestions: ['下一步的时间投入与阶段成果如何确认？'],
+        remainingTurns: maxTurns - seq,
+      },
+      stateChanges,
+    })
   }
 
-  const turns: Turn[] = [
-    {
-      id: 't1',
-      seq: 1,
-      roleId: student.id,
-      topic: '明确诉求',
-      text: `我是${config.major}大${config.grade}学生，每周大概能抽出 ${hours} 小时。我目前的核心困惑是：${config.goal}。想听听两位老师的判断。`,
-      decision: {
-        action: 'open',
-        reason: '先由学生陈述专业背景、时间预算与核心问题，建立圆桌讨论基准。',
-        evidenceIds: [],
-      },
-      progressAfter: {
-        currentTopic: '明确诉求',
-        coveredTopics: ['明确诉求'],
-        openQuestions: [`每周 ${hours} 小时是否包含连续整块时间？`],
-        remainingTurns: maxTurns - 1,
-      },
-      stateChanges: [],
-    },
-    {
-      id: 't2',
-      seq: 2,
-      roleId: teacherA.id,
-      topic: teacherA.expertise,
-      text: `从${teacherA.expertise}角度看，每周 ${hours} 小时可以起步，但关键在于能否留出至少一次连续 2 小时的整块时间。建议先用 2 周完成一个小试水任务，检验是否适合长期投入。`,
-      decision: {
-        action: 'supplement',
-        reason: `学生尚未说明时间碎片化程度，由${teacherA.name}先明确${teacherA.expertise}的最低节奏要求。`,
-        evidenceIds: [evA.id],
-      },
-      progressAfter: {
-        currentTopic: teacherA.expertise,
-        coveredTopics: ['明确诉求', teacherA.expertise],
-        openQuestions: ['周内零散时间更适合哪一路径？'],
-        remainingTurns: maxTurns - 2,
-      },
-      stateChanges: [],
-    },
-    {
-      id: 't3',
-      seq: 3,
-      roleId: student.id,
-      topic: teacherB.expertise,
-      text: `我平时课程排得比较散，整块时间主要集中在周末。如果周中每次只有 1 小时左右的零散时间，${teacherB.expertise}这条线能拆开推进吗？`,
-      decision: {
-        action: 'ask',
-        reason: '学生补充了真实时间形态，需要进一步追问零散时间下的可执行性。',
-        evidenceIds: [],
-      },
-      progressAfter: {
-        currentTopic: teacherB.expertise,
-        coveredTopics: ['明确诉求', teacherA.expertise, teacherB.expertise],
-        openQuestions: ['零散时间如何安排具体交付物？'],
-        remainingTurns: maxTurns - 3,
-      },
-      stateChanges: [
-        {
+  pushTurn(
+    student,
+    '明确诉求',
+    `我是${config.major}大${config.grade}学生，每周大概能抽出 ${hours} 小时。我目前的核心困惑是：${config.goal}。想听听各位老师的判断。`,
+    'open',
+    '先由学生陈述专业背景、时间预算与核心问题，建立圆桌讨论基准。',
+    [],
+  )
+
+  teachers.forEach((teacher, index) => {
+    if (index > 0 && turns.length + (teachers.length - index) < maxTurns) {
+      const turnId = `t${turns.length + 1}`
+      pushTurn(
+        student,
+        teacher.expertise,
+        `我平时课程排得比较散，整块时间主要集中在周末。如果周中每次只有 1 小时左右的零散时间，${teacher.expertise}这条线能拆开推进吗？`,
+        'ask',
+        '学生补充真实时间形态，需要继续确认零散时间下的可执行性。',
+        [],
+        [{
           roleId: student.id,
           field: '时间形态约束',
           before: `每周 ${hours} 小时（未区分整块/零散）`,
           after: '周中多为 1 小时零散时段，整块时间在周末',
-          basisTurnId: 't3',
+          basisTurnId: turnId,
           evidenceIds: [],
-        },
-      ],
-    },
-    {
-      id: 't4',
-      seq: 4,
-      roleId: teacherB.id,
-      topic: '行动对比',
-      text: `完全可以拆开做。周中 1 小时用来写小模块或整理文档，周末整块时间做联调或${teacherA.expertise}的深入验证。建议未来 4 周定一个具体可展示的产出，再根据反馈决定重心。`,
-      decision: {
-        action: 'supplement',
-        reason: `针对学生周中碎片、周末整块的约束，由${teacherB.name}给出双轨组合与 4 周验证方案。`,
-        evidenceIds: [evB.id],
-      },
-      progressAfter: {
-        currentTopic: '行动对比',
-        coveredTopics: ['明确诉求', teacherA.expertise, teacherB.expertise, '行动对比'],
-        openQuestions: ['需向本院系或意向导师确认近期是否有开放课题/实践名额。'],
-        remainingTurns: 0,
-      },
-      stateChanges: [],
-    },
-  ]
+        }],
+      )
+    }
+    pushTurn(
+      teacher,
+      teacher.expertise,
+      `从${teacher.expertise}角度看，每周 ${hours} 小时可以起步，但要把目标收敛成一个两周内可验证的小任务。周中零散时间用于拆解与记录，周末整块时间完成关键实践，再根据真实产出判断是否继续投入。`,
+      'supplement',
+      `由${teacher.name}结合学生背景，给出${teacher.expertise}方向的时间安排与验证建议。`,
+      [evidence[index].id],
+    )
+  })
 
-  const snapshots: SessionSnapshot[] = turns.map((_, idx) => {
-    const slice = turns.slice(0, idx + 1)
-    const isLast = idx === turns.length - 1
+  while (turns.length < maxTurns) {
+    const teacher = teachers[(turns.length - 1) % teachers.length]
+    pushTurn(student, '行动确认', `如果先做一次低成本尝试，我最应该观察哪些信号，再决定是否继续深入${teacher.expertise}？`, 'ask', '学生需要把各方建议收敛成可观察的行动标准。', [])
+    if (turns.length < maxTurns) {
+      pushTurn(teacher, '行动对比', `建议记录实际耗时、完成质量和主动投入程度。两周后如果仍能稳定推进，并产出一个可展示的小成果，再增加${teacher.expertise}的投入；否则及时缩小范围或调整方向。`, 'supplement', `由${teacher.name}帮助学生形成可复盘的行动标准。`, [evidence[teachers.indexOf(teacher)].id])
+    }
+  }
+
+  const snapshots: SessionSnapshot[] = turns.map((_, index) => {
+    const slice = turns.slice(0, index + 1)
+    const isLast = index === turns.length - 1
     return {
       schemaVersion: '1.0',
       id,
       mode: 'replay',
       status: isLast ? 'completed' : 'running',
-      version: idx + 2,
+      version: index + 2,
       stage: isLast ? 'done' : 'turn',
-      config: { ...config, maxTurns: turns.length },
+      config: { ...config, maxTurns },
       roles,
       progress: slice[slice.length - 1].progressAfter,
       turns: slice,
@@ -349,48 +344,27 @@ function buildLocalSimulation(
 
   const result: SessionResult = {
     sessionId: id,
-    recommendations: [
-      {
-        id: `${id}-rec-1`,
-        roleId: teacherA.id,
-        turnId: 't2',
-        text: `先用 2 周周末整块时间完成一次${teacherA.expertise}最小试水任务。`,
-        conditions: ['周末能留出连续 2 小时以上', '愿意承担初期试错成本'],
-        kind: 'role_opinion',
-        evidenceIds: [evA.id],
-        pendingChecks: ['确认本学期相关课程或实验室的入门门槛'],
-      },
-      {
-        id: `${id}-rec-2`,
-        roleId: teacherB.id,
-        turnId: 't4',
-        text: `用周中零散 1 小时推进${teacherB.expertise}模块化产出，4 周后按真实产出复盘。`,
-        conditions: ['周中以 1 小时碎片时间为主', '希望短期看到可展示成果'],
-        kind: 'role_opinion',
-        evidenceIds: [evB.id],
-        pendingChecks: ['明确 4 周后的验收标准或展示场景'],
-      },
-    ],
+    recommendations: teachers.map((teacher, index) => ({
+      id: `${id}-rec-${index + 1}`,
+      roleId: teacher.id,
+      turnId: turns.find((turn) => turn.roleId === teacher.id)!.id,
+      text: `先用两周完成一次${teacher.expertise}最小验证任务，再依据实际产出和时间消耗决定下一阶段投入。`,
+      conditions: ['每周能保留一次连续专注时段', '愿意记录过程并完成一次复盘'],
+      kind: 'role_opinion',
+      evidenceIds: [evidence[index].id],
+      pendingChecks: ['确认该方向当前的入门要求与可获得的实践机会'],
+    })),
     openQuestions: ['需向本院系或意向导师确认近期是否有开放课题或实践名额。'],
-    evidenceIndex: [evA, evB],
+    evidenceIndex: evidence,
   }
 
-  return {
-    id,
-    title,
-    snapshots,
-    frame: 0,
-    result,
-    evidence: [evA, evB],
-  }
+  return { id, title, snapshots, frame: 0, result, evidence }
 }
 
 export function createLocalProject(config: InterviewConfig, roleIds: string[], customTitle?: string) {
   const id = `local-${Date.now().toString(36)}`
-  const resolvedRoles = roleIds
-    .map((rid) => defaultLocalCatalog.roles.find((r) => r.id === rid))
-    .filter((r): r is RoleSnapshot => Boolean(r))
-  const roles: RoleSnapshot[] = resolvedRoles.length === 3
+  const resolvedRoles = resolveLocalRoles(roleIds)
+  const roles = validLocalRoles(resolvedRoles, roleIds)
     ? resolvedRoles
     : [defaultLocalCatalog.roles[0], defaultLocalCatalog.roles[1], defaultLocalCatalog.roles[2]]
 
@@ -407,6 +381,16 @@ export function createLocalProject(config: InterviewConfig, roleIds: string[], c
   })
   persist()
   return id
+}
+
+export function updateLocalRoles(id: string, roleIds: string[]) {
+  const sim = state.locals[id]
+  if (!sim || sim.frame !== 0) return false
+  const roles = resolveLocalRoles(roleIds)
+  if (!validLocalRoles(roles, roleIds)) return false
+  state.locals[id] = buildLocalSimulation(id, sim.title, sim.snapshots[0].config, roles)
+  persist()
+  return true
 }
 
 export function getLocalSimulation(id: string) {

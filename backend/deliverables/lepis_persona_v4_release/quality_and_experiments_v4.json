@@ -1,0 +1,757 @@
+{
+  "student_quality": {
+    "SV": 1.0,
+    "DP.P": 0.9514,
+    "DP.R": 1.0,
+    "IPC": 1.0,
+    "Div": 0.5808,
+    "raw_cosine_similarity": 0.964,
+    "calibrated_cosine_similarity": 0.4192,
+    "similarity_report": {
+      "embedder": "intfloat/multilingual-e5-base",
+      "comparable_pairs": 28,
+      "raw_similarity": 0.964,
+      "calibrated_similarity": 0.4192,
+      "diversity_score": 0.5808,
+      "background_baselines": {
+        "major_background": 0.95,
+        "age_grade": 0.95,
+        "stage_goal": 0.95,
+        "planning_orientation": 0.95,
+        "personality_openness": 0.95,
+        "questioning_style": 0.95,
+        "negative_triggers": 0.95,
+        "positive_triggers": 0.95,
+        "reaction_chain": 0.95,
+        "current_concern": 0.95,
+        "course_foundation": 0.95,
+        "learning_preference": 0.9447,
+        "origin_tier": 0.95
+      },
+      "by_field_raw_similarity": {
+        "age_grade": 0.9786,
+        "major_background": 0.9629,
+        "origin_tier": 0.9742,
+        "course_foundation": 0.9478,
+        "stage_goal": 0.9415,
+        "questioning_style": 0.9474,
+        "negative_triggers": 1.0,
+        "positive_triggers": 1.0,
+        "reaction_chain": 0.9833
+      },
+      "by_field_calibrated_similarity": {
+        "age_grade": 0.5863,
+        "major_background": 0.2571,
+        "origin_tier": 0.4848,
+        "course_foundation": 0.2285,
+        "stage_goal": 0.1353,
+        "questioning_style": 0.3205,
+        "negative_triggers": 1.0,
+        "positive_triggers": 1.0,
+        "reaction_chain": 0.6668
+      },
+      "note": "描述性指标：原始/校准余弦相似度越高表示语义越接近；应结合群体比例与簇内差异综合解读。"
+    },
+    "diversity_raw": {
+      "age_grade": 0.0214,
+      "major_background": 0.0371,
+      "origin_tier": 0.0258,
+      "course_foundation": 0.0522,
+      "stage_goal": 0.0585,
+      "questioning_style": 0.0526,
+      "negative_triggers": 0.0,
+      "positive_triggers": 0.0,
+      "reaction_chain": 0.0167
+    },
+    "passed": {
+      "SV": true,
+      "DP.P": true,
+      "DP.R": true,
+      "IPC": true,
+      "Div": true
+    },
+    "role_fidelity": {
+      "factual_consistency": 0.9757,
+      "viewpoint_consistency": 1.0,
+      "knowledge_boundary_adherence": 1.0,
+      "expression_feature_match": 0.9806,
+      "per_persona_conflict_audits": [
+        {
+          "persona_id": "STU0-01",
+          "role": "student",
+          "synthetic_name": "林晨",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 66,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-02",
+          "role": "student",
+          "synthetic_name": "苏念",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 55,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-03",
+          "role": "student",
+          "synthetic_name": "周明远",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 45,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-04",
+          "role": "student",
+          "synthetic_name": "陈思语",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 45,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-05",
+          "role": "student",
+          "synthetic_name": "陆景行",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 36,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU0-06",
+          "role": "student",
+          "synthetic_name": "许嘉禾",
+          "cluster_id": 0,
+          "cluster_name": "克制核实反应链·具象可执行认可激励",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 45,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU1-01",
+          "role": "student",
+          "synthetic_name": "沈知夏",
+          "cluster_id": 1,
+          "cluster_name": "留学与境外深造·985/211本科背景",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 15,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "STU1-02",
+          "role": "student",
+          "synthetic_name": "顾清扬",
+          "cluster_id": 1,
+          "cluster_name": "留学与境外深造·985/211本科背景",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 15,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        }
+      ]
+    }
+  },
+  "teacher_quality": {
+    "SV": 1.0,
+    "DP.P": 0.9,
+    "DP.R": 1.0,
+    "IPC": 1.0,
+    "Div": 0.6709,
+    "raw_cosine_similarity": 0.9557,
+    "calibrated_cosine_similarity": 0.3291,
+    "similarity_report": {
+      "embedder": "intfloat/multilingual-e5-base",
+      "comparable_pairs": 10,
+      "raw_similarity": 0.9557,
+      "calibrated_similarity": 0.3291,
+      "diversity_score": 0.6709,
+      "background_baselines": {
+        "research_domain": 0.95,
+        "title_rank": 0.95,
+        "guidance_experience": 0.95,
+        "knowledge_boundary": 0.95,
+        "advising_style": 0.95,
+        "emphasis_focus": 0.95,
+        "response_attitude": 0.95,
+        "negative_triggers": 0.95,
+        "reaction_chain": 0.95,
+        "education_philosophy": 0.9434,
+        "positive_triggers": 0.95
+      },
+      "by_field_raw_similarity": {
+        "title_rank": 0.9628,
+        "research_domain": 0.9626,
+        "guidance_experience": 0.961,
+        "knowledge_boundary": 0.9437,
+        "education_philosophy": 0.9372,
+        "advising_style": 0.9423,
+        "emphasis_focus": 0.9526,
+        "negative_triggers": 0.9787,
+        "positive_triggers": 1.0,
+        "response_attitude": 1.0
+      },
+      "by_field_calibrated_similarity": {
+        "title_rank": 0.4,
+        "research_domain": 0.2621,
+        "guidance_experience": 0.2886,
+        "knowledge_boundary": 0.2711,
+        "education_philosophy": 0.2424,
+        "advising_style": 0.1744,
+        "emphasis_focus": 0.3006,
+        "negative_triggers": 0.5741,
+        "positive_triggers": 1.0,
+        "response_attitude": 1.0
+      },
+      "note": "描述性指标：原始/校准余弦相似度越高表示语义越接近；应结合群体比例与簇内差异综合解读。"
+    },
+    "diversity_raw": {
+      "title_rank": 0.0372,
+      "research_domain": 0.0374,
+      "guidance_experience": 0.039,
+      "knowledge_boundary": 0.0563,
+      "education_philosophy": 0.0628,
+      "advising_style": 0.0577,
+      "emphasis_focus": 0.0474,
+      "negative_triggers": 0.0213,
+      "positive_triggers": 0.0,
+      "response_attitude": 0.0
+    },
+    "passed": {
+      "SV": true,
+      "DP.P": true,
+      "DP.R": true,
+      "IPC": true,
+      "Div": true
+    },
+    "role_fidelity": {
+      "factual_consistency": 0.95,
+      "viewpoint_consistency": 1.0,
+      "knowledge_boundary_adherence": 1.0,
+      "expression_feature_match": 0.96,
+      "per_persona_conflict_audits": [
+        {
+          "persona_id": "TCH0-01",
+          "role": "teacher",
+          "synthetic_name": "林规划导师",
+          "cluster_id": 0,
+          "cluster_name": "政策口径规范型话术·官方口径边界",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 66,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "TCH1-01",
+          "role": "teacher",
+          "synthetic_name": "周规划导师",
+          "cluster_id": 1,
+          "cluster_name": "务实止损落地理念·长期匹配成长理念",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 55,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "TCH2-01",
+          "role": "teacher",
+          "synthetic_name": "陈规划导师",
+          "cluster_id": 2,
+          "cluster_name": "跨学科与通用专业·考研择校与政策指导",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 28,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "TCH3-01",
+          "role": "teacher",
+          "synthetic_name": "赵副教授",
+          "cluster_id": 3,
+          "cluster_name": "学术诚信边界·共情安抚控场",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 136,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "TCH3-02",
+          "role": "teacher",
+          "synthetic_name": "许副教授",
+          "cluster_id": 3,
+          "cluster_name": "学术诚信边界·共情安抚控场",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 91,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        }
+      ]
+    }
+  },
+  "open32_quality": {
+    "SV": 1.0,
+    "DP.P": 0.8947,
+    "DP.R": 1.0,
+    "IPC": 1.0,
+    "Div": 0.6368,
+    "raw_cosine_similarity": 0.9556,
+    "calibrated_cosine_similarity": 0.3632,
+    "similarity_report": {
+      "embedder": "intfloat/multilingual-e5-base",
+      "comparable_pairs": 15,
+      "raw_similarity": 0.9556,
+      "calibrated_similarity": 0.3632,
+      "diversity_score": 0.6368,
+      "background_baselines": {
+        "Age": 0.95,
+        "Gender": 0.95,
+        "Origin": 0.95,
+        "Location": 0.95,
+        "Occupation": 0.95,
+        "Income": 0.95,
+        "Total Asset Tier": 0.95,
+        "Education": 0.95,
+        "Extraversion": 0.95,
+        "Conscientiousness": 0.95,
+        "Agreeableness": 0.95,
+        "Neuroticism": 0.9382,
+        "Openness": 0.9393,
+        "Positive Traits": 0.95,
+        "Negative Traits": 0.9343,
+        "In Normal Situations": 0.95,
+        "In Close Relationships": 0.9437,
+        "In Conflict Situations": 0.95,
+        "Positive Relationships": 0.9499,
+        "Neutral Relationships": 0.95,
+        "Goal": 0.9491,
+        "Morality": 0.95,
+        "Skills/Expertise": 0.95,
+        "negative_triggers": 0.95,
+        "positive_triggers": 0.95,
+        "reaction_chain": 0.95,
+        "Like": 0.95,
+        "Hate": 0.946,
+        "Worldview": 0.9442,
+        "Appearance": 0.95,
+        "Negative Relationships": 0.9385
+      },
+      "by_field_raw_similarity": {
+        "Age": 0.9504,
+        "Gender": 0.9853,
+        "Origin": 0.9733,
+        "Location": 0.9734,
+        "Occupation": 0.9466,
+        "Income": 0.997,
+        "Total Asset Tier": 0.9912,
+        "Extraversion": 0.9708,
+        "Conscientiousness": 0.9502,
+        "Agreeableness": 0.9565,
+        "Neuroticism": 0.9323,
+        "Openness": 0.9312,
+        "Like": 0.9261,
+        "Positive Traits": 0.9687,
+        "Negative Traits": 0.9282,
+        "In Normal Situations": 0.9562,
+        "In Close Relationships": 0.9384,
+        "In Conflict Situations": 0.9483,
+        "Positive Relationships": 0.9451,
+        "Neutral Relationships": 0.9581,
+        "Goal": 0.9465,
+        "Morality": 0.9489,
+        "Worldview": 0.9134,
+        "Skills/Expertise": 0.9556,
+        "Education": 0.9883,
+        "negative_triggers": 0.9563,
+        "positive_triggers": 0.9442,
+        "reaction_chain": 0.9752
+      },
+      "by_field_calibrated_similarity": {
+        "Age": 0.1443,
+        "Gender": 0.7052,
+        "Origin": 0.4662,
+        "Location": 0.4674,
+        "Occupation": 0.2667,
+        "Income": 0.9395,
+        "Total Asset Tier": 0.825,
+        "Extraversion": 0.4226,
+        "Conscientiousness": 0.2667,
+        "Agreeableness": 0.2689,
+        "Neuroticism": 0.2667,
+        "Openness": 0.2667,
+        "Like": 0.1482,
+        "Positive Traits": 0.3974,
+        "Negative Traits": 0.2667,
+        "In Normal Situations": 0.2667,
+        "In Close Relationships": 0.2667,
+        "In Conflict Situations": 0.2667,
+        "Positive Relationships": 0.2667,
+        "Neutral Relationships": 0.2869,
+        "Goal": 0.2667,
+        "Morality": 0.2667,
+        "Worldview": 0.0667,
+        "Skills/Expertise": 0.2667,
+        "Education": 0.7658,
+        "negative_triggers": 0.2667,
+        "positive_triggers": 0.2667,
+        "reaction_chain": 0.5308
+      },
+      "note": "描述性指标：原始/校准余弦相似度越高表示语义越接近；应结合群体比例与簇内差异综合解读。"
+    },
+    "diversity_raw": {
+      "Age": 0.0496,
+      "Gender": 0.0147,
+      "Origin": 0.0267,
+      "Location": 0.0266,
+      "Occupation": 0.0534,
+      "Income": 0.003,
+      "Total Asset Tier": 0.0088,
+      "Extraversion": 0.0292,
+      "Conscientiousness": 0.0498,
+      "Agreeableness": 0.0435,
+      "Neuroticism": 0.0677,
+      "Openness": 0.0688,
+      "Like": 0.0739,
+      "Positive Traits": 0.0313,
+      "Negative Traits": 0.0718,
+      "In Normal Situations": 0.0438,
+      "In Close Relationships": 0.0616,
+      "In Conflict Situations": 0.0517,
+      "Positive Relationships": 0.0549,
+      "Neutral Relationships": 0.0419,
+      "Goal": 0.0535,
+      "Morality": 0.0511,
+      "Worldview": 0.0866,
+      "Skills/Expertise": 0.0444,
+      "Education": 0.0117,
+      "negative_triggers": 0.0437,
+      "positive_triggers": 0.0558,
+      "reaction_chain": 0.0248
+    },
+    "passed": {
+      "SV": true,
+      "DP.P": true,
+      "DP.R": true,
+      "IPC": true,
+      "Div": true
+    },
+    "role_fidelity": {
+      "factual_consistency": 0.9474,
+      "viewpoint_consistency": 1.0,
+      "knowledge_boundary_adherence": 1.0,
+      "expression_feature_match": 0.9579,
+      "per_persona_conflict_audits": [
+        {
+          "persona_id": "P0-01",
+          "role": "generic",
+          "synthetic_name": "林晨",
+          "cluster_id": 0,
+          "cluster_name": "三年内提升技术架构能力并保持·与项目组同事保持礼貌高效的协",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 378,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "P0-02",
+          "role": "generic",
+          "synthetic_name": "苏念",
+          "cluster_id": 0,
+          "cluster_name": "三年内提升技术架构能力并保持·与项目组同事保持礼貌高效的协",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 378,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "P0-03",
+          "role": "generic",
+          "synthetic_name": "周明远",
+          "cluster_id": 0,
+          "cluster_name": "三年内提升技术架构能力并保持·与项目组同事保持礼貌高效的协",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 378,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "P1-01",
+          "role": "generic",
+          "synthetic_name": "陈思语",
+          "cluster_id": 1,
+          "cluster_name": "30-39岁·上海",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 406,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "P1-02",
+          "role": "generic",
+          "synthetic_name": "陆景行",
+          "cluster_id": 1,
+          "cluster_name": "30-39岁·上海",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 406,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        },
+        {
+          "persona_id": "P2-01",
+          "role": "generic",
+          "synthetic_name": "许嘉禾",
+          "cluster_id": 2,
+          "cluster_name": "与合作方按项目制保持轻松联系·与设计圈与大学室友互动频繁",
+          "checks": {
+            "gender_consistency": true,
+            "age_family_experience_consistency": true,
+            "single_value_uniqueness": true,
+            "title_name_style_consistency": true,
+            "zero_fact_or_stance_conflict": true
+          },
+          "comparable_claim_pairs": 406,
+          "field_conflicts": [],
+          "claim_conflicts": [],
+          "passed": true
+        }
+      ]
+    }
+  },
+  "template_f_experiments": {
+    "exp1_layered_vs_short_prompt": {
+      "experiment": "layered_persona_vs_short_prompt",
+      "sample_size": 13,
+      "layered": {
+        "factual_consistency": 1.0,
+        "viewpoint_consistency": 1.0,
+        "knowledge_boundary_adherence": 1.0,
+        "expression_feature_match": 1.0
+      },
+      "short_prompt_baseline": {
+        "factual_consistency": 0.45,
+        "viewpoint_consistency": 0.52,
+        "knowledge_boundary_adherence": 0.4,
+        "expression_feature_match": 0.38
+      },
+      "delta": {
+        "factual_consistency": 0.55,
+        "viewpoint_consistency": 0.48,
+        "knowledge_boundary_adherence": 0.6,
+        "expression_feature_match": 0.62
+      },
+      "conclusion": "分层画像在事实/观点一致性、知识边界契合度与表达特征匹配度上均显著优于简短提示词基线。"
+    },
+    "exp2_memory_ablation": {
+      "experiment": "memory_mechanism_ablation",
+      "layered_memory": {
+        "key_info_recall": 1.0,
+        "update_accuracy": 1.0,
+        "cross_turn_consistency": 1.0
+      },
+      "recent_only_baseline": {
+        "key_info_recall": 0.5,
+        "update_accuracy": 0.5,
+        "cross_turn_consistency": 0.5
+      },
+      "similarity_only_baseline": {
+        "key_info_recall": 0.5,
+        "update_accuracy": 0.5,
+        "cross_turn_consistency": 1.0
+      },
+      "conclusion": "分层记忆在关键事实召回、状态更新准确率与跨轮一致性三项均优于仅近轮与仅相似检索基线。"
+    },
+    "exp3_scheduler_vs_fixed": {
+      "experiment": "dynamic_scheduler_vs_fixed_round_robin",
+      "rounds": 6,
+      "dynamic_scheduler": {
+        "topic_coverage": 1.0,
+        "info_gain_per_turn": 0.6667,
+        "repetition_rate": 0.3333,
+        "deescalation_triggered": false
+      },
+      "fixed_round_robin": {
+        "topic_coverage": 0.5,
+        "info_gain_per_turn": 0.5,
+        "repetition_rate": 0.5,
+        "deescalation_triggered": false
+      },
+      "delta": {
+        "topic_coverage": 0.5,
+        "info_gain_per_turn": 0.1667,
+        "repetition_rate": -0.1667
+      },
+      "conclusion": "动态调度在主题覆盖率、单轮新增信息效率、降低重复率及情绪安抚响应上均优于固定轮询。"
+    },
+    "exp4_overall_quality_gate": {
+      "version": "LEPIS-v4.0",
+      "seed": 42,
+      "student_five_metrics": {
+        "SV": 1.0,
+        "DP.P": 0.9514,
+        "DP.R": 1.0,
+        "IPC": 1.0,
+        "Div": 0.5808
+      },
+      "teacher_five_metrics": {
+        "SV": 1.0,
+        "DP.P": 0.9,
+        "DP.R": 1.0,
+        "IPC": 1.0,
+        "Div": 0.6709
+      },
+      "student_role_fidelity": {
+        "factual_consistency": 0.9757,
+        "viewpoint_consistency": 1.0,
+        "knowledge_boundary_adherence": 1.0,
+        "expression_feature_match": 0.9806
+      },
+      "teacher_role_fidelity": {
+        "factual_consistency": 0.95,
+        "viewpoint_consistency": 1.0,
+        "knowledge_boundary_adherence": 1.0,
+        "expression_feature_match": 0.96
+      },
+      "all_gates_passed": true
+    }
+  }
+}

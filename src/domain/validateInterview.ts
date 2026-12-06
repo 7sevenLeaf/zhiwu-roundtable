@@ -15,8 +15,10 @@ export function readSnapshot(data: unknown, mode: SessionSnapshot['mode'], id?: 
   requireShape(parsed.success, '场次快照的字段与契约不符。')
   const snapshot = parsed.data
   requireShape(snapshot.mode === mode && (!id || snapshot.id === id), '场次与请求不一致。')
-  requireShape(snapshot.roles.length === 3 && snapshot.roles.filter((role) => role.type === 'student').length === 1
-    && distinct(snapshot.roles.map((role) => role.id)), '场次需要一位学生和两位不同的教师。')
+  requireShape(snapshot.roles.length >= 2 && snapshot.roles.length <= 6
+    && snapshot.roles.filter((role) => role.type === 'student').length === 1
+    && snapshot.roles.some((role) => role.type === 'teacher')
+    && distinct(snapshot.roles.map((role) => role.id)), '场次需要一位学生和一至五位不同的教师。')
   requireShape(
     (snapshot.status === 'failed') === Boolean(snapshot.failure) &&
     (!snapshot.failure || snapshot.stage === snapshot.failure.stage) &&

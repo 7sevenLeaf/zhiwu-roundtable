@@ -1,0 +1,31 @@
+{
+  "schema_version": "mvp-1",
+  "embedding_model": "intfloat/multilingual-e5-base",
+  "embedding_revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+  "files": {
+    "summary.json": {
+      "bytes": 1900,
+      "sha256": "d8c7993de73949ff038cf49aac10f2e5210badec54572b46556baffb8e93c2df"
+    },
+    "data/anti_drift_control_bank.jsonl": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "data/consultations.jsonl": {
+      "bytes": 121431,
+      "sha256": "bc4eff00ad98042c987ed626945853a6274fca170d178d622f46e36cbbc7ec53"
+    },
+    "data/mentor_chunks.jsonl": {
+      "bytes": 77332,
+      "sha256": "728d6efa48bd7acbed4af10f92db87b6f1b8365b3ec5e682f8d669ba722cc218"
+    },
+    "embeddings/control_rag_emb.npy": {
+      "bytes": 128,
+      "sha256": "37049eb0b1dff2ce45164f6fe215e6a54a7b7d76308cba6f454368e5c1538cdf"
+    },
+    "embeddings/mentor_rag_emb.npy": {
+      "bytes": 110720,
+      "sha256": "365d07f2eec29f98be1ddc7a25f5811674a7b1170c860b405e8655b5d0f53d31"
+    }
+  }
+}

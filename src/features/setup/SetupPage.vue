@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AngleDown, AngleUp, ArrowRight, ArrowUp, Refresh, Sliders } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
+import RoleLibrary from '../../components/RoleLibrary.vue'
+import SelectMenu from '../../components/SelectMenu.vue'
 import { catalogErrors, createSchema } from '../../domain/catalog'
 import type { Catalog, CreateSession } from '../../domain/catalog'
-import type { InterviewConfig } from '../../domain/interview'
+import type { InterviewConfig, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { resetHeaderState } from '../../services/headerState'
 import { createLive, getCatalog, getRecentLive, latestLiveSnapshot, liveBaseUrl, LiveError, liveMessage } from '../../services/live'
@@ -15,6 +17,34 @@ import { defaultReplayCase, resetReplay } from '../../services/replay'
 
 const route = useRoute()
 const router = useRouter()
+const setupPage = ref<HTMLElement>()
+let glowFrame = 0
+let glowTargetX = 0
+let glowTargetY = 0
+let glowCurrentX = 0
+let glowCurrentY = 0
+
+function animateGlow() {
+  glowCurrentX += (glowTargetX - glowCurrentX) * 0.055
+  glowCurrentY += (glowTargetY - glowCurrentY) * 0.055
+  setupPage.value?.style.setProperty('--glow-x', `${glowCurrentX.toFixed(2)}px`)
+  setupPage.value?.style.setProperty('--glow-y', `${glowCurrentY.toFixed(2)}px`)
+
+  if (Math.abs(glowTargetX - glowCurrentX) > 0.1 || Math.abs(glowTargetY - glowCurrentY) > 0.1) {
+    glowFrame = requestAnimationFrame(animateGlow)
+  } else {
+    glowFrame = 0
+  }
+}
+
+function followGlow(event: PointerEvent) {
+  if (event.pointerType === 'touch' || !window.matchMedia('(pointer: fine)').matches ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches || !setupPage.value) return
+  const bounds = setupPage.value.getBoundingClientRect()
+  glowTargetX = event.clientX - bounds.left - bounds.width / 2
+  glowTargetY = event.clientY - bounds.top - Math.min(bounds.height * 0.3, 280)
+  if (!glowFrame) glowFrame = requestAnimationFrame(animateGlow)
+}
 
 const isLiveConfigured = Boolean(liveBaseUrl)
 const catalog = ref<Catalog | undefined>(isLiveConfigured ? undefined : defaultLocalCatalog)
@@ -37,22 +67,12 @@ const fields = reactive({
   background: '',
   constraints: '',
 })
-const selection = reactive({
-  student: defaultLocalCatalog.roles[0].id,
-  firstTeacher: defaultLocalCatalog.roles[1].id,
-  secondTeacher: defaultLocalCatalog.roles[2].id,
-})
-
-const roleFields = [
-  { key: 'student', label: '学生', type: 'student' },
-  { key: 'firstTeacher', label: '第一位教师', type: 'teacher' },
-  { key: 'secondTeacher', label: '第二位教师', type: 'teacher' },
-] as const
+const selection = ref<string[]>(defaultLocalCatalog.roles.slice(0, 3).map((role) => role.id))
 
 const numberFields = [
-  { key: 'grade', label: '年级', step: 1, chips: [1, 2, 3, 4] },
-  { key: 'weeklyHours', label: '每周可用时间（小时）', step: 'any', chips: [4, 8, 12, 16] },
-  { key: 'maxTurns', label: '话轮上限', step: 1, chips: [4, 6, 8] },
+  { key: 'grade', label: '年级', placeholder: '选择年级' },
+  { key: 'weeklyHours', label: '每周可用时间', placeholder: '选择每周小时数' },
+  { key: 'maxTurns', label: '话轮上限', placeholder: '选择话轮上限' },
 ] as const
 
 const rerun = computed(() => typeof route.query.repeat === 'string' &&
@@ -62,15 +82,47 @@ const replayId = defaultReplayCase.snapshots[0].id
 
 const selectedTeacherNames = computed(() => {
   const roles = catalog.value?.roles ?? []
-  const t1 = roles.find((r) => r.id === selection.firstTeacher)?.name
-  const t2 = roles.find((r) => r.id === selection.secondTeacher)?.name
-  return [t1, t2].filter(Boolean).join(' · ')
+  return selection.value.map((id) => roles.find((role) => role.id === id))
+    .filter((role) => role?.type === 'teacher').map((role) => role?.name).filter(Boolean).join(' · ')
 })
 
-function allowedChips(fieldKey: 'grade' | 'weeklyHours' | 'maxTurns', chips: readonly number[]) {
+function fieldOptions(fieldKey: 'grade' | 'weeklyHours' | 'maxTurns') {
   const rule = catalog.value?.fields[fieldKey]
-  if (!rule) return chips
-  return chips.filter((v) => (rule.min === undefined || v >= rule.min) && (rule.max === undefined || v <= rule.max))
+  const min = Math.max(1, Math.ceil(rule?.min ?? 1))
+  const max = Math.min(fieldKey === 'weeklyHours' ? 80 : 12, Math.floor(rule?.max ?? (fieldKey === 'grade' ? 5 : 8)))
+  return Array.from({ length: Math.max(0, max - min + 1) }, (_, index) => {
+    const value = min + index
+    const label = fieldKey === 'grade' ? `大${value}年级` : fieldKey === 'weeklyHours' ? `${value} 小时 / 周` : `${value} 轮`
+    return { value, label }
+  })
+}
+
+function addRole(role: RoleSnapshot) {
+  if (selection.value.includes(role.id) || selection.value.length >= 6) return
+  selection.value = [...selection.value, role.id]
+  clearField('roles')
+}
+
+function removeRole(role: RoleSnapshot) {
+  const remaining = selection.value.filter((id) => id !== role.id)
+  const remainingRoles = remaining.map((id) => catalog.value?.roles.find((item) => item.id === id))
+  if (remainingRoles.length < 2 ||
+    (role.type === 'student' && !remainingRoles.some((item) => item?.type === 'student')) ||
+    (role.type === 'teacher' && !remainingRoles.some((item) => item?.type === 'teacher'))) return
+  selection.value = remaining
+  clearField('roles')
+}
+
+function addDraggedRole(event: DragEvent) {
+  event.preventDefault()
+  const id = event.dataTransfer?.getData('application/x-roundtable-role')
+  const role = catalog.value?.roles.find((item) => item.id === id)
+  if (role) addRole(role)
+}
+
+function presetRoles(roleIds: string[]) {
+  return roleIds.map((id) => catalog.value?.roles.find((role) => role.id === id))
+    .filter((role): role is RoleSnapshot => Boolean(role))
 }
 
 function apply(config?: InterviewConfig, roles?: string[]) {
@@ -85,11 +137,7 @@ function apply(config?: InterviewConfig, roles?: string[]) {
     constraints: config?.constraints?.join('\n') ?? '',
   })
   const available = catalog.value?.roles ?? []
-  const first = available.find((role) => role.type === 'teacher')
-  selection.student = roles?.[0] ?? available.find((role) => role.type === 'student')?.id ?? ''
-  selection.firstTeacher = roles?.[1] ?? first?.id ?? ''
-  selection.secondTeacher = roles?.[2] ?? available.find((role) =>
-    role.type === 'teacher' && role.expertise.trim() !== first?.expertise.trim())?.id ?? ''
+  selection.value = roles?.length ? [...roles] : available.slice(0, 3).map((role) => role.id)
   errors.value = {}
   formMessage.value = ''
 }
@@ -170,8 +218,7 @@ async function focusError() {
 function normalizedErrors(input: Record<string, string>) {
   return Object.fromEntries(Object.entries(input).map(([field, message]) => {
     const key = field.replace(/^config\./, '')
-    const slot = /^roleIds[.\[]([0-2])/.exec(key)?.[1]
-    return [slot !== undefined ? roleFields[Number(slot)].key : key, message]
+    return [key.startsWith('roleIds') ? 'roles' : key, message]
   }))
 }
 
@@ -189,12 +236,12 @@ async function submit() {
     background: fields.background.trim() || undefined,
     constraints: lines(fields.constraints),
   }
-  const roleIds = [selection.student, selection.firstTeacher, selection.secondTeacher]
+  const roleIds = [...selection.value]
   errors.value = catalogErrors(catalog.value, input, roleIds)
   const validated = createSchema.safeParse({ caseId: preset.value || undefined, config: input, roleIds })
   if (!validated.success) {
     for (const issue of validated.error.issues) {
-      const field = issue.path[0] === 'config' ? issue.path[1] : undefined
+      const field = issue.path[0] === 'config' ? issue.path[1] : issue.path[0] === 'roleIds' ? 'roles' : undefined
       if (typeof field === 'string') errors.value[field] ??= '请填写有效的值。'
     }
   }
@@ -249,14 +296,22 @@ function onGoalKeydown(event: KeyboardEvent) {
 }
 
 onMounted(initialize)
+onBeforeUnmount(() => {
+  if (glowFrame) cancelAnimationFrame(glowFrame)
+})
 watch([foreground, online], ([active, connected]) => {
   if (active && connected && isLiveConfigured) void initialize()
 })
 </script>
 
 <template>
-  <section class="setup-stage" aria-labelledby="setup-title">
-    <h1 id="setup-title" class="setup-heading">你想让圆桌讨论什么问题？</h1>
+  <section ref="setupPage" class="setup-page" aria-labelledby="setup-title" @pointermove="followGlow">
+    <div class="setup-glow" aria-hidden="true" />
+    <div class="setup-stage">
+      <div class="setup-heading-group">
+        <h1 id="setup-title" class="setup-heading">你想让圆桌讨论什么问题？</h1>
+        <p>描述你的真实困惑，再邀请合适的角色一起梳理。</p>
+      </div>
 
     <div v-if="hasRecent && !rerun" class="setup-banner">
       <button type="button" class="btn btn-secondary" :disabled="!online || creating" @click="continueRecent">
@@ -325,129 +380,108 @@ watch([foreground, online], ([active, connected]) => {
       <p v-if="formMessage" class="field-error" role="alert">{{ formMessage }}</p>
 
       <!-- 可展开的详细背景与角色配置 -->
-      <div v-show="showParams" class="params-panel">
-        <fieldset class="form-group" :disabled="creating">
-          <legend>个人背景</legend>
-
-          <div class="form-field">
-            <label class="field-label" for="config-major">专业</label>
-            <input
-              id="config-major"
-              v-model="fields.major"
-              class="input-control"
-              type="text"
-              :required="catalog.fields.major.required"
-              :aria-invalid="Boolean(errors.major)"
-              :aria-describedby="errors.major ? 'error-major' : undefined"
-              @input="clearField('major')"
-            />
-            <p v-if="errors.major" id="error-major" class="field-error">{{ errors.major }}</p>
-          </div>
-
-          <div v-for="field in numberFields" :key="field.key" class="form-field">
-            <label class="field-label" :for="'config-' + field.key">{{ field.label }}</label>
-            <div class="choice-row">
-              <button
-                v-for="val in allowedChips(field.key, field.chips)"
-                :key="val"
-                type="button"
-                class="choice-item"
-                :aria-pressed="fields[field.key] === val"
-                @click="fields[field.key] = val; clearField(field.key)"
-              >{{ field.key === 'grade' ? `大${val}` : val }}</button>
-            </div>
-            <input
-              :id="'config-' + field.key"
-              v-model.number="fields[field.key]"
-              class="input-control"
-              type="number"
-              :step="field.step"
-              :min="catalog.fields[field.key].min"
-              :max="catalog.fields[field.key].max"
-              :required="catalog.fields[field.key].required"
-              :aria-invalid="Boolean(errors[field.key])"
-              :aria-describedby="errors[field.key] ? 'error-' + field.key : undefined"
-              @input="clearField(field.key)"
-            />
-            <p v-if="errors[field.key]" :id="'error-' + field.key" class="field-error">{{ errors[field.key] }}</p>
-          </div>
-
-          <details class="disclosure-block">
-            <summary>
-              <span>补充背景</span>
-              <AppIcon :icon="AngleDown" />
-            </summary>
-            <div class="disclosure-body">
-              <div
-                v-for="item in [
-                  { key: 'courses', label: '已修课程（每行一项）' },
-                  { key: 'background', label: '已有基础' },
-                  { key: 'constraints', label: '其他限制（每行一项）' },
-                ] as const"
-                :key="item.key"
-                class="form-field"
-              >
-                <label class="field-label" :for="'config-' + item.key">{{ item.label }}</label>
-                <textarea
-                  :id="'config-' + item.key"
-                  v-model="fields[item.key]"
+      <Transition name="params-reveal">
+        <div v-if="showParams" class="params-panel">
+          <fieldset class="form-group setup-panel" :disabled="creating">
+            <legend>个人背景</legend>
+            <div class="background-grid">
+              <div class="form-field">
+                <label class="field-label" for="config-major">专业</label>
+                <input
+                  id="config-major"
+                  v-model="fields.major"
                   class="input-control"
-                  rows="2"
-                  :aria-invalid="Boolean(errors[item.key])"
-                  :aria-describedby="errors[item.key] ? 'error-' + item.key : undefined"
-                  @input="clearField(item.key)"
+                  type="text"
+                  :required="catalog.fields.major.required"
+                  :aria-invalid="Boolean(errors.major)"
+                  :aria-describedby="errors.major ? 'error-major' : undefined"
+                  @input="clearField('major')"
                 />
-                <p v-if="errors[item.key]" :id="'error-' + item.key" class="field-error">{{ errors[item.key] }}</p>
+                <p v-if="errors.major" id="error-major" class="field-error">{{ errors.major }}</p>
+              </div>
+
+              <div v-for="field in numberFields" :key="field.key" class="form-field">
+                <label class="field-label" :for="'config-' + field.key">{{ field.label }}</label>
+                <SelectMenu
+                  :id="'config-' + field.key"
+                  v-model="fields[field.key]"
+                  :options="fieldOptions(field.key)"
+                  :placeholder="field.placeholder"
+                  :disabled="creating"
+                  :invalid="Boolean(errors[field.key])"
+                  :described-by="errors[field.key] ? 'error-' + field.key : undefined"
+                  @change="clearField(field.key)"
+                />
+                <p v-if="errors[field.key]" :id="'error-' + field.key" class="field-error">{{ errors[field.key] }}</p>
               </div>
             </div>
-          </details>
-        </fieldset>
 
-        <fieldset class="form-group" :disabled="creating">
-          <legend>参会角色</legend>
-          <div v-for="field in roleFields" :key="field.key" class="form-field">
-            <span :id="'label-' + field.key" class="field-label">{{ field.label }}</span>
-            <div
-              :id="'config-' + field.key"
-              class="option-list"
-              role="radiogroup"
-              tabindex="-1"
-              :aria-labelledby="'label-' + field.key"
-              :aria-invalid="Boolean(errors[field.key])"
-              :aria-describedby="errors[field.key] ? 'error-' + field.key : undefined"
-            >
-              <button
-                v-for="role in catalog.roles.filter((item) => item.type === field.type)"
-                :key="role.id"
-                type="button"
-                role="radio"
-                class="option-row"
-                :aria-checked="selection[field.key] === role.id"
-                :aria-pressed="selection[field.key] === role.id"
-                @click="selection[field.key] = role.id; clearField(field.key)"
-              >
-                <span class="option-avatar-row">
-                  <img v-if="avatarImage(role)" class="avatar-img" :src="avatarImage(role)" :alt="role.name" />
-                  <span v-else class="avatar-circle" :class="role.type === 'student' ? 'avatar-student' : 'avatar-teacher-a'">
-                    {{ role.type === 'student' ? '学' : role.name.slice(0, 1) }}
-                  </span>
-                  <span class="option-title">{{ role.name }}</span>
-                </span>
-                <span class="option-meta">{{ role.expertise }}</span>
-              </button>
+            <details class="disclosure-block">
+              <summary>
+                <span>补充背景</span>
+                <AppIcon :icon="AngleDown" />
+              </summary>
+              <div class="disclosure-body">
+                <div
+                  v-for="item in [
+                    { key: 'courses', label: '已修课程（每行一项）' },
+                    { key: 'background', label: '已有基础' },
+                    { key: 'constraints', label: '其他限制（每行一项）' },
+                  ] as const"
+                  :key="item.key"
+                  class="form-field"
+                >
+                  <label class="field-label" :for="'config-' + item.key">{{ item.label }}</label>
+                  <textarea
+                    :id="'config-' + item.key"
+                    v-model="fields[item.key]"
+                    class="input-control"
+                    rows="2"
+                    :aria-invalid="Boolean(errors[item.key])"
+                    :aria-describedby="errors[item.key] ? 'error-' + item.key : undefined"
+                    @input="clearField(item.key)"
+                  />
+                  <p v-if="errors[item.key]" :id="'error-' + item.key" class="field-error">{{ errors[item.key] }}</p>
+                </div>
+              </div>
+            </details>
+          </fieldset>
+
+          <fieldset class="form-group setup-panel" :disabled="creating">
+            <legend>参会角色</legend>
+            <p class="meta-text setup-panel-note">点击卡片添加；再次点击已加入的角色可移除。</p>
+            <div id="config-roles" class="setup-role-library" tabindex="-1" @dragover.prevent @drop="addDraggedRole">
+              <RoleLibrary
+                :roles="catalog.roles"
+                :selected-role-ids="selection"
+                :show-heading="false"
+                removable
+                @add="addRole"
+                @remove="removeRole"
+              />
             </div>
-            <p v-if="errors[field.key]" :id="'error-' + field.key" class="field-error">{{ errors[field.key] }}</p>
-          </div>
-        </fieldset>
-      </div>
+            <p v-if="errors.roles" id="error-roles" class="field-error">{{ errors.roles }}</p>
+          </fieldset>
+        </div>
+      </Transition>
     </form>
 
     <!-- 快捷示例与内置离线演示入口 -->
     <section class="starter-section" aria-label="快捷示例">
+      <div class="starter-section-heading">
+        <span class="field-label">从一个示例开始</span>
+        <span class="meta-text">也可以直接输入自己的问题</span>
+      </div>
       <div class="starter-grid">
         <button type="button" class="starter-card starter-card-demo" @click="openOfficialDemo">
+          <span class="starter-card-top">
+            <span class="starter-avatars" aria-hidden="true">
+              <img v-for="role in defaultReplayCase.snapshots[0].roles" :key="role.id" :src="avatarImage(role)" alt="" />
+            </span>
+            <AppIcon :icon="ArrowRight" />
+          </span>
           <span class="starter-title">{{ defaultReplayCase.title }}</span>
-          <span class="meta-text">内置演示 · 4 轮完整回放</span>
+          <span class="meta-text">完整演示 · 4 轮回放</span>
         </button>
 
         <button
@@ -455,12 +489,20 @@ watch([foreground, online], ([active, connected]) => {
           :key="item.id"
           type="button"
           class="starter-card"
+          :class="{ 'is-selected': preset === item.id }"
           @click="selectPreset(item.id)"
         >
+          <span class="starter-card-top">
+            <span class="starter-avatars" aria-hidden="true">
+              <img v-for="role in presetRoles(item.roleIds)" :key="role.id" :src="avatarImage(role)" alt="" />
+            </span>
+            <AppIcon :icon="ArrowRight" />
+          </span>
           <span class="starter-title">{{ item.title }}</span>
           <span class="meta-text">{{ item.config.major }} · 大{{ item.config.grade }}</span>
         </button>
       </div>
     </section>
+    </div>
   </section>
 </template>

@@ -6,10 +6,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
   activeRoleId?: string
-}>()
+  labelsVisible?: boolean
+}>(), {
+  labelsVisible: true,
+})
 
 const emit = defineEmits<{
   select: [role: RoleSnapshot]
@@ -23,6 +26,7 @@ const people = new Map<string, {
   bodyMaterial: THREE.MeshStandardMaterial
   ringMaterial: THREE.MeshBasicMaterial
   phase: number
+  enterProgress: number
 }>()
 
 let scene: THREE.Scene
@@ -94,64 +98,87 @@ function disposeObject(object: THREE.Object3D) {
   })
 }
 
+function seatPerson(group: THREE.Group, index: number, count: number) {
+  const angle = -Math.PI / 2 + (index / count) * Math.PI * 2
+  const radius = count > 4 ? 2.72 : 2.5
+  group.position.set(Math.cos(angle) * radius, group.position.y, Math.sin(angle) * radius)
+  group.lookAt(0, group.position.y, 0)
+}
+
 function buildPerson(role: RoleSnapshot, index: number, count: number) {
   const group = new THREE.Group()
-  const angle = -Math.PI / 2 + (index / count) * Math.PI * 2
-  group.position.set(Math.cos(angle) * 2.5, 0, Math.sin(angle) * 2.5)
-  group.lookAt(0, 0, 0)
+  seatPerson(group, index, count)
   group.userData.roleId = role.id
 
-  const bodyMaterial = material(role.type === 'student' ? '#0071e3' : index % 2 ? '#5b6470' : '#353b44', 0.68, `${role.name} · 服装`)
-  const skinMaterial = material('#d8c2b1', 0.82, `${role.name} · 面部`)
-  const hairMaterial = material('#292d33', 0.88, `${role.name} · 头发`)
-  const chairMaterial = material('#bcc4cd', 0.74, `${role.name} · 座椅`)
-  const shoeMaterial = material('#363b42', 0.8, `${role.name} · 鞋履`)
-  const eyeMaterial = material('#26292e', 0.7, `${role.name} · 眼睛`)
+  const teacherColors = ['#71808e', '#7d8b96', '#687d88', '#85868f']
+  const bodyMaterial = new THREE.MeshPhysicalMaterial({
+    color: role.type === 'student' ? '#628fa6' : teacherColors[Math.abs(index - 1) % teacherColors.length],
+    roughness: 0.3,
+    metalness: 0.18,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.32,
+    name: `${role.name} · 数字躯壳`,
+  })
+  const headMaterial = new THREE.MeshPhysicalMaterial({
+    color: '#b7c7d1',
+    roughness: 0.36,
+    metalness: 0.1,
+    clearcoat: 0.36,
+    clearcoatRoughness: 0.38,
+    name: `${role.name} · 极简头部`,
+  })
+  const chairMaterial = material('#b8c1ca', 0.78, `${role.name} · 座椅`)
 
-  addMesh(group, new RoundedBoxGeometry(0.68, 0.12, 0.62, 3, 0.06), chairMaterial, [0, 0.62, -0.08], role.id)
-  addMesh(group, new RoundedBoxGeometry(0.68, 0.64, 0.12, 3, 0.06), chairMaterial, [0, 0.96, -0.36], role.id)
-  for (const x of [-0.25, 0.25]) {
-    for (const z of [-0.28, 0.15]) {
-      limb(group, [x, 0.08, z], [x, 0.58, z], 0.035, chairMaterial, role.id)
+  addMesh(group, new RoundedBoxGeometry(0.64, 0.12, 0.58, 4, 0.06), chairMaterial, [0, 0.62, -0.08], role.id)
+  addMesh(group, new RoundedBoxGeometry(0.62, 0.58, 0.1, 4, 0.05), chairMaterial, [0, 0.94, -0.34], role.id)
+  for (const x of [-0.23, 0.23]) {
+    for (const z of [-0.26, 0.13]) {
+      limb(group, [x, 0.08, z], [x, 0.58, z], 0.028, chairMaterial, role.id)
     }
   }
 
-  addMesh(group, new THREE.CapsuleGeometry(0.27, 0.48, 6, 12), bodyMaterial, [0, 1.16, 0], role.id)
-  addMesh(group, new THREE.CylinderGeometry(0.085, 0.09, 0.18, 12), skinMaterial, [0, 1.62, 0], role.id)
-  addMesh(group, new THREE.SphereGeometry(0.22, 24, 18), skinMaterial, [0, 1.84, 0], role.id)
-  const hair = addMesh(group, new THREE.SphereGeometry(0.225, 24, 16), hairMaterial, [0, 1.92, -0.01], role.id)
-  hair.scale.set(1, 0.55, 1)
-  addMesh(group, new THREE.SphereGeometry(0.025, 10, 8), skinMaterial, [0, 1.83, 0.218], role.id)
-  for (const x of [-0.07, 0.07]) {
-    addMesh(group, new THREE.SphereGeometry(0.016, 8, 6), eyeMaterial, [x, 1.88, 0.207], role.id)
-  }
+  const torso = addMesh(group, new THREE.CapsuleGeometry(0.205, 0.42, 6, 18), bodyMaterial, [0, 1.16, 0], role.id)
+  torso.scale.z = 0.8
+  addMesh(group, new THREE.CylinderGeometry(0.055, 0.06, 0.13, 16), headMaterial, [0, 1.61, 0], role.id)
+  const head = addMesh(group, new THREE.SphereGeometry(0.19, 28, 20), headMaterial, [0, 1.81, 0], role.id)
+  head.scale.set(0.94, 1.04, 0.94)
 
   for (const side of [-1, 1]) {
-    limb(group, [side * 0.24, 1.43, 0], [side * 0.28, 1.17, 0.4], 0.065, bodyMaterial, role.id)
-    addMesh(group, new THREE.SphereGeometry(0.07, 12, 8), skinMaterial, [side * 0.28, 1.17, 0.4], role.id)
-    limb(group, [side * 0.14, 0.73, 0], [side * 0.17, 0.47, 0.31], 0.085, bodyMaterial, role.id)
-    limb(group, [side * 0.17, 0.47, 0.31], [side * 0.17, 0.14, 0.31], 0.07, bodyMaterial, role.id)
-    addMesh(group, new RoundedBoxGeometry(0.18, 0.1, 0.3, 2, 0.04), shoeMaterial, [side * 0.17, 0.09, 0.43], role.id)
+    limb(group, [side * 0.17, 1.4, 0], [side * 0.25, 1.18, 0.17], 0.047, bodyMaterial, role.id)
+    limb(group, [side * 0.25, 1.18, 0.17], [side * 0.21, 1.15, 0.36], 0.042, bodyMaterial, role.id)
+    addMesh(group, new THREE.SphereGeometry(0.045, 14, 10), headMaterial, [side * 0.21, 1.15, 0.4], role.id)
+    limb(group, [side * 0.1, 0.79, 0.02], [side * 0.14, 0.47, 0.27], 0.066, bodyMaterial, role.id)
+    limb(group, [side * 0.14, 0.47, 0.27], [side * 0.14, 0.14, 0.3], 0.055, bodyMaterial, role.id)
+    addMesh(group, new RoundedBoxGeometry(0.13, 0.075, 0.23, 3, 0.035), bodyMaterial, [side * 0.14, 0.08, 0.38], role.id)
   }
 
-  const ringMaterial = new THREE.MeshBasicMaterial({ color: '#0071e3', transparent: true, opacity: 0, side: THREE.DoubleSide, name: `${role.name} · 发言光圈` })
+  const ringMaterial = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0, side: THREE.DoubleSide, name: `${role.name} · 发言光圈` })
   const ring = addMesh(group, new THREE.RingGeometry(0.48, 0.53, 40), ringMaterial, [0, 0.025, 0], role.id)
   ring.rotation.x = -Math.PI / 2
   ring.castShadow = false
   ring.receiveShadow = false
 
+  const enterProgress = reducedMotion.matches ? 1 : 0
+  group.scale.setScalar(enterProgress || 0.01)
   peopleGroup.add(group)
-  people.set(role.id, { group, bodyMaterial, ringMaterial, phase: index * 1.7 })
+  people.set(role.id, { group, bodyMaterial, ringMaterial, phase: index * 1.7, enterProgress })
 }
 
 function syncPeople() {
   if (!peopleGroup) return
-  for (const child of [...peopleGroup.children]) {
-    disposeObject(child)
-    peopleGroup.remove(child)
+  const nextIds = new Set(props.roles.map((role) => role.id))
+  for (const [roleId, entry] of people) {
+    if (nextIds.has(roleId)) continue
+    disposeObject(entry.group)
+    peopleGroup.remove(entry.group)
+    people.delete(roleId)
   }
-  people.clear()
-  props.roles.forEach((role, index) => buildPerson(role, index, props.roles.length))
+  props.roles.forEach((role, index) => {
+    const existing = people.get(role.id)
+    if (existing) seatPerson(existing.group, index, props.roles.length)
+    else buildPerson(role, index, props.roles.length)
+  })
+  if (camera) resize()
   updateLabels()
 }
 
@@ -251,6 +278,8 @@ function resize() {
   if (!width || !height) return
   renderer.setSize(width, height, false)
   camera.aspect = width / height
+  const crowdZoom = props.roles.length > 4 ? 0.9 : 1
+  camera.zoom = Math.min(1, Math.max(0.52, camera.aspect / 0.95)) * crowdZoom
   camera.updateProjectionMatrix()
   updateLabels()
 }
@@ -287,13 +316,15 @@ function animate(time: number) {
   controls.update()
   people.forEach((entry, roleId) => {
     const active = roleId === props.activeRoleId
-    const targetScale = active ? 1.035 : 1
-    entry.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08)
+    entry.enterProgress = Math.min(1, entry.enterProgress + 0.075)
+    const entrance = 1 - Math.pow(1 - entry.enterProgress, 3)
+    const targetScale = entrance * (active ? 1.035 : 1)
+    entry.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12)
     const bob = reducedMotion.matches ? 0 : Math.sin(time * 0.0015 + entry.phase) * 0.012
     entry.group.position.y += (bob - entry.group.position.y) * 0.06
     const targetOpacity = active ? 0.56 + (reducedMotion.matches ? 0 : Math.sin(time * 0.004) * 0.12) : 0
     entry.ringMaterial.opacity += (targetOpacity - entry.ringMaterial.opacity) * 0.1
-    entry.bodyMaterial.emissive.set(active ? '#0071e3' : '#000000')
+    entry.bodyMaterial.emissive.set(active ? '#22d3ee' : '#000000')
     entry.bodyMaterial.emissiveIntensity += ((active ? 0.14 : 0) - entry.bodyMaterial.emissiveIntensity) * 0.08
   })
   renderer.render(scene, camera)
@@ -361,7 +392,7 @@ onUnmounted(() => {
     <svg class="roundtable-connectors" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
     </svg>
-    <div class="roundtable-labels">
+    <div v-show="labelsVisible" class="roundtable-labels" :inert="!labelsVisible">
       <button
         v-for="role in roles"
         :key="role.id"
@@ -380,6 +411,5 @@ onUnmounted(() => {
         </span>
       </button>
     </div>
-    <span class="roundtable-hint">拖动旋转 · 点击人物编辑</span>
   </div>
 </template>

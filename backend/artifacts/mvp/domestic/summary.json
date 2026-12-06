@@ -1,0 +1,49 @@
+{
+  "pairs": 101,
+  "candidate_rows": 177,
+  "split_counts": {
+    "train": 79,
+    "val": 11,
+    "test": 11
+  },
+  "schools": 75,
+  "indexed_documents": 72,
+  "mentor_cluster_map": {
+    "0": "CompetencyCoachingAgent",
+    "1": "CompetencyCoachingAgent",
+    "2": "AcademicPositioningAgent",
+    "3": "CompetencyCoachingAgent",
+    "4": "CompetencyCoachingAgent",
+    "5": "CompetencyCoachingAgent"
+  },
+  "manually_excluded": {
+    "CNG_d945a53fa108ff670a4d0d05": "答复来自不同招生单位",
+    "CNG_fbc0a2dd6b21663d9001ae76": "在读仅出现在假设问题中",
+    "CNG_f20be2a8e35c959255efd886": "提问者自述已有本科毕业证且多年在职",
+    "CNG_3b886c0f9f09316bd70c1ba7": "问答仅指向公告且在读状态不明确",
+    "CNG_5f997a6c259ea61426792f56": "答复只转介其他学校",
+    "CNG_f1b3b528ca7fbbe7d37b9785": "在读仅出现在假设问题中",
+    "CNG_3d727cb3d7bfda22caf0cc17": "泛指应届生，本人身份不明确",
+    "CNG_28c76498202aff6fcf44e013": "泛指应届生，本人身份不明确",
+    "CNG_0c53351f56159fb0640d17c6": "在读仅指拟报考的培养阶段",
+    "CNG_3e504a92f9402d4302a2f51e": "在读仅出现在假设问题中",
+    "CNG_12420d68e28a875adc4608d2": "提问者已取得毕业证",
+    "CNG_4f5797668632ac490d0a9fa1": "泛指应届生，本人身份不明确"
+  },
+  "manually_admitted": [
+    "CNG_6965c497a8484d1d0929dc82",
+    "CNG_ddfaebd1ba3150eeaee5a8de",
+    "CNG_9eedd2a128bd2e10ac032ab2",
+    "CNG_702170c3f24c01221ce1f095",
+    "CNG_5009989d59fa6309cdd0071e",
+    "CNG_79376d8f72641c2c3a222a5e",
+    "CNG_fb3267eb29d0a32d75b5cb72"
+  ],
+  "private_documents_by_mentor": {
+    "AcademicPositioningAgent": 3,
+    "PathwayStrategyAgent": 7,
+    "CompetencyCoachingAgent": 31,
+    "TopicSupervisorAgent": 28
+  },
+  "data_status": "screened_source_consultations"
+}
