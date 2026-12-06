@@ -2004,6 +2004,30 @@ h3 {
   gap: 12px;
 }
 
+.live-generating {
+  flex: 1;
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--accent);
+}
+
+.live-generating-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.live-generating-copy .accent-value {
+  font-size: 15px;
+}
+
+.live-generating-copy .meta-text {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* 侧边隐藏式话轮菜单：悬停 / 聚焦 / 点按展开 */
 .turn-rail {
   position: fixed;

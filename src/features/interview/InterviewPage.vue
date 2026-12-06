@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUp, Lightbulb, Pause, Play, Refresh, SkipNext, Sliders
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
+import MetaballLoader from '../../components/MetaballLoader.vue'
 import ParticipantEditDialog from '../../components/ParticipantEditDialog.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
 import RoleLibrary from '../../components/RoleLibrary.vue'
@@ -112,8 +113,11 @@ const liveStatus = computed(() => {
   if (snapshot.value?.status === 'queued') return '正在排队'
   if (snapshot.value?.stage === 'finalize') return '正在整理结果'
   if (snapshot.value?.status === 'completed') return '访谈已完成'
+  if (snapshot.value?.status === 'failed') return '等待继续本场访谈'
   return '正在生成发言'
 })
+const waitingForLive = computed(() => props.mode === 'live' &&
+  (snapshot.value?.status === 'queued' || snapshot.value?.status === 'running'))
 
 const projectTitle = computed(() => {
   return findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '圆桌对话'
@@ -571,6 +575,13 @@ onUnmounted(() => {
               <span>查看访谈结果</span>
               <AppIcon :icon="ArrowRight" />
             </RouterLink>
+            <div v-else-if="waitingForLive" class="live-generating">
+              <MetaballLoader :size="64" :speed="1.15" :label="liveStatus" />
+              <div class="live-generating-copy">
+                <span class="accent-value">{{ liveStatus }}</span>
+                <span class="meta-text">正在协调角色与整理内容，完成后会自动更新</span>
+              </div>
+            </div>
             <span v-else class="accent-value" role="status">{{ liveStatus }}</span>
           </div>
         </div>
