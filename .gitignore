@@ -1,0 +1,29 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.codex/
+.agents/
+
+# Dependencies, build output, and browser test artifacts
+node_modules/
+dist/
+build/
+coverage/
+.cache/
+__pycache__/
+.pytest_cache/
+.playwright/
+playwright-report/
+test-results/
+
+# OS and temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.swp
+*.bak

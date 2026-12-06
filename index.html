@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+  <meta name="theme-color" content="#f8f6f1">
+  <meta name="description" content="Roundtable 学术圆桌会谈演示">
+  <title>Roundtable</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./shell.css">
+</head>
+<body>
+  <div id="workspace" class="workspace">
+    <aside id="sidebar" class="sidebar" hidden inert></aside>
+    <main id="page-surface" class="page-surface">
+      <div id="screens" class="screens"></div>
+      <div id="app" class="app" hidden>
+        <header class="masthead">
+          <button class="icon-button session-back" type="button" data-shell="back" aria-label="返回" data-en-label="Back" data-icon="back"></button>
+          <button class="icon-button" id="session-sidebar" type="button" aria-label="打开侧栏" aria-expanded="false" aria-controls="sidebar" data-en-label="Open sidebar" data-icon="menu"></button>
+          <button class="masthead-title session-title-trigger" id="session-info" type="button" aria-haspopup="dialog">
+            <span class="session-title" id="session-title"></span>
+            <span class="eyebrow" id="session-participants"></span>
+          </button>
+          <div class="masthead-actions">
+            <button class="progress-button" id="progress" type="button"></button>
+            <div class="more-anchor">
+              <button class="icon-button more" id="more" type="button" aria-label="更多选项" data-en-label="More options" aria-expanded="false" aria-controls="popover" data-icon="more"></button>
+              <div class="popover" id="popover" hidden>
+                <button type="button" id="end-session"><span data-icon="stop"></span><span data-en="End session">结束会谈</span></button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="panes" id="panes">
+          <section class="console" id="console" aria-labelledby="console-heading">
+            <div class="pane-header console-header">
+              <div class="section-title">
+                <span class="section-icon" data-icon="lanes"></span>
+                <h2 id="console-heading" data-en="Swimlanes">发言泳道</h2>
+              </div>
+              <button type="button" id="filter-toggle" class="console-filter" aria-expanded="false" aria-controls="filter-tools">
+                <span data-icon="filter"></span><span class="filter-label" data-en="Filter">筛选</span><span id="filter-total" hidden></span>
+              </button>
+              <div id="filter-tools" class="filter-tools" role="group" aria-label="选择要查看的参与者" data-en-label="Choose participants to filter" hidden>
+                <span class="filter-mode-label"><span data-icon="filter"></span><span data-en="Filter">筛选</span><span id="filter-draft-count" aria-live="polite"></span></span>
+                <div class="filter-actions">
+                  <button type="button" id="filter-cancel" aria-label="取消筛选修改" data-en-label="Cancel filter changes"><span data-icon="close"></span><span class="filter-label" data-en="Cancel">取消</span></button>
+                  <button type="button" id="filter-clear" aria-label="清除选择" data-en-label="Clear selection"><span data-icon="erase"></span><span class="filter-label" data-en="Clear">清除</span></button>
+                  <button type="button" id="filter-done" aria-label="应用筛选" data-en-label="Apply filters"><span data-icon="check"></span><span class="filter-label" data-en="Done">完成</span></button>
+                </div>
+              </div>
+            </div>
+            <div class="timeline-shell">
+              <div id="timeline" class="timeline-scroll" tabindex="0" aria-label="发言泳道，可横向浏览轮次或纵向浏览参与者" data-en-label="Swimlanes. Scroll across turns or down participants.">
+                <div class="timeline-grid" id="timeline-grid">
+                  <div class="axis" id="axis">
+                    <div class="axis-label frozen" data-en="Agents">参与者</div>
+                  </div>
+                  <div class="lanes" id="lanes"></div>
+                </div>
+              </div>
+              <button id="console-live" class="floating-button console-live" type="button" hidden></button>
+            </div>
+            <div class="scheduler" id="scheduler" aria-label="Scheduler 调度器">
+              <span class="scheduler-icon" data-icon="scheduler"></span>
+              <div class="scheduler-copy">
+                <span class="scheduler-label">Scheduler</span>
+                <span class="scheduler-state" id="scheduler-state" aria-live="polite"></span>
+              </div>
+              <div class="scheduler-controls" id="scheduler-controls"></div>
+            </div>
+          </section>
+
+          <div class="divider" id="divider" role="separator" aria-orientation="horizontal" aria-label="调整泳道和记录的大小" data-en-label="Resize swimlanes and chat" tabindex="0" aria-controls="console conversation"><span></span></div>
+
+          <section class="conversation" id="conversation" aria-labelledby="chat-heading">
+            <div class="pane-header chat-header">
+              <div class="section-title">
+                <span class="section-icon" data-icon="conversation"></span>
+                <h2 id="chat-heading" data-en="Conversation">会谈记录</h2>
+                <span class="chat-count" id="chat-count"></span>
+              </div>
+              <button type="button" class="icon-button layout-button" id="layout" aria-pressed="false" aria-label="展开会谈记录" title="展开会谈记录" data-icon="expand"></button>
+            </div>
+            <div class="chat-shell">
+              <div class="chat-scroll" id="chat-scroll" tabindex="0" aria-label="会谈记录消息列表" data-en-label="Conversation messages">
+                <div class="messages" id="messages" role="list"></div>
+                <div class="empty" id="empty" hidden></div>
+              </div>
+              <button type="button" id="chat-live" class="floating-button chat-live" hidden><span data-icon="down"></span><span data-en="Back to latest">回到最新</span></button>
+              <button type="button" id="reading-bookmark" class="floating-button reading-bookmark" hidden></button>
+            </div>
+            <footer class="chat-footer" id="chat-footer">
+              <div class="chat-status" id="chat-status"><span class="status-dot"></span><span id="chat-status-text">实时跟随</span></div>
+              <button type="button" id="session-report" class="session-report" hidden></button>
+              <form class="composer" id="composer" hidden>
+                <div class="composer-header"><span id="composer-identity"></span><button type="button" class="text-button" id="release" data-en="Release control">归还控制权</button></div>
+                <div class="composer-entry">
+                  <textarea id="draft" rows="1" maxlength="2000" placeholder="写下你的观点…" data-en-placeholder="Write your response…" aria-label="你的发言" data-en-label="Your message"></textarea>
+                  <button type="submit" class="send-button" aria-label="发送发言" data-en-label="Send message" data-icon="send" disabled></button>
+                </div>
+              </form>
+            </footer>
+          </section>
+        </div>
+      </div>
+      <button type="button" id="sidebar-dismiss" class="sidebar-dismiss" aria-hidden="true" tabindex="-1" hidden></button>
+    </main>
+  </div>
+
+  <dialog id="sheet-dialog" class="dialog" aria-labelledby="sheet-title">
+    <section class="sheet" id="sheet">
+      <div class="sheet-top">
+        <button type="button" class="icon-button sheet-back" id="sheet-back" aria-label="返回" data-en-label="Back" data-icon="back" hidden></button>
+        <div class="sheet-grab" id="sheet-grab" aria-hidden="true"><span></span></div>
+        <button type="button" class="icon-button sheet-close" id="sheet-close" autofocus aria-label="关闭" data-en-label="Close" data-icon="close"></button>
+      </div>
+      <div class="sheet-scroll" id="sheet-content"></div>
+      <div class="sheet-actions" id="sheet-actions"></div>
+    </section>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
