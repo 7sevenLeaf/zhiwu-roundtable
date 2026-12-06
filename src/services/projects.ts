@@ -225,6 +225,7 @@ function buildLocalSimulation(
   const [student, teacherA, teacherB] = roles
   const hours = config.weeklyHours
   const maxTurns = Math.max(4, config.maxTurns)
+  const finalOpenQuestions = ['需向本院系或意向导师确认近期是否有开放课题或实践名额。']
   const evA: Evidence = {
     id: `${id}-ev-a`,
     status: 'available',
@@ -321,8 +322,8 @@ function buildLocalSimulation(
       progressAfter: {
         currentTopic: '行动对比',
         coveredTopics: ['明确诉求', teacherA.expertise, teacherB.expertise, '行动对比'],
-        openQuestions: ['需向本院系或意向导师确认近期是否有开放课题/实践名额。'],
-        remainingTurns: 0,
+        openQuestions: [...finalOpenQuestions],
+        remainingTurns: maxTurns - 4,
       },
       stateChanges: [],
     },
@@ -338,7 +339,7 @@ function buildLocalSimulation(
       status: isLast ? 'completed' : 'running',
       version: idx + 2,
       stage: isLast ? 'done' : 'turn',
-      config: { ...config, maxTurns: turns.length },
+      config: { ...config, maxTurns },
       roles,
       progress: slice[slice.length - 1].progressAfter,
       turns: slice,
@@ -371,7 +372,7 @@ function buildLocalSimulation(
         pendingChecks: ['明确 4 周后的验收标准或展示场景'],
       },
     ],
-    openQuestions: ['需向本院系或意向导师确认近期是否有开放课题或实践名额。'],
+    openQuestions: [...finalOpenQuestions],
     evidenceIndex: [evA, evB],
   }
 
@@ -487,20 +488,34 @@ export function appendLocalFollowUp(id: string, text: string) {
     stateChanges: [],
   }
 
-  const nextTurns = [...current.turns, askTurn, replyTurn]
+  const rawNextTurns = [...current.turns, askTurn, replyTurn]
+  const nextMaxTurns = Math.max(current.config.maxTurns, rawNextTurns.length)
+  const nextTurns: Turn[] = rawNextTurns.map((turn, idx) => ({
+    ...turn,
+    seq: idx + 1,
+    progressAfter: {
+      ...turn.progressAfter,
+      remainingTurns: nextMaxTurns - (idx + 1),
+    },
+  }))
+  const finalProgress = nextTurns[nextTurns.length - 1].progressAfter
   const updatedSnapshot: SessionSnapshot = {
     ...current,
     status: 'completed',
     stage: 'done',
     version: current.version + 1,
-    config: { ...current.config, maxTurns: nextTurns.length },
-    progress: replyTurn.progressAfter,
+    config: { ...current.config, maxTurns: nextMaxTurns },
+    progress: finalProgress,
     turns: nextTurns,
     endReason: 'topics_resolved',
   }
 
   sim.snapshots = [...sim.snapshots.slice(0, sim.frame + 1), updatedSnapshot]
   sim.frame = sim.snapshots.length - 1
+  sim.result = {
+    ...sim.result,
+    openQuestions: [...finalProgress.openQuestions],
+  }
   const project = findProject('local', id)
   if (project) project.updatedAt = Date.now()
   persist()

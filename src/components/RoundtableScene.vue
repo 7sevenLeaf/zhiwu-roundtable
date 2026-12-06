@@ -86,11 +86,11 @@ function limb(
 }
 
 function disposeObject(object: THREE.Object3D) {
-  object.traverse((child) => {
+  object.traverse((child: THREE.Object3D) => {
     if (!(child instanceof THREE.Mesh)) return
     child.geometry.dispose()
     const materials = Array.isArray(child.material) ? child.material : [child.material]
-    materials.forEach((item) => item.dispose())
+    materials.forEach((item: THREE.Material) => item.dispose())
   })
 }
 
