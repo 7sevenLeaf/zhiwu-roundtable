@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowRight, ArrowUp, Lightbulb, Pause, Play, Refresh, SkipNext, Sliders } from 'reicon-vue'
+import { ArrowRight, ArrowUp, Lightbulb, Pause, Play, Refresh, SkipNext } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
-import ParticipantEditDialog from '../../components/ParticipantEditDialog.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
-import RoleLibrary from '../../components/RoleLibrary.vue'
 import type { Evidence, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
-import { headerState } from '../../services/headerState'
+import { headerState, setHeaderContextToggle } from '../../services/headerState'
 import { getLiveEvidence } from '../../services/live'
 import { online } from '../../services/platform'
 import {
@@ -25,9 +23,8 @@ import {
   updateLocalRoles,
 } from '../../services/projects'
 import { advanceReplay, findReplayCase, replayFrame, resetReplay } from '../../services/replay'
+import { configureStage } from '../../services/stageState'
 import { useLiveInterview } from './useLiveInterview'
-
-const RoundtableScene = defineAsyncComponent(() => import('../../components/RoundtableScene.vue'))
 
 const props = defineProps<{
   mode: 'live' | 'replay' | 'local'
@@ -63,29 +60,12 @@ const latestTurn = computed(() => snapshot.value?.turns.at(-1))
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const sceneProgress = ref(0)
 
-const sceneMotionStyle = computed(() => {
-  const progress = sceneProgress.value
-  const eased = progress * progress * (3 - 2 * progress)
-  return {
-    '--scene-progress': progress.toFixed(4),
-    '--scene-lift': `${-96 * eased}px`,
-    '--scene-gather': `${Math.sin(eased * Math.PI) * 18}px`,
-    '--scene-scale': `${1 - eased * 0.18}`,
-    '--scene-opacity': `${1 - eased}`,
-    '--scene-label-opacity': `${Math.max(0, 1 - progress * 1.7)}`,
-  }
-})
-
-function handleSceneScroll() {
-  const range = Math.min(280, window.innerHeight * 0.3)
-  sceneProgress.value = Math.min(1, Math.max(0, window.scrollY / range))
-}
-
 let shouldFollowLatest = true
 let lastScrollY = 0
 
 function handlePageScroll() {
-  handleSceneScroll()
+  const range = 220
+  sceneProgress.value = Math.min(1, Math.max(0, window.scrollY / range))
   const scrollY = window.scrollY
   const distanceToBottom = document.documentElement.scrollHeight - scrollY - window.innerHeight
   if (scrollY < lastScrollY - 4) shouldFollowLatest = false
@@ -97,12 +77,9 @@ const selectedTurn = ref<string>()
 const intentTurnId = ref<string>()
 const nearTurnIds = ref(new Set<string>())
 const showContext = ref(false)
-const turnMenuOpen = ref(false)
 const followUpInput = ref('')
 const playing = ref(false)
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
-const participantDialog = ref<InstanceType<typeof ParticipantEditDialog>>()
-const roleDragActive = ref(false)
 let timer: number | undefined
 let turnObserver: IntersectionObserver | undefined
 
@@ -123,17 +100,41 @@ const projectTitle = computed(() => {
   return findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '圆桌对话'
 })
 
-function syncHeader() {
+function toggleContext() {
+  showContext.value = !showContext.value
+  setHeaderContextToggle(toggleContext, showContext.value)
+}
+
+function syncHeaderAndStage() {
   headerState.title = projectTitle.value
   const snap = snapshot.value
   if (snap && snap.config.maxTurns > 0) {
     headerState.showProgress = true
     headerState.progressPercent = Math.min(100, Math.round((snap.turns.length / snap.config.maxTurns) * 100))
     headerState.progressText = `${snap.turns.length} / ${snap.config.maxTurns} 轮`
+    setHeaderContextToggle(toggleContext, showContext.value)
   } else {
     headerState.showProgress = false
     headerState.progressText = ''
+    setHeaderContextToggle(undefined)
   }
+
+  configureStage(
+    {
+      visible: true,
+      sceneKey: `${props.mode}:${props.id}`,
+      roles: sceneRoles.value.length ? sceneRoles.value : defaultLocalCatalog.roles.slice(0, 3),
+      catalogRoles: defaultLocalCatalog.roles,
+      activeRoleId: latestTurn.value?.roleId,
+      editable: roleEditing.value,
+      condensedProgress: sceneProgress.value,
+    },
+    {
+      onAddRole: addSceneRole,
+      onRemoveRole: removeSceneRole,
+      onSaveRole: saveParticipant,
+    },
+  )
 }
 
 function avatarTone(role?: RoleSnapshot) {
@@ -145,11 +146,6 @@ function avatarChar(role?: RoleSnapshot) {
   if (!role) return '角'
   if (role.type === 'student') return '学'
   return role.name.slice(0, 1) || '师'
-}
-
-function openParticipantEditor(role: RoleSnapshot) {
-  pause()
-  participantDialog.value?.open(role)
 }
 
 function saveParticipant(role: RoleSnapshot) {
@@ -171,21 +167,6 @@ function removeSceneRole(role: RoleSnapshot) {
   if (nextIds.length < 2 || !nextRoles.some((item) => item?.type === 'student') ||
     !nextRoles.some((item) => item?.type === 'teacher')) return
   updateLocalRoles(props.id, nextIds)
-}
-
-function dropSceneRole(event: DragEvent) {
-  roleDragActive.value = false
-  if (!roleEditing.value) return
-  event.preventDefault()
-  const roleId = event.dataTransfer?.getData('application/x-roundtable-role')
-  const role = defaultLocalCatalog.roles.find((item) => item.id === roleId)
-  if (role) addSceneRole(role)
-}
-
-function dragOverScene(event: DragEvent) {
-  if (!roleEditing.value) return
-  event.preventDefault()
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
 }
 
 function openEvidence(item: Evidence, event: MouseEvent) {
@@ -285,7 +266,11 @@ function observeTurns() {
   document.querySelectorAll('[data-turn-id]').forEach((el) => turnObserver?.observe(el))
 }
 
-watch([snapshot, projectTitle], syncHeader, { immediate: true })
+watch(
+  [snapshot, projectTitle, sceneRoles, latestTurn, roleEditing, sceneProgress, () => props.id, () => props.mode],
+  syncHeaderAndStage,
+  { immediate: true },
+)
 
 watch(
   () => [props.id, props.mode, route.hash, Boolean(snapshot.value)] as const,
@@ -327,11 +312,12 @@ onUnmounted(() => {
   window.removeEventListener('resize', handlePageScroll)
   headerState.showProgress = false
   headerState.progressText = ''
+  setHeaderContextToggle(undefined)
 })
 </script>
 
 <template>
-  <section class="chat-workspace" :style="sceneMotionStyle" aria-labelledby="chat-heading">
+  <section class="chat-workspace" aria-labelledby="chat-heading">
     <h1 id="chat-heading" class="sr-only">{{ projectTitle }}</h1>
 
     <div v-if="mode === 'live' && (!online || warning)" class="chat-inner">
@@ -347,58 +333,16 @@ onUnmounted(() => {
     </div>
 
     <template v-if="snapshot">
-      <!-- 全宽立体圆桌：随页面滚动连续收束 -->
-      <div
-        class="roundtable-stage"
-        :class="{ 'is-scene-condensed': sceneProgress > 0.85, 'has-role-library': roleEditing }"
-        :style="sceneMotionStyle"
-      >
-        <RoleLibrary
-          v-if="roleEditing"
-          class="scene-role-library"
-          :roles="defaultLocalCatalog.roles"
-          :selected-role-ids="selectedRoleIds"
-          removable
-          @add="addSceneRole"
-          @remove="removeSceneRole"
-          @drag-state="roleDragActive = $event"
-        />
-        <div
-          class="roundtable-panel"
-          :class="{ 'is-role-dragover': roleDragActive }"
-          @dragover="dragOverScene"
-          @drop="dropSceneRole"
-        >
-          <RoundtableScene
-            :roles="sceneRoles"
-            :active-role-id="latestTurn?.roleId"
-            :labels-visible="sceneProgress < 0.62"
-            @select="openParticipantEditor"
-          />
-        </div>
-      </div>
-
-      <button
-        type="button"
-        class="btn-inline scene-context-btn"
-        aria-controls="context-drawer"
-        :aria-expanded="showContext"
-        @click="showContext = !showContext"
-      >
-        <AppIcon :icon="Sliders" />
-        <span>背景与进度</span>
-      </button>
-
-      <Transition name="fade-slide">
-        <div v-if="showContext" id="context-drawer" class="context-drawer" role="region" aria-label="访谈背景与进度">
-          <p class="meta-text">
-            {{ snapshot.config.major }} · 大{{ snapshot.config.grade }} · 每周 {{ snapshot.config.weeklyHours }} 小时
-          </p>
-          <ProgressDetails :progress="snapshot.progress" />
-        </div>
-      </Transition>
-
       <div class="chat-inner">
+        <Transition name="fade-slide">
+          <div v-if="showContext" id="context-drawer" class="context-inline-card" role="region" aria-label="访谈背景与进度">
+            <p class="meta-text">
+              {{ snapshot.config.major }} · 大{{ snapshot.config.grade }} · 每周 {{ snapshot.config.weeklyHours }} 小时
+            </p>
+            <ProgressDetails :progress="snapshot.progress" />
+          </div>
+        </Transition>
+
         <div v-if="mode === 'live' && snapshot.failure" class="notice-text">
           <p class="field-error" role="alert">
             {{ snapshot.failure.stage === 'finalize' ? '整理结果失败' : '生成话轮失败' }}：{{ snapshot.failure.message }}
@@ -417,7 +361,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Agent 对话流：头像 + 昵称 + 消息体 + 按意图显示调度操作 -->
         <TransitionGroup v-if="snapshot.turns.length" name="message-list" tag="ol" class="chat-stream" aria-label="圆桌对话">
           <li
             v-for="turn in snapshot.turns"
@@ -507,10 +450,9 @@ onUnmounted(() => {
           </li>
         </TransitionGroup>
 
-        <p v-else class="meta-text" style="padding: 24px 0">等待首轮发言…</p>
+        <p v-else class="meta-text" style="padding: 16px 0">等待首轮发言…</p>
       </div>
 
-      <!-- 底部 Agent 风格对话交互栏 -->
       <div class="chat-dock">
         <div class="chat-dock-inner">
           <form v-if="mode === 'local'" class="composer-box" @submit.prevent="sendFollowUp">
@@ -520,14 +462,14 @@ onUnmounted(() => {
               v-model="followUpInput"
               type="text"
               class="dock-input"
-              placeholder="输入追问继续讨论，或使用下方按钮推进圆桌…"
+              placeholder="输入追问继续讨论…"
             />
             <div class="composer-toolbar">
               <div class="dock-btn-group">
                 <template v-if="!completed">
                   <button type="button" class="toolbar-chip" @click="playing ? pause() : play()">
                     <AppIcon :icon="playing ? Pause : Play" />
-                    <span>{{ playing ? '暂停' : '自动播放' }}</span>
+                    <span>{{ playing ? '暂停' : '播放' }}</span>
                   </button>
                   <button type="button" class="toolbar-chip" @click="step">
                     <AppIcon :icon="SkipNext" />
@@ -535,7 +477,7 @@ onUnmounted(() => {
                   </button>
                 </template>
                 <RouterLink v-else class="toolbar-chip toolbar-chip-accent" :to="{ name: 'result', params: { mode, id } }">
-                  <span>查看访谈结果</span>
+                  <span>查看结果</span>
                   <AppIcon :icon="ArrowRight" />
                 </RouterLink>
                 <button type="button" class="toolbar-chip" aria-label="重新开始" @click="restart">
@@ -576,7 +518,7 @@ onUnmounted(() => {
               <AppIcon :icon="ArrowRight" />
             </RouterLink>
             <div v-else-if="waitingForLive" class="live-generating">
-              <MetaballLoader :size="64" :speed="1.15" :label="liveStatus" />
+              <MetaballLoader :size="56" :speed="1.15" :label="liveStatus" />
               <div class="live-generating-copy">
                 <span class="accent-value">{{ liveStatus }}</span>
               </div>
@@ -586,44 +528,12 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <nav
-        v-if="snapshot.turns.length"
-        class="turn-rail"
-        :class="{ 'is-open': turnMenuOpen }"
-        aria-label="话轮导航"
-      >
-        <button
-          type="button"
-          class="turn-rail-handle"
-          :aria-expanded="turnMenuOpen"
-          aria-label="查看话轮列表"
-          @click="turnMenuOpen = !turnMenuOpen"
-        >
-          <span class="turn-rail-count">{{ snapshot.turns.length }}</span>
-          <span class="turn-rail-handle-text">话轮</span>
-        </button>
-        <ol class="turn-rail-list">
-          <li v-for="turn in snapshot.turns" :key="turn.id">
-            <RouterLink
-              class="turn-rail-item"
-              :class="{ 'is-current': selectedTurn === turn.id }"
-              :to="{ hash: `#turn-${turn.id}` }"
-              @click="turnMenuOpen = false"
-            >
-              <span class="turn-rail-meta">第 {{ turn.seq }} 轮 · {{ roles.get(turn.roleId)?.name }}</span>
-              <span class="turn-rail-excerpt">{{ turn.text.slice(0, 32) }}{{ turn.text.length > 32 ? '…' : '' }}</span>
-            </RouterLink>
-          </li>
-        </ol>
-      </nav>
-
-      <ParticipantEditDialog ref="participantDialog" @save="saveParticipant" />
       <EvidenceDialog ref="evidenceDialog" />
     </template>
 
     <div v-else class="chat-inner">
       <p v-if="mode === 'replay' || mode === 'local' || (online && !warning)" class="meta-text" role="status">
-        {{ mode === 'live' ? (loading ? '正在查询场次…' : '等待查询场次…') : '找不到此圆桌项目，请在左侧新建或选择项目。' }}
+        {{ mode === 'live' ? (loading ? '正在查询场次…' : '等待查询场次…') : '找不到此圆桌项目，请从左上角打开列表选择。' }}
       </p>
       <RouterLink v-if="mode === 'live' && !online" class="btn btn-secondary" :to="{ name: 'setup' }">
         返回新建页

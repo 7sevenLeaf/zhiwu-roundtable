@@ -16,6 +16,7 @@ import {
 import { closeDetail, foreground, online } from '../../services/platform'
 import { findProject, getLocalExport, getLocalSimulation, getLocalSnapshot } from '../../services/projects'
 import { findReplayCase, getReplayExport, replayFrame } from '../../services/replay'
+import { configureStage } from '../../services/stageState'
 
 const props = defineProps<{
   mode: 'live' | 'replay' | 'local'
@@ -66,6 +67,7 @@ watch(
   () => {
     const title = findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '访谈结果'
     resetHeaderState(`${title} · 结果`)
+    configureStage({ visible: false })
   },
   { immediate: true },
 )

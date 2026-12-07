@@ -8,9 +8,11 @@ import { avatarImage } from '../services/avatars'
 
 const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
+  sceneKey?: string
   activeRoleId?: string
   labelsVisible?: boolean
 }>(), {
+  sceneKey: 'setup',
   labelsVisible: true,
 })
 
@@ -19,28 +21,74 @@ const emit = defineEmits<{
 }>()
 
 const host = ref<HTMLElement>()
+const introSettled = ref(false)
 const labelElements = new Map<string, HTMLElement>()
 const lineElements = new Map<string, SVGLineElement>()
 const people = new Map<string, {
   group: THREE.Group
-  bodyMaterial: THREE.MeshStandardMaterial
+  bodyMaterial: THREE.MeshPhysicalMaterial
   ringMaterial: THREE.MeshBasicMaterial
   phase: number
   enterProgress: number
 }>()
 
+interface CameraTween {
+  startTime: number
+  duration: number
+  fromAzimuth: number
+  toAzimuth: number
+  fromRadius: number
+  toRadius: number
+  fromY: number
+  toY: number
+  arcLift: number
+  fromTargetY: number
+  toTargetY: number
+  fromFov: number
+  toFov: number
+  isIntro: boolean
+}
+
 let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
+let tableGroup: THREE.Group
+let tableTopMat: THREE.MeshStandardMaterial
+let centerTokenMat: THREE.MeshStandardMaterial
 let peopleGroup: THREE.Group
 let resizeObserver: ResizeObserver | undefined
 let frameId = 0
+let cameraTween: CameraTween | null = null
 let pointerStart = { x: 0, y: 0 }
+
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 const anchor = new THREE.Vector3()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+
+const TABLE_PALETTES = [
+  { top: '#dbe1e8', token: '#0071e3', azimuth: 0.72 },
+  { top: '#dfe4ea', token: '#0062c4', azimuth: 1.38 },
+  { top: '#d6dee6', token: '#0071e3', azimuth: 2.08 },
+  { top: '#dde2e7', token: '#1b6fd8', azimuth: -0.68 },
+  { top: '#d8e0e7', token: '#0071e3', azimuth: -1.32 },
+]
+
+function hashSceneKey(key: string) {
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return h
+}
+
+function paletteForKey(key: string) {
+  if (key === 'setup') return TABLE_PALETTES[0]
+  return TABLE_PALETTES[1 + (hashSceneKey(key) % (TABLE_PALETTES.length - 1))]
+}
+
+function shortRoleName(name: string) {
+  return name.split('·')[0]?.trim() || name
+}
 
 function setLabelElement(id: string, element: unknown) {
   if (element instanceof HTMLElement) labelElements.set(id, element)
@@ -53,7 +101,7 @@ function setLineElement(id: string, element: unknown) {
 }
 
 function material(color: string, roughness: number, name: string) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.03, name })
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.04, name })
 }
 
 function addMesh(
@@ -99,8 +147,8 @@ function disposeObject(object: THREE.Object3D) {
 }
 
 function seatPerson(group: THREE.Group, index: number, count: number) {
-  const angle = -Math.PI / 2 + (index / count) * Math.PI * 2
-  const radius = count > 4 ? 2.72 : 2.5
+  const angle = -Math.PI / 2 + (index / Math.max(1, count)) * Math.PI * 2
+  const radius = count > 4 ? 2.74 : 2.52
   group.position.set(Math.cos(angle) * radius, group.position.y, Math.sin(angle) * radius)
   group.lookAt(0, group.position.y, 0)
 }
@@ -112,22 +160,22 @@ function buildPerson(role: RoleSnapshot, index: number, count: number) {
 
   const teacherColors = ['#71808e', '#7d8b96', '#687d88', '#85868f']
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
-    color: role.type === 'student' ? '#628fa6' : teacherColors[Math.abs(index - 1) % teacherColors.length],
+    color: role.type === 'student' ? '#4d82a4' : teacherColors[Math.abs(index - 1) % teacherColors.length],
     roughness: 0.3,
-    metalness: 0.18,
-    clearcoat: 0.42,
+    metalness: 0.16,
+    clearcoat: 0.4,
     clearcoatRoughness: 0.32,
     name: `${role.name} · 数字躯壳`,
   })
   const headMaterial = new THREE.MeshPhysicalMaterial({
-    color: '#b7c7d1',
+    color: '#bccbd5',
     roughness: 0.36,
     metalness: 0.1,
     clearcoat: 0.36,
     clearcoatRoughness: 0.38,
-    name: `${role.name} · 极简头部`,
+    name: `${role.name} · 头部`,
   })
-  const chairMaterial = material('#b8c1ca', 0.78, `${role.name} · 座椅`)
+  const chairMaterial = material('#b9c2cb', 0.78, `${role.name} · 座椅`)
 
   addMesh(group, new RoundedBoxGeometry(0.64, 0.12, 0.58, 4, 0.06), chairMaterial, [0, 0.62, -0.08], role.id)
   addMesh(group, new RoundedBoxGeometry(0.62, 0.58, 0.1, 4, 0.05), chairMaterial, [0, 0.94, -0.34], role.id)
@@ -152,8 +200,8 @@ function buildPerson(role: RoleSnapshot, index: number, count: number) {
     addMesh(group, new RoundedBoxGeometry(0.13, 0.075, 0.23, 3, 0.035), bodyMaterial, [side * 0.14, 0.08, 0.38], role.id)
   }
 
-  const ringMaterial = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0, side: THREE.DoubleSide, name: `${role.name} · 发言光圈` })
-  const ring = addMesh(group, new THREE.RingGeometry(0.48, 0.53, 40), ringMaterial, [0, 0.025, 0], role.id)
+  const ringMaterial = new THREE.MeshBasicMaterial({ color: '#0071e3', transparent: true, opacity: 0, side: THREE.DoubleSide })
+  const ring = addMesh(group, new THREE.RingGeometry(0.48, 0.54, 40), ringMaterial, [0, 0.025, 0], role.id)
   ring.rotation.x = -Math.PI / 2
   ring.castShadow = false
   ring.receiveShadow = false
@@ -164,7 +212,7 @@ function buildPerson(role: RoleSnapshot, index: number, count: number) {
   people.set(role.id, { group, bodyMaterial, ringMaterial, phase: index * 1.7, enterProgress })
 }
 
-function syncPeople() {
+function syncPeople(replayEntrance = false) {
   if (!peopleGroup) return
   const nextIds = new Set(props.roles.map((role) => role.id))
   for (const [roleId, entry] of people) {
@@ -175,11 +223,89 @@ function syncPeople() {
   }
   props.roles.forEach((role, index) => {
     const existing = people.get(role.id)
-    if (existing) seatPerson(existing.group, index, props.roles.length)
-    else buildPerson(role, index, props.roles.length)
+    if (existing) {
+      seatPerson(existing.group, index, props.roles.length)
+      if (replayEntrance && !reducedMotion.matches) {
+        existing.enterProgress = 0.22
+      }
+    } else {
+      buildPerson(role, index, props.roles.length)
+    }
   })
   if (camera) resize()
   updateLabels()
+}
+
+function startIntroCamera(targetAzimuth: number) {
+  if (reducedMotion.matches) {
+    const radius = 9.4
+    camera.position.set(Math.sin(targetAzimuth) * radius, 5.05, Math.cos(targetAzimuth) * radius)
+    controls.target.set(0, 0.96, 0)
+    controls.update()
+    introSettled.value = true
+    return
+  }
+  introSettled.value = false
+  controls.enabled = false
+  cameraTween = {
+    startTime: performance.now(),
+    duration: 1480,
+    fromAzimuth: targetAzimuth - 1.15,
+    toAzimuth: targetAzimuth,
+    fromRadius: 15.6,
+    toRadius: 9.4,
+    fromY: 12.4,
+    toY: 5.05,
+    arcLift: 0,
+    fromTargetY: 1.95,
+    toTargetY: 0.96,
+    fromFov: 44,
+    toFov: 36,
+    isIntro: true,
+  }
+}
+
+function startProjectSwitchCamera(key: string) {
+  if (!camera || !controls) return
+  const palette = paletteForKey(key)
+  tableTopMat?.color.set(palette.top)
+  centerTokenMat?.color.set(palette.token)
+
+  if (reducedMotion.matches) {
+    const radius = 9.4
+    camera.position.set(Math.sin(palette.azimuth) * radius, 5.05, Math.cos(palette.azimuth) * radius)
+    controls.target.set(0, 0.96, 0)
+    controls.update()
+    return
+  }
+
+  const dx = camera.position.x - controls.target.x
+  const dz = camera.position.z - controls.target.z
+  const currentRadius = Math.max(7.4, Math.hypot(dx, dz))
+  const currentAzimuth = Math.atan2(dx, dz)
+  let delta = palette.azimuth - currentAzimuth
+  while (delta > Math.PI) delta -= Math.PI * 2
+  while (delta < -Math.PI) delta += Math.PI * 2
+  if (Math.abs(delta) < 0.28) delta = delta >= 0 ? 0.52 : -0.52
+
+  if (tableGroup) tableGroup.scale.setScalar(0.94)
+  controls.enabled = false
+  cameraTween = {
+    startTime: performance.now(),
+    duration: 880,
+    fromAzimuth: currentAzimuth,
+    toAzimuth: currentAzimuth + delta,
+    fromRadius: currentRadius,
+    toRadius: 9.4,
+    fromY: camera.position.y,
+    toY: 5.05,
+    arcLift: 0.85,
+    fromTargetY: controls.target.y,
+    toTargetY: 0.96,
+    fromFov: camera.fov,
+    toFov: 36,
+    isIntro: false,
+  }
 }
 
 function buildScene() {
@@ -187,9 +313,9 @@ function buildScene() {
   const height = host.value?.clientHeight ?? 0
   if (!host.value || width === 0 || height === 0) return false
 
+  const palette = paletteForKey(props.sceneKey)
   scene = new THREE.Scene()
   camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 60)
-  camera.position.set(6.4, 5.1, 7.2)
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setSize(width, height, false)
@@ -204,19 +330,19 @@ function buildScene() {
   host.value.prepend(renderer.domElement)
 
   controls = new OrbitControls(camera, renderer.domElement)
-  controls.target.set(0, 0.95, 0)
+  controls.target.set(0, 0.96, 0)
   controls.enableDamping = true
   controls.dampingFactor = 0.07
   controls.enablePan = false
-  controls.minDistance = 7.2
-  controls.maxDistance = 12
+  controls.enableZoom = false
+  controls.minDistance = 7.4
+  controls.maxDistance = 12.5
   controls.minPolarAngle = Math.PI * 0.2
   controls.maxPolarAngle = Math.PI * 0.46
-  controls.update()
 
-  scene.add(new THREE.HemisphereLight(0xf8fafc, 0x8d939b, 1.45))
-  const keyLight = new THREE.DirectionalLight(0xfff8ef, 3.1)
-  keyLight.position.set(-3.5, 7, 4.5)
+  scene.add(new THREE.HemisphereLight(0xf8fafc, 0x8d939b, 1.48))
+  const keyLight = new THREE.DirectionalLight(0xfff9f0, 3.05)
+  keyLight.position.set(-3.5, 7.2, 4.5)
   keyLight.castShadow = true
   keyLight.shadow.mapSize.set(1024, 1024)
   keyLight.shadow.camera.left = -5
@@ -225,43 +351,48 @@ function buildScene() {
   keyLight.shadow.camera.bottom = -5
   keyLight.shadow.normalBias = 0.035
   scene.add(keyLight)
-  const fillLight = new THREE.DirectionalLight(0xe5efff, 0.65)
-  fillLight.position.set(5, 3, -4)
+  const fillLight = new THREE.DirectionalLight(0xe5f0ff, 0.7)
+  fillLight.position.set(5, 3.2, -4)
   scene.add(fillLight)
 
-  const floorMaterial = material('#f2f3f5', 0.96, '访谈场景 · 地面')
-  const floor = addMesh(scene, new THREE.CircleGeometry(4.15, 72), floorMaterial, [0, 0, 0])
+  tableGroup = new THREE.Group()
+  scene.add(tableGroup)
+
+  const floorMaterial = material('#f3f4f6', 0.96, '地面')
+  const floor = addMesh(tableGroup, new THREE.CircleGeometry(4.15, 72), floorMaterial, [0, 0, 0])
   floor.rotation.x = -Math.PI / 2
   floor.castShadow = false
-  const stageRing = addMesh(scene, new THREE.RingGeometry(4.12, 4.15, 72), new THREE.MeshBasicMaterial({ color: '#dfe2e6', side: THREE.DoubleSide, name: '访谈场景 · 地面边线' }), [0, 0.004, 0])
+  const stageRing = addMesh(tableGroup, new THREE.RingGeometry(4.11, 4.15, 72), new THREE.MeshBasicMaterial({ color: '#e2e5e9', side: THREE.DoubleSide }), [0, 0.004, 0])
   stageRing.rotation.x = -Math.PI / 2
   stageRing.castShadow = false
 
-  const tableMaterial = material('#d9dee4', 0.52, '圆桌 · 哑光桌面')
-  const tableEdgeMaterial = material('#aeb8c3', 0.42, '圆桌 · 金属包边')
-  const tableBaseMaterial = material('#7d8792', 0.38, '圆桌 · 金属底座')
-  addMesh(scene, new THREE.CylinderGeometry(1.76, 1.76, 0.18, 64), tableMaterial, [0, 1.12, 0])
-  const rim = addMesh(scene, new THREE.TorusGeometry(1.75, 0.035, 12, 64), tableEdgeMaterial, [0, 1.2, 0])
+  tableTopMat = material(palette.top, 0.5, '圆桌桌面')
+  const tableEdgeMaterial = material('#aeb8c3', 0.42, '圆桌金属包边')
+  const tableBaseMaterial = material('#7d8792', 0.38, '圆桌底座')
+  addMesh(tableGroup, new THREE.CylinderGeometry(1.76, 1.76, 0.18, 64), tableTopMat, [0, 1.12, 0])
+  const rim = addMesh(tableGroup, new THREE.TorusGeometry(1.75, 0.035, 12, 64), tableEdgeMaterial, [0, 1.2, 0])
   rim.rotation.x = Math.PI / 2
-  addMesh(scene, new THREE.CylinderGeometry(0.24, 0.38, 1.04, 32), tableBaseMaterial, [0, 0.56, 0])
-  addMesh(scene, new THREE.CylinderGeometry(0.74, 0.82, 0.09, 48), tableBaseMaterial, [0, 0.055, 0])
+  addMesh(tableGroup, new THREE.CylinderGeometry(0.24, 0.38, 1.04, 32), tableBaseMaterial, [0, 0.56, 0])
+  addMesh(tableGroup, new THREE.CylinderGeometry(0.74, 0.82, 0.09, 48), tableBaseMaterial, [0, 0.055, 0])
 
-  const paperMaterial = material('#f4f3ef', 0.9, '圆桌 · 访谈记录纸')
-  const penMaterial = material('#0071e3', 0.5, '圆桌 · 记录笔')
+  const paperMaterial = material('#f7f6f2', 0.9, '记录纸')
+  centerTokenMat = material(palette.token, 0.45, '圆桌核心信标')
   for (let index = 0; index < 3; index += 1) {
     const angle = (index / 3) * Math.PI * 2
-    const paper = addMesh(scene, new RoundedBoxGeometry(0.5, 0.018, 0.34, 2, 0.018), paperMaterial, [Math.cos(angle) * 1.05, 1.222, Math.sin(angle) * 1.05])
+    const paper = addMesh(tableGroup, new RoundedBoxGeometry(0.48, 0.018, 0.32, 2, 0.018), paperMaterial, [Math.cos(angle) * 1.05, 1.222, Math.sin(angle) * 1.05])
     paper.rotation.y = -angle
-    const pen = addMesh(scene, new THREE.CylinderGeometry(0.015, 0.015, 0.42, 8), penMaterial, [Math.cos(angle) * 0.85, 1.245, Math.sin(angle) * 0.85])
+    const pen = addMesh(tableGroup, new THREE.CylinderGeometry(0.015, 0.015, 0.4, 8), centerTokenMat, [Math.cos(angle) * 0.85, 1.245, Math.sin(angle) * 0.85])
     pen.rotation.z = Math.PI / 2
     pen.rotation.y = -angle
   }
-  addMesh(scene, new THREE.CylinderGeometry(0.22, 0.22, 0.045, 32), tableEdgeMaterial, [0, 1.235, 0])
-  addMesh(scene, new THREE.CylinderGeometry(0.08, 0.08, 0.052, 24), penMaterial, [0, 1.242, 0])
+  addMesh(tableGroup, new THREE.CylinderGeometry(0.23, 0.23, 0.045, 32), tableEdgeMaterial, [0, 1.235, 0])
+  addMesh(tableGroup, new THREE.CylinderGeometry(0.09, 0.09, 0.056, 24), centerTokenMat, [0, 1.244, 0])
 
   peopleGroup = new THREE.Group()
-  scene.add(peopleGroup)
+  tableGroup.add(peopleGroup)
   syncPeople()
+  resize()
+  startIntroCamera(palette.azimuth)
 
   resizeObserver = new ResizeObserver(() => resize())
   resizeObserver.observe(host.value)
@@ -278,8 +409,8 @@ function resize() {
   if (!width || !height) return
   renderer.setSize(width, height, false)
   camera.aspect = width / height
-  const crowdZoom = props.roles.length > 4 ? 0.9 : 1
-  camera.zoom = Math.min(1, Math.max(0.52, camera.aspect / 0.95)) * crowdZoom
+  const crowdZoom = props.roles.length > 4 ? 0.88 : 0.96
+  camera.zoom = Math.min(1.04, Math.max(0.68, (camera.aspect / 1.08))) * crowdZoom
   camera.updateProjectionMatrix()
   updateLabels()
 }
@@ -288,45 +419,110 @@ function updateLabels() {
   if (!renderer || !camera || !host.value) return
   const width = host.value.clientWidth
   const height = host.value.clientHeight
+  const placed: { roleId: string; headX: number; headY: number; x: number; y: number; hidden: boolean }[] = []
+
   people.forEach((entry, roleId) => {
-    const label = labelElements.get(roleId)
-    const line = lineElements.get(roleId)
-    if (!label || !line) return
     entry.group.updateWorldMatrix(true, false)
-    anchor.set(0, 2.16, 0)
+    anchor.set(0, 2.12, 0)
     entry.group.localToWorld(anchor)
     anchor.project(camera)
     const headX = (anchor.x * 0.5 + 0.5) * width
     const headY = (-anchor.y * 0.5 + 0.5) * height
-    const labelX = Math.min(width - 64, Math.max(64, headX))
-    const labelY = Math.max(58, headY - 34)
-    label.style.left = `${labelX}px`
-    label.style.top = `${labelY}px`
-    label.style.visibility = anchor.z > 1 ? 'hidden' : 'visible'
-    line.setAttribute('x1', `${headX}`)
-    line.setAttribute('y1', `${headY - 3}`)
-    line.setAttribute('x2', `${labelX}`)
-    line.setAttribute('y2', `${labelY + 2}`)
-    line.style.visibility = anchor.z > 1 ? 'hidden' : 'visible'
+    const sidePush = (headX - width * 0.5) * 0.14
+    const x = Math.min(width - 64, Math.max(64, headX + sidePush))
+    const y = Math.max(38, headY - 26)
+    const hidden = anchor.z > 1 || !introSettled.value
+    placed.push({ roleId, headX, headY, x, y, hidden })
   })
+
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        const a = placed[i]
+        const b = placed[j]
+        if (a.hidden || b.hidden) continue
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        if (Math.abs(dx) < 116 && Math.abs(dy) < 36) {
+          const pushY = (36 - Math.abs(dy)) * 0.55
+          if (a.y <= b.y) {
+            a.y = Math.max(36, a.y - pushY)
+            b.y = Math.min(height - 16, b.y + pushY)
+          } else {
+            b.y = Math.max(36, b.y - pushY)
+            a.y = Math.min(height - 16, a.y + pushY)
+          }
+        }
+      }
+    }
+  }
+
+  for (const item of placed) {
+    const label = labelElements.get(item.roleId)
+    const line = lineElements.get(item.roleId)
+    if (!label || !line) continue
+    label.style.left = `${item.x}px`
+    label.style.top = `${item.y}px`
+    label.style.visibility = item.hidden ? 'hidden' : 'visible'
+    line.setAttribute('x1', `${item.headX}`)
+    line.setAttribute('y1', `${item.headY - 2}`)
+    line.setAttribute('x2', `${item.x}`)
+    line.setAttribute('y2', `${item.y + 2}`)
+    line.style.visibility = item.hidden ? 'hidden' : 'visible'
+  }
 }
 
 function animate(time: number) {
   frameId = requestAnimationFrame(animate)
-  controls.update()
+
+  if (cameraTween) {
+    const raw = Math.min(1, (time - cameraTween.startTime) / cameraTween.duration)
+    const eased = 1 - Math.pow(1 - raw, 4.2)
+    const az = cameraTween.fromAzimuth + (cameraTween.toAzimuth - cameraTween.fromAzimuth) * eased
+    const rad = cameraTween.fromRadius + (cameraTween.toRadius - cameraTween.fromRadius) * eased
+    const y = cameraTween.fromY + (cameraTween.toY - cameraTween.fromY) * eased + Math.sin(raw * Math.PI) * cameraTween.arcLift
+    const targetY = cameraTween.fromTargetY + (cameraTween.toTargetY - cameraTween.fromTargetY) * eased
+    const fov = cameraTween.fromFov + (cameraTween.toFov - cameraTween.fromFov) * eased
+
+    camera.position.set(Math.sin(az) * rad, y, Math.cos(az) * rad)
+    controls.target.set(0, targetY, 0)
+    if (Math.abs(camera.fov - fov) > 0.02) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
+    camera.lookAt(controls.target)
+
+    if (cameraTween.isIntro && raw >= 0.66 && !introSettled.value) {
+      introSettled.value = true
+    }
+    if (raw >= 1) {
+      introSettled.value = true
+      cameraTween = null
+      controls.enabled = true
+      controls.update()
+    }
+  } else {
+    controls.update()
+  }
+
+  if (tableGroup && Math.abs(tableGroup.scale.x - 1) > 0.001) {
+    tableGroup.scale.lerp(new THREE.Vector3(1, 1, 1), 0.1)
+  }
+
   people.forEach((entry, roleId) => {
     const active = roleId === props.activeRoleId
-    entry.enterProgress = Math.min(1, entry.enterProgress + 0.075)
+    entry.enterProgress = Math.min(1, entry.enterProgress + 0.065)
     const entrance = 1 - Math.pow(1 - entry.enterProgress, 3)
-    const targetScale = entrance * (active ? 1.035 : 1)
+    const targetScale = entrance * (active ? 1.04 : 1)
     entry.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12)
-    const bob = reducedMotion.matches ? 0 : Math.sin(time * 0.0015 + entry.phase) * 0.012
+    const bob = reducedMotion.matches ? 0 : Math.sin(time * 0.0016 + entry.phase) * 0.012
     entry.group.position.y += (bob - entry.group.position.y) * 0.06
-    const targetOpacity = active ? 0.56 + (reducedMotion.matches ? 0 : Math.sin(time * 0.004) * 0.12) : 0
+    const targetOpacity = active ? 0.62 + (reducedMotion.matches ? 0 : Math.sin(time * 0.004) * 0.12) : 0
     entry.ringMaterial.opacity += (targetOpacity - entry.ringMaterial.opacity) * 0.1
-    entry.bodyMaterial.emissive.set(active ? '#22d3ee' : '#000000')
-    entry.bodyMaterial.emissiveIntensity += ((active ? 0.14 : 0) - entry.bodyMaterial.emissiveIntensity) * 0.08
+    entry.bodyMaterial.emissive.set(active ? '#0071e3' : '#000000')
+    entry.bodyMaterial.emissiveIntensity += ((active ? 0.16 : 0) - entry.bodyMaterial.emissiveIntensity) * 0.08
   })
+
   renderer.render(scene, camera)
   updateLabels()
 }
@@ -348,10 +544,12 @@ function roleAt(event: PointerEvent) {
 }
 
 function onPointerDown(event: PointerEvent) {
+  if (cameraTween) return
   pointerStart = { x: event.clientX, y: event.clientY }
 }
 
 function onPointerUp(event: PointerEvent) {
+  if (cameraTween) return
   if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6) return
   const role = roleAt(event)
   if (role) emit('select', role)
@@ -364,6 +562,11 @@ function onPointerMove(event: PointerEvent) {
 
 watch(() => props.roles.map((role) => role.id).join('|'), () => syncPeople())
 watch(() => props.roles.length, () => nextTick(updateLabels))
+watch(() => props.sceneKey, (nextKey, prevKey) => {
+  if (!nextKey || nextKey === prevKey) return
+  syncPeople(true)
+  startProjectSwitchCamera(nextKey)
+})
 
 onMounted(() => {
   if (buildScene()) frameId = requestAnimationFrame(animate)
@@ -388,11 +591,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="host" class="roundtable-scene" role="region" aria-label="立体圆桌：拖动旋转，点击人物编辑">
-    <svg class="roundtable-connectors" aria-hidden="true">
+  <div ref="host" class="roundtable-scene" role="region" aria-label="三维师生圆桌">
+    <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
     </svg>
-    <div v-show="labelsVisible" class="roundtable-labels" :inert="!labelsVisible">
+    <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
       <button
         v-for="role in roles"
         :key="role.id"
@@ -403,12 +606,9 @@ onUnmounted(() => {
         :aria-label="`编辑${role.name}`"
         @click="emit('select', role)"
       >
-        <img v-if="avatarImage(role)" class="avatar-img avatar-sm" :src="avatarImage(role)" :alt="role.name" />
-        <span v-else class="avatar-circle avatar-sm avatar-teacher-a" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
-        <span class="roundtable-person-meta">
-          <span>{{ role.name }}</span>
-          <small>{{ role.expertise }}</small>
-        </span>
+        <img v-if="avatarImage(role)" class="avatar-img avatar-xs" :src="avatarImage(role)" :alt="role.name" />
+        <span v-else class="avatar-circle avatar-xs avatar-teacher-a" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
+        <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
       </button>
     </div>
   </div>

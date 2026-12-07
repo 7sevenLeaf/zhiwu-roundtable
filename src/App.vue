@@ -2,17 +2,18 @@
 import { App } from '@capacitor/app'
 import { onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Sidebar } from 'reicon-vue'
+import { AngleDown, AngleUp, Sidebar, Sliders, Users } from 'reicon-vue'
 import AppIcon from './components/AppIcon.vue'
+import PersistentRoundtable from './components/PersistentRoundtable.vue'
 import ProjectSidebar from './components/ProjectSidebar.vue'
 import { clearExpiredExports } from './services/exportInterview'
-import { headerState } from './services/headerState'
+import { headerState, triggerHeaderContextToggle } from './services/headerState'
 import { closeDetail, observePlatform } from './services/platform'
+import { stageState } from './services/stageState'
 
 const route = useRoute()
 const router = useRouter()
 const mainContent = ref<HTMLElement | null>(null)
-const sidebarCollapsed = ref(false)
 const mobileSidebarOpen = ref(false)
 
 onMounted(() => {
@@ -37,33 +38,20 @@ watch(
 </script>
 
 <template>
-  <div class="agent-workspace" :class="{ 'is-sidebar-collapsed': sidebarCollapsed }">
-    <ProjectSidebar
-      :mobile-open="mobileSidebarOpen"
-      @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
-      @close-mobile="mobileSidebarOpen = false"
-    />
+  <div class="mobile-viewport-bg">
+    <div class="mobile-app-shell">
+      <ProjectSidebar
+        :mobile-open="mobileSidebarOpen"
+        @close-mobile="mobileSidebarOpen = false"
+      />
 
-    <div class="agent-main">
-      <header
-        class="workspace-topbar"
-        :class="{ 'is-empty-desktop': !headerState.title && !headerState.progressText && !headerState.showProgress && !sidebarCollapsed }"
-      >
+      <header class="workspace-topbar">
         <div class="topbar-left">
           <button
             type="button"
-            class="icon-btn mobile-only-btn"
-            aria-label="打开项目侧边栏"
+            class="icon-btn"
+            aria-label="打开项目列表"
             @click="mobileSidebarOpen = true"
-          >
-            <AppIcon :icon="Sidebar" />
-          </button>
-          <button
-            v-if="sidebarCollapsed"
-            type="button"
-            class="icon-btn desktop-only-btn"
-            aria-label="展开侧边栏"
-            @click="sidebarCollapsed = false"
           >
             <AppIcon :icon="Sidebar" />
           </button>
@@ -71,9 +59,33 @@ watch(
         </div>
 
         <div class="topbar-right">
+          <button
+            v-if="stageState.visible && stageState.editable"
+            type="button"
+            class="topbar-pill-btn"
+            data-role-strip-toggle
+            :aria-expanded="stageState.roleStripOpen"
+            @click="stageState.roleStripOpen = !stageState.roleStripOpen"
+          >
+            <AppIcon :icon="Users" />
+            <span>{{ stageState.roles.length }} 人</span>
+            <AppIcon :icon="stageState.roleStripOpen ? AngleUp : AngleDown" />
+          </button>
+
           <span v-if="headerState.progressText" class="accent-value" style="font-size: 14px">
             {{ headerState.progressText }}
           </span>
+
+          <button
+            v-if="headerState.hasContextToggle"
+            type="button"
+            class="icon-btn"
+            :aria-expanded="headerState.contextOpen"
+            aria-label="访谈背景与进度"
+            @click="triggerHeaderContextToggle"
+          >
+            <AppIcon :icon="Sliders" />
+          </button>
         </div>
 
         <div
@@ -88,6 +100,8 @@ watch(
           <div class="topbar-progress-fill" :style="{ width: `${headerState.progressPercent}%` }" />
         </div>
       </header>
+
+      <PersistentRoundtable />
 
       <main ref="mainContent" class="workspace-content" tabindex="-1">
         <RouterView />

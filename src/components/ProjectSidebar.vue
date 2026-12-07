@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  AngleRight,
   Download,
   FileText,
   Folder,
@@ -12,12 +11,12 @@ import {
   Plus,
   Refresh,
   Search,
-  Sidebar,
   Trash2,
   Users,
   X,
 } from 'reicon-vue'
 import { shareInterview } from '../services/exportInterview'
+import { liveBaseUrl } from '../services/live'
 import {
   allProjects,
   deleteProject,
@@ -35,7 +34,6 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  toggleCollapse: []
   closeMobile: []
 }>()
 
@@ -47,16 +45,8 @@ const showSearch = ref(false)
 const editingKey = ref<string | null>(null)
 const editingValue = ref('')
 const activeMenuItem = ref<SidebarProject | null>(null)
-const menuPos = ref({ top: 0, left: 0 })
-const submenuOpen = ref(false)
-const submenuEl = ref<HTMLElement | null>(null)
+const actionSheet = ref<HTMLDialogElement | null>(null)
 const toastText = ref('')
-
-const OPEN_DELAY_MS = 120
-const CLOSE_DELAY_MS = 240
-let openTimer: number | undefined
-let closeTimer: number | undefined
-let lastPointer: { x: number; y: number } | null = null
 
 function projectKey(p: Pick<SidebarProject, 'mode' | 'id'>) {
   return `${p.mode}:${p.id}`
@@ -75,115 +65,39 @@ function isActive(p: SidebarProject) {
   return route.params.mode === p.mode && route.params.id === p.id
 }
 
-function isMenuOpenFor(p: SidebarProject) {
-  return activeMenuItem.value !== null && projectKey(activeMenuItem.value) === projectKey(p)
-}
-
 function modeBadge(mode: ProjectMode) {
   if (mode === 'replay') return '演示'
   if (mode === 'live') return '实时'
   return '模拟'
 }
 
-function clearTimers() {
-  if (openTimer !== undefined) window.clearTimeout(openTimer)
-  if (closeTimer !== undefined) window.clearTimeout(closeTimer)
-  openTimer = undefined
-  closeTimer = undefined
+async function openActionSheet(p: SidebarProject) {
+  activeMenuItem.value = p
+  await nextTick()
+  if (actionSheet.value && !actionSheet.value.open) {
+    actionSheet.value.showModal()
+  }
 }
 
-function closeMenus() {
-  clearTimers()
+function closeActionSheet() {
+  if (actionSheet.value?.open) actionSheet.value.close()
   activeMenuItem.value = null
-  submenuOpen.value = false
-  lastPointer = null
-}
-
-function pointSign(
-  p1: { x: number; y: number },
-  p2: { x: number; y: number },
-  p3: { x: number; y: number },
-) {
-  return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y)
-}
-
-function isInsideSafeTriangle(current: { x: number; y: number }) {
-  if (!lastPointer || !submenuEl.value || !submenuOpen.value) return false
-  const rect = submenuEl.value.getBoundingClientRect()
-  if (rect.width === 0 || rect.height === 0) return false
-  const edgeX = current.x <= rect.left ? rect.left : rect.right
-  const topCorner = { x: edgeX, y: rect.top }
-  const bottomCorner = { x: edgeX, y: rect.bottom }
-  const d1 = pointSign(current, lastPointer, topCorner)
-  const d2 = pointSign(current, topCorner, bottomCorner)
-  const d3 = pointSign(current, bottomCorner, lastPointer)
-  const hasNeg = d1 < 0 || d2 < 0 || d3 < 0
-  const hasPos = d1 > 0 || d2 > 0 || d3 > 0
-  return !(hasNeg && hasPos)
-}
-
-function onSubTriggerEnter(event: MouseEvent) {
-  lastPointer = { x: event.clientX, y: event.clientY }
-  if (closeTimer !== undefined) {
-    window.clearTimeout(closeTimer)
-    closeTimer = undefined
-  }
-  openTimer = window.setTimeout(() => {
-    submenuOpen.value = true
-  }, OPEN_DELAY_MS)
-}
-
-function onOtherItemEnter(event: MouseEvent) {
-  const current = { x: event.clientX, y: event.clientY }
-  if (submenuOpen.value && isInsideSafeTriangle(current)) {
-    lastPointer = current
-    return
-  }
-  lastPointer = current
-  if (openTimer !== undefined) window.clearTimeout(openTimer)
-  closeTimer = window.setTimeout(() => {
-    submenuOpen.value = false
-  }, CLOSE_DELAY_MS)
-}
-
-function onMenuLeave() {
-  clearTimers()
-  closeTimer = window.setTimeout(() => {
-    submenuOpen.value = false
-  }, CLOSE_DELAY_MS)
 }
 
 function openProject(p: SidebarProject) {
-  closeMenus()
+  closeActionSheet()
   emit('closeMobile')
   void router.push({ name: 'interview', params: { mode: p.mode, id: p.id } })
 }
 
 function createNew() {
-  closeMenus()
+  closeActionSheet()
   emit('closeMobile')
   void router.push({ name: 'setup' })
 }
 
-function toggleMenu(p: SidebarProject, event: MouseEvent) {
-  if (isMenuOpenFor(p)) {
-    closeMenus()
-    return
-  }
-  clearTimers()
-  const btn = event.currentTarget as HTMLElement | null
-  const rect = btn?.getBoundingClientRect()
-  if (rect) {
-    const top = Math.min(rect.bottom + 4, window.innerHeight - 220)
-    const left = Math.min(Math.max(12, rect.left - 112), window.innerWidth - 320)
-    menuPos.value = { top: Math.max(12, top), left: Math.max(12, left) }
-  }
-  activeMenuItem.value = p
-  submenuOpen.value = false
-}
-
 async function startRename(p: SidebarProject) {
-  closeMenus()
+  closeActionSheet()
   editingKey.value = projectKey(p)
   editingValue.value = p.title
   await nextTick()
@@ -204,24 +118,24 @@ function cancelRename() {
 
 function handlePin(p: SidebarProject) {
   togglePinProject(p.mode, p.id)
-  closeMenus()
+  closeActionSheet()
 }
 
 function handleResult(p: SidebarProject) {
-  closeMenus()
+  closeActionSheet()
   emit('closeMobile')
   void router.push({ name: 'result', params: { mode: p.mode, id: p.id } })
 }
 
 function handleReset(p: SidebarProject) {
   resetProjectSession(p.mode, p.id)
-  closeMenus()
+  closeActionSheet()
   emit('closeMobile')
   void router.push({ name: 'interview', params: { mode: p.mode, id: p.id } })
 }
 
 async function handleExport(p: SidebarProject) {
-  closeMenus()
+  closeActionSheet()
   try {
     if (p.mode === 'replay') {
       const file = getReplayExport(defaultReplayCase)
@@ -232,6 +146,7 @@ async function handleExport(p: SidebarProject) {
       await shareInterview(file)
       toastText.value = '已导出项目记录'
     } else {
+      emit('closeMobile')
       void router.push({ name: 'result', params: { mode: p.mode, id: p.id } })
     }
   } catch {
@@ -241,29 +156,30 @@ async function handleExport(p: SidebarProject) {
 }
 
 function handleDelete(p: SidebarProject) {
-  closeMenus()
+  closeActionSheet()
   const wasActive = isActive(p)
   if (deleteProject(p.mode, p.id) && wasActive) {
+    emit('closeMobile')
     void router.push({ name: 'setup' })
   }
 }
-
-onUnmounted(clearTimers)
 </script>
 
 <template>
-  <div
-    v-if="mobileOpen"
-    class="sidebar-backdrop"
-    aria-hidden="true"
-    @click="emit('closeMobile')"
-  />
+  <Transition name="drawer-fade">
+    <div
+      v-if="mobileOpen"
+      class="sidebar-backdrop"
+      aria-hidden="true"
+      @click="emit('closeMobile')"
+    />
+  </Transition>
 
   <aside
     class="agent-sidebar"
-    :class="{ 'is-mobile-open': mobileOpen }"
-    aria-label="项目侧边栏"
-    @click.self="closeMenus"
+    :class="{ 'is-open': mobileOpen }"
+    :inert="!mobileOpen"
+    aria-label="圆桌项目抽屉"
   >
     <div class="sidebar-head">
       <button type="button" class="brand-btn" @click="createNew">
@@ -282,19 +198,11 @@ onUnmounted(clearTimers)
           <AppIcon :icon="Search" />
         </button>
         <button
-          type="button"
-          class="icon-btn desktop-only-btn"
-          aria-label="收起侧边栏"
-          @click="emit('toggleCollapse')"
-        >
-          <AppIcon :icon="Sidebar" />
-        </button>
-        <button
           v-if="mobileOpen"
           type="button"
-          class="icon-btn mobile-only-btn"
+          class="icon-btn"
           data-sidebar-close
-          aria-label="关闭侧边栏"
+          aria-label="关闭项目抽屉"
           @click="emit('closeMobile')"
         >
           <AppIcon :icon="X" />
@@ -326,9 +234,8 @@ onUnmounted(clearTimers)
           <li
             v-for="item in pinnedProjects"
             :key="projectKey(item)"
-            class="project-row intent-zone"
+            class="project-row"
             :class="{ 'is-active': isActive(item) }"
-            :data-intent-active="isMenuOpenFor(item) || isActive(item)"
           >
             <input
               v-if="editingKey === projectKey(item)"
@@ -347,11 +254,9 @@ onUnmounted(clearTimers)
               </button>
               <button
                 type="button"
-                class="icon-btn intent-reveal"
-                :data-always-visible="isMenuOpenFor(item)"
+                class="icon-btn"
                 :aria-label="`操作 ${item.title}`"
-                :aria-expanded="isMenuOpenFor(item)"
-                @click.stop="toggleMenu(item, $event)"
+                @click.stop="openActionSheet(item)"
               >
                 <AppIcon :icon="MoreH" />
               </button>
@@ -366,9 +271,8 @@ onUnmounted(clearTimers)
           <li
             v-for="item in regularProjects"
             :key="projectKey(item)"
-            class="project-row intent-zone"
+            class="project-row"
             :class="{ 'is-active': isActive(item) }"
-            :data-intent-active="isMenuOpenFor(item) || isActive(item)"
           >
             <input
               v-if="editingKey === projectKey(item)"
@@ -387,11 +291,9 @@ onUnmounted(clearTimers)
               </button>
               <button
                 type="button"
-                class="icon-btn intent-reveal"
-                :data-always-visible="isMenuOpenFor(item)"
+                class="icon-btn"
                 :aria-label="`操作 ${item.title}`"
-                :aria-expanded="isMenuOpenFor(item)"
-                @click.stop="toggleMenu(item, $event)"
+                @click.stop="openActionSheet(item)"
               >
                 <AppIcon :icon="MoreH" />
               </button>
@@ -402,63 +304,43 @@ onUnmounted(clearTimers)
       </section>
     </div>
 
-    <div v-if="toastText" class="sidebar-foot" role="status">
-      <span class="meta-text">{{ toastText }}</span>
+    <div class="sidebar-foot">
+      <span class="meta-text">{{ toastText || (liveBaseUrl ? '实时服务已接入' : '本地模拟与演示') }}</span>
     </div>
   </aside>
 
-  <Teleport to="body">
-    <div v-if="activeMenuItem" class="menu-click-guard" @click="closeMenus" />
-    <div
-      v-if="activeMenuItem"
-      class="project-menu"
-      :style="{ top: `${menuPos.top}px`, left: `${menuPos.left}px` }"
-      role="menu"
-      @mouseleave="onMenuLeave"
-      @mousemove="(e) => { lastPointer = { x: e.clientX, y: e.clientY } }"
-    >
-      <div class="project-menu-col">
-        <button type="button" class="menu-item-btn" role="menuitem" @mouseenter="onOtherItemEnter" @click="handlePin(activeMenuItem)">
-          <span class="menu-item-label"><AppIcon :icon="Pin" /><span>{{ activeMenuItem.pinned ? '取消置顶' : '置顶' }}</span></span>
+  <dialog ref="actionSheet" class="mobile-action-sheet" aria-label="项目操作" @click.self="closeActionSheet" @close="activeMenuItem = null">
+    <div v-if="activeMenuItem" class="sheet-body">
+      <div class="sheet-header">
+        <span class="sheet-title">{{ activeMenuItem.title }}</span>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="sheet-btn" @click="handlePin(activeMenuItem)">
+          <AppIcon :icon="Pin" />
+          <span>{{ activeMenuItem.pinned ? '取消置顶' : '置顶项目' }}</span>
         </button>
-        <button type="button" class="menu-item-btn" role="menuitem" @mouseenter="onOtherItemEnter" @click="startRename(activeMenuItem)">
-          <span class="menu-item-label"><AppIcon :icon="Pen" /><span>重命名</span></span>
+        <button type="button" class="sheet-btn" @click="startRename(activeMenuItem)">
+          <AppIcon :icon="Pen" />
+          <span>重命名</span>
         </button>
-        <button
-          type="button"
-          class="menu-item-btn"
-          :class="{ 'is-active': submenuOpen }"
-          role="menuitem"
-          aria-haspopup="menu"
-          :aria-expanded="submenuOpen"
-          @mouseenter="onSubTriggerEnter"
-          @click="submenuOpen = !submenuOpen"
-        >
-          <span class="menu-item-label"><AppIcon :icon="FileText" /><span>更多操作</span></span>
-          <AppIcon :icon="AngleRight" />
+        <button type="button" class="sheet-btn" @click="handleResult(activeMenuItem)">
+          <AppIcon :icon="FileText" />
+          <span>查看结果</span>
         </button>
-        <button
-          v-if="!activeMenuItem.builtin"
-          type="button"
-          class="menu-item-btn menu-item-danger"
-          role="menuitem"
-          @mouseenter="onOtherItemEnter"
-          @click="handleDelete(activeMenuItem)"
-        >
-          <span class="menu-item-label"><AppIcon :icon="Trash2" /><span>删除</span></span>
+        <button type="button" class="sheet-btn" @click="handleExport(activeMenuItem)">
+          <AppIcon :icon="Download" />
+          <span>导出 JSON</span>
+        </button>
+        <button v-if="activeMenuItem.mode !== 'live'" type="button" class="sheet-btn" @click="handleReset(activeMenuItem)">
+          <AppIcon :icon="Refresh" />
+          <span>重新开始</span>
+        </button>
+        <button v-if="!activeMenuItem.builtin" type="button" class="sheet-btn sheet-btn-danger" @click="handleDelete(activeMenuItem)">
+          <AppIcon :icon="Trash2" />
+          <span>删除项目</span>
         </button>
       </div>
-      <div v-if="submenuOpen" ref="submenuEl" class="project-menu-col" role="menu">
-        <button type="button" class="menu-item-btn" role="menuitem" @click="handleResult(activeMenuItem)">
-          <span class="menu-item-label"><AppIcon :icon="FileText" /><span>查看结果</span></span>
-        </button>
-        <button type="button" class="menu-item-btn" role="menuitem" @click="handleExport(activeMenuItem)">
-          <span class="menu-item-label"><AppIcon :icon="Download" /><span>导出 JSON</span></span>
-        </button>
-        <button v-if="activeMenuItem.mode !== 'live'" type="button" class="menu-item-btn" role="menuitem" @click="handleReset(activeMenuItem)">
-          <span class="menu-item-label"><AppIcon :icon="Refresh" /><span>重新开始</span></span>
-        </button>
-      </div>
+      <button type="button" class="btn btn-secondary btn-block" @click="closeActionSheet">取消</button>
     </div>
-  </Teleport>
+  </dialog>
 </template>
