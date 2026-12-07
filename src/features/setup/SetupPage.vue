@@ -189,7 +189,7 @@ async function readRecent() {
 }
 
 async function initialize() {
-  resetHeaderState('新建圆桌')
+  resetHeaderState('')
   await readRecent()
   if (isLiveConfigured && !catalog.value) await loadDirectory()
 }
@@ -310,7 +310,6 @@ watch([foreground, online], ([active, connected]) => {
     <div class="setup-stage">
       <div class="setup-heading-group">
         <h1 id="setup-title" class="setup-heading">你想让圆桌讨论什么问题？</h1>
-        <p>描述你的真实困惑，再邀请合适的角色一起梳理。</p>
       </div>
 
     <div v-if="hasRecent && !rerun" class="setup-banner">
@@ -449,7 +448,6 @@ watch([foreground, online], ([active, connected]) => {
 
           <fieldset class="form-group setup-panel" :disabled="creating">
             <legend>参会角色</legend>
-            <p class="meta-text setup-panel-note">点击卡片添加；再次点击已加入的角色可移除。</p>
             <div id="config-roles" class="setup-role-library" tabindex="-1" @dragover.prevent @drop="addDraggedRole">
               <RoleLibrary
                 :roles="catalog.roles"
@@ -468,10 +466,6 @@ watch([foreground, online], ([active, connected]) => {
 
     <!-- 快捷示例与内置离线演示入口 -->
     <section class="starter-section" aria-label="快捷示例">
-      <div class="starter-section-heading">
-        <span class="field-label">从一个示例开始</span>
-        <span class="meta-text">也可以直接输入自己的问题</span>
-      </div>
       <div class="starter-grid">
         <button type="button" class="starter-card starter-card-demo" @click="openOfficialDemo">
           <span class="starter-card-top">

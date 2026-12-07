@@ -579,7 +579,6 @@ onUnmounted(() => {
               <MetaballLoader :size="64" :speed="1.15" :label="liveStatus" />
               <div class="live-generating-copy">
                 <span class="accent-value">{{ liveStatus }}</span>
-                <span class="meta-text">正在协调角色与整理内容，完成后会自动更新</span>
               </div>
             </div>
             <span v-else class="accent-value" role="status">{{ liveStatus }}</span>

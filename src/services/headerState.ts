@@ -1,13 +1,13 @@
 import { reactive } from 'vue'
 
 export const headerState = reactive({
-  title: '新建圆桌',
+  title: '',
   progressPercent: 0,
   progressText: '',
   showProgress: false,
 })
 
-export function resetHeaderState(title = '新建圆桌') {
+export function resetHeaderState(title = '') {
   headerState.title = title
   headerState.progressPercent = 0
   headerState.progressText = ''

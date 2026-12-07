@@ -45,7 +45,10 @@ watch(
     />
 
     <div class="agent-main">
-      <header class="workspace-topbar">
+      <header
+        class="workspace-topbar"
+        :class="{ 'is-empty-desktop': !headerState.title && !headerState.progressText && !headerState.showProgress && !sidebarCollapsed }"
+      >
         <div class="topbar-left">
           <button
             type="button"
@@ -64,7 +67,7 @@ watch(
           >
             <AppIcon :icon="Sidebar" />
           </button>
-          <span class="topbar-title">{{ headerState.title }}</span>
+          <span v-if="headerState.title" class="topbar-title">{{ headerState.title }}</span>
         </div>
 
         <div class="topbar-right">

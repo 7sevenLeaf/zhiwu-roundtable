@@ -488,6 +488,12 @@ h3 {
   padding: calc(8px + env(safe-area-inset-top)) 24px 8px;
 }
 
+@media (min-width: 860px) {
+  .workspace-topbar.is-empty-desktop {
+    display: none;
+  }
+}
+
 .topbar-left {
   display: flex;
   align-items: center;
@@ -1025,12 +1031,6 @@ h3 {
   letter-spacing: -0.035em;
 }
 
-.setup-heading-group p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 15px;
-}
-
 .setup-heading-group,
 .setup-form,
 .starter-section {
@@ -1115,11 +1115,6 @@ h3 {
 
 .setup-panel legend + * {
   clear: both;
-}
-
-.setup-panel-note {
-  margin-top: -12px;
-  font-size: 13px;
 }
 
 .background-grid {
@@ -1407,18 +1402,6 @@ h3 {
   line-height: 1.4;
 }
 
-.starter-section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-inline: 4px;
-}
-
-.starter-section-heading .meta-text {
-  font-size: 12px;
-}
-
 .starter-card {
   position: relative;
   min-height: 148px;
@@ -1505,10 +1488,6 @@ h3 {
     font-size: 24px;
   }
 
-  .setup-heading-group p {
-    font-size: 14px;
-  }
-
   .background-grid {
     grid-template-columns: 1fr;
   }
@@ -1524,10 +1503,6 @@ h3 {
   .role-card {
     flex-basis: 138px;
     height: 100px;
-  }
-
-  .starter-section-heading .meta-text {
-    display: none;
   }
 }
 
@@ -2021,11 +1996,6 @@ h3 {
 
 .live-generating-copy .accent-value {
   font-size: 15px;
-}
-
-.live-generating-copy .meta-text {
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 
 /* 侧边隐藏式话轮菜单：悬停 / 聚焦 / 点按展开 */
