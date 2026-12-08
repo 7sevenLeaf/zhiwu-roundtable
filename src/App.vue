@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Folder, Plus, Sliders } from 'reicon-vue'
 import AppIcon from './components/AppIcon.vue'
+import GlassFilter from './components/GlassFilter.vue'
 import IntroParticles from './components/IntroParticles.vue'
 import PersistentRoundtable from './components/PersistentRoundtable.vue'
 import { clearExpiredExports } from './services/exportInterview'
@@ -70,11 +71,15 @@ watch(
 <template>
   <div class="mobile-viewport-bg">
     <div class="mobile-app-shell" :class="{ 'has-bottom-nav': showBottomNav }">
+      <GlassFilter />
+
       <Transition name="intro-fade">
         <IntroParticles v-if="onboardingState.introActive" @enter="handleEnterFromIntro" />
       </Transition>
 
-      <header v-if="showTopbar" class="workspace-topbar">
+      <PersistentRoundtable v-if="!onboardingState.introActive" />
+
+      <header v-if="showTopbar" class="workspace-topbar liquid-glass-bar">
         <div class="topbar-left">
           <span v-if="headerState.title" class="topbar-title">{{ headerState.title }}</span>
         </div>
@@ -111,13 +116,11 @@ watch(
 
       <div id="stage-top-slot" class="stage-top-slot" />
 
-      <PersistentRoundtable v-if="!onboardingState.introActive" />
-
       <main ref="mainContent" class="workspace-content" tabindex="-1">
         <RouterView />
       </main>
 
-      <nav v-if="showBottomNav" class="mobile-bottom-nav" aria-label="主导航">
+      <nav v-if="showBottomNav" class="mobile-bottom-nav liquid-glass-dock" aria-label="主导航">
         <button
           type="button"
           class="bottom-nav-icon-btn"

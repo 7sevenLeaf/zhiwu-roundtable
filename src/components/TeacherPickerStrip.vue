@@ -133,7 +133,7 @@ onUnmounted(cleanupTouchDrag)
 </script>
 
 <template>
-  <section class="teacher-picker-strip" aria-label="推荐老师画像列表">
+  <section class="teacher-picker-strip liquid-glass-bar" aria-label="推荐老师画像列表">
     <div class="teacher-filter-row">
       <div class="teacher-search-box">
         <AppIcon :icon="Search" />

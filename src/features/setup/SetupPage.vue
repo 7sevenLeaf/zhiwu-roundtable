@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, ArrowUp, Check, Refresh, X } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, Check, Refresh, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
+import LiquidComposer from '../../components/LiquidComposer.vue'
 import TeacherPickerStrip from '../../components/TeacherPickerStrip.vue'
 import { catalogErrors, type Catalog } from '../../domain/catalog'
 import type { InterviewConfig, RoleSnapshot } from '../../domain/interview'
@@ -290,7 +291,7 @@ onMounted(async () => {
     </Transition>
   </Teleport>
 
-  <section class="setup-guided-sheet" :data-step="step">
+  <section class="setup-guided-sheet liquid-glass-sheet" :data-step="step">
     <!-- STEP 1: Student Persona -->
     <template v-if="step === 'student'">
       <div class="setup-sheet-head">
@@ -450,29 +451,23 @@ onMounted(async () => {
         </button>
       </div>
 
-      <form class="composer-box setup-question-box" @submit.prevent="startMeeting">
-        <textarea
-          v-model="config.goal"
-          class="composer-input"
-          rows="3"
-          placeholder="输入你想讨论的问题，或点击上方推荐问题"
-        />
-        <div class="composer-footer">
+      <LiquidComposer
+        v-model="config.goal"
+        :prompts="recommendedQuestions"
+        placeholder="输入你想讨论的问题，或点击上方推荐问题"
+        :submit-label="submitting ? '开启中…' : '开始会议'"
+        submit-aria-label="开始会议"
+        :disabled="!canStartMeeting"
+        :rows="3"
+        @submit="startMeeting"
+      >
+        <template #left>
           <button type="button" class="text-action-btn" @click="step = 'teachers'">
             <AppIcon :icon="ArrowLeft" />
             <span>调整老师 ({{ selectedTeachers.length }})</span>
           </button>
-
-          <button
-            type="submit"
-            class="btn btn-primary start-meeting-btn"
-            :disabled="!canStartMeeting"
-          >
-            <span>{{ submitting ? '正在开启…' : '开始会议' }}</span>
-            <AppIcon :icon="ArrowUp" />
-          </button>
-        </div>
-      </form>
+        </template>
+      </LiquidComposer>
 
       <p v-if="submitError" class="status-text status-error">{{ submitError }}</p>
     </template>
@@ -487,7 +482,7 @@ onMounted(async () => {
         :aria-label="`${inspectedPersona.name}详情`"
         @click.self="inspectedPersona = null"
       >
-        <div class="persona-detail-card">
+        <div class="persona-detail-card liquid-glass-sheet">
           <div class="persona-detail-head">
             <div class="persona-card-top">
               <img :src="avatarImage(studentBaseRole)" :alt="inspectedPersona.name" class="avatar-img avatar-md" />

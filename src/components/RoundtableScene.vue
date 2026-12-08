@@ -275,12 +275,12 @@ function startIntroCamera(targetAzimuth: number) {
 function cameraPoseFor(mode: StageCameraMode, sceneKey: string) {
   const palette = paletteForKey(sceneKey)
   if (mode === 'student-third-person') {
-    return { azimuth: Math.PI + 0.14, radius: 6.2, y: 2.65, targetY: 1.08, fov: 40 }
+    return { azimuth: Math.PI + 0.16, radius: 7.6, y: 3.25, targetY: 1.02, fov: 40 }
   }
   if (mode === 'setup-invite') {
-    return { azimuth: Math.PI + 0.24, radius: 8.35, y: 3.85, targetY: 0.98, fov: 38 }
+    return { azimuth: Math.PI + 0.24, radius: 9.2, y: 4.15, targetY: 0.96, fov: 38 }
   }
-  return { azimuth: palette.azimuth, radius: 9.4, y: 5.05, targetY: 0.96, fov: 36 }
+  return { azimuth: palette.azimuth, radius: 9.8, y: 5.15, targetY: 0.96, fov: 36 }
 }
 
 function tweenToCameraPose(mode: StageCameraMode, sceneKey: string, duration = 920) {
@@ -441,8 +441,12 @@ function resize() {
   if (!width || !height) return
   renderer.setSize(width, height, false)
   camera.aspect = width / height
-  const crowdZoom = props.roles.length > 4 ? 0.88 : 0.96
-  camera.zoom = Math.min(1.04, Math.max(0.68, (camera.aspect / 1.08))) * crowdZoom
+  const crowdZoom = props.roles.length > 4 ? 0.78 : 0.86
+  camera.zoom = Math.min(1.02, Math.max(0.64, (camera.aspect / 0.62))) * crowdZoom
+  // Shift optical center upward on tall fullscreen portrait canvas so the roundtable
+  // sits cleanly in the upper focal zone above floating liquid-glass panels.
+  const yShift = height > width * 1.25 ? Math.round(height * 0.26) : 0
+  camera.setViewOffset(width, height, 0, yShift, width, height)
   camera.updateProjectionMatrix()
   updateLabels()
 }
@@ -512,11 +516,12 @@ function updateLabels() {
       studentEntry.group.localToWorld(anchor)
       anchor.project(camera)
       const sx = Math.min(width - 28, Math.max(28, (anchor.x * 0.5 + 0.5) * width))
-      const sy = Math.min(height - 36, Math.max(24, (-anchor.y * 0.5 + 0.5) * height))
+      const sy = Math.min(height * 0.34, Math.max(28, (-anchor.y * 0.5 + 0.5) * height))
+      const targetBottomY = Math.min(height - 40, Math.max(sy + 36, height * 0.345))
       const elbowX = width * 0.5
-      const elbowY = Math.min(height - 14, sy + Math.max(24, (height - sy) * 0.45))
+      const elbowY = sy + (targetBottomY - sy) * 0.52
       calloutDot.value = { x: sx, y: sy }
-      calloutPoints.value = `${sx.toFixed(1)},${sy.toFixed(1)} ${elbowX.toFixed(1)},${elbowY.toFixed(1)} ${elbowX.toFixed(1)},${height.toFixed(1)}`
+      calloutPoints.value = `${sx.toFixed(1)},${sy.toFixed(1)} ${elbowX.toFixed(1)},${elbowY.toFixed(1)} ${elbowX.toFixed(1)},${targetBottomY.toFixed(1)}`
     } else {
       calloutDot.value = null
       calloutPoints.value = ''

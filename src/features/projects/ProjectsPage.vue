@@ -152,13 +152,19 @@ function handleReplayIntro() {
 }
 
 onMounted(() => {
-  configureStage({ visible: false })
+  configureStage({
+    visible: true,
+    cameraMode: 'overview',
+    studentCallout: false,
+    editable: false,
+    condensedProgress: 0.72,
+  })
   resetHeaderState('项目')
 })
 </script>
 
 <template>
-  <section class="projects-page" aria-label="圆桌项目列表">
+  <section class="projects-page liquid-glass-sheet" aria-label="圆桌项目列表">
     <div class="projects-toolbar">
       <div class="projects-search-box">
         <AppIcon :icon="Search" />
