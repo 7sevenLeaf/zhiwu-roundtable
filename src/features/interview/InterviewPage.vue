@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowRight, ArrowUp, Lightbulb, Pause, Play, Refresh, SkipNext } from 'reicon-vue'
+import { ArrowRight, Lightbulb, Pause, Play, Refresh, SkipNext } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
+import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
 import type { Evidence, RoleSnapshot } from '../../domain/interview'
@@ -459,40 +460,34 @@ onUnmounted(() => {
 
       <div class="chat-dock">
         <div class="chat-dock-inner">
-          <form v-if="mode === 'local'" class="composer-box" @submit.prevent="sendFollowUp">
-            <label class="sr-only" for="followup-input">追问圆桌</label>
-            <input
-              id="followup-input"
-              v-model="followUpInput"
-              type="text"
-              class="dock-input"
-              placeholder="输入追问继续讨论…"
-            />
-            <div class="composer-toolbar">
-              <div class="dock-btn-group">
-                <template v-if="!completed">
-                  <button type="button" class="toolbar-chip" @click="playing ? pause() : play()">
-                    <AppIcon :icon="playing ? Pause : Play" />
-                    <span>{{ playing ? '暂停' : '播放' }}</span>
-                  </button>
-                  <button type="button" class="toolbar-chip" @click="step">
-                    <AppIcon :icon="SkipNext" />
-                    <span>下一轮</span>
-                  </button>
-                </template>
-                <RouterLink v-else class="toolbar-chip toolbar-chip-accent" :to="{ name: 'result', params: { mode, id } }">
-                  <span>查看结果</span>
-                  <AppIcon :icon="ArrowRight" />
-                </RouterLink>
-                <button type="button" class="toolbar-chip" aria-label="重新开始" @click="restart">
-                  <AppIcon :icon="Refresh" />
+          <LiquidComposer
+            v-if="mode === 'local'"
+            v-model="followUpInput"
+            placeholder="输入追问继续讨论…"
+            submit-aria-label="发送追问"
+            :rows="1"
+            @submit="sendFollowUp"
+          >
+            <template #left>
+              <template v-if="!completed">
+                <button type="button" class="ppc-glass-chip" @click="playing ? pause() : play()">
+                  <AppIcon :icon="playing ? Pause : Play" />
+                  <span>{{ playing ? '暂停' : '播放' }}</span>
                 </button>
-              </div>
-              <button type="submit" class="send-btn" :disabled="!followUpInput.trim()" aria-label="发送追问">
-                <AppIcon :icon="ArrowUp" />
+                <button type="button" class="ppc-glass-chip" @click="step">
+                  <AppIcon :icon="SkipNext" />
+                  <span>下一轮</span>
+                </button>
+              </template>
+              <RouterLink v-else class="ppc-glass-chip" :to="{ name: 'result', params: { mode, id } }">
+                <span>查看结果</span>
+                <AppIcon :icon="ArrowRight" />
+              </RouterLink>
+              <button type="button" class="ppc-glass-chip" aria-label="重新开始" @click="restart">
+                <AppIcon :icon="Refresh" />
               </button>
-            </div>
-          </form>
+            </template>
+          </LiquidComposer>
 
           <div v-else-if="mode === 'replay'" class="dock-controls-row">
             <template v-if="completed">

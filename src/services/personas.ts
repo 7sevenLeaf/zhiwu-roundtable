@@ -109,37 +109,104 @@ export const STUDENT_PERSONAS: StudentPersona[] = [
 const TEACHER_META: Record<string, { tags: string[]; brief: string }> = {
   'teacher-research': {
     tags: ['科研', '保研', '跨方向'],
-    brief: '论文精读、基线复现与实验室入门路径',
+    brief: '擅长论文精读、基线复现与实验室入门路线规划，帮你迈出科研第一步。',
   },
   'teacher-engineering': {
     tags: ['工程', '求职', '跨方向'],
-    brief: '项目拆分、工程规范与高含金量作品落地',
+    brief: '专注软件架构拆解、工程规范与高含金量可交付作品打磨。',
   },
   'teacher-postgrad': {
     tags: ['保研', '科研'],
-    brief: '保研时间线、夏令营材料与竞赛科研组合',
+    brief: '精通保研时间线梳理、夏令营材料打磨与科研竞赛组合策略。',
   },
   'teacher-career': {
     tags: ['求职', '工程', '跨方向'],
-    brief: '技术面试、实习时间窗口与简历项目打磨',
+    brief: '聚焦技术面试拆解、实习窗口把握与简历项目亮点包装。',
+  },
+  T01_positioning: {
+    tags: ['保研', '跨方向'],
+    brief: '结合成绩背景与学科优势，帮你精准锚定目标院校梯度与专业方向。',
+  },
+  T02_recommendation: {
+    tags: ['保研', '科研'],
+    brief: '专注保研推免全周期规划，梳理夏令营套磁、个人陈述与考核要点。',
+  },
+  T03_exam: {
+    tags: ['保研', '跨方向'],
+    brief: '擅长考研初试复习节奏拆解，平衡专业课、数学与英语高效提分。',
+  },
+  T04_cross: {
+    tags: ['跨方向', '工程'],
+    brief: '熟悉跨专业转型路径，帮你用最少弯路补齐核心基础与过渡作品。',
+  },
+  T05_research: {
+    tags: ['科研', '保研'],
+    brief: '带你从零拆解顶会论文、完成首个基线复现并积累可展示科研产出。',
+  },
+  T06_interview: {
+    tags: ['保研', '求职'],
+    brief: '聚焦复试与面试高频深挖题，训练项目讲述逻辑与临场应答表现。',
+  },
+  T07_advisor: {
+    tags: ['科研', '保研'],
+    brief: '指导高效联系课题组与意向导师，打磨学术套磁信与研究兴趣陈述。',
+  },
+  T08_phd: {
+    tags: ['科研', '保研'],
+    brief: '深度解析直博与申博路径，规划长期研究课题与学术潜力展示。',
+  },
+  T09_career: {
+    tags: ['求职', '工程'],
+    brief: '围绕春招秋招与大厂实习，打磨技术栈深度、算法刷题与简历转化率。',
+  },
+  T10_wellbeing: {
+    tags: ['跨方向', '求职'],
+    brief: '帮你拆解学业焦虑与时间冲突，建立可持续的每周执行节奏。',
   },
 }
 
 export function teacherMetadata(role: RoleSnapshot): { tags: string[]; brief: string } {
   const preset = TEACHER_META[role.id]
   if (preset) return preset
-  const text = `${role.name} ${role.expertise} ${role.knowledgeBoundary}`
+  const text = `${role.name} ${role.expertise}`
   const tags: string[] = []
-  if (/科研|论文|实验/.test(text)) tags.push('科研')
+  if (/科研|论文|实验|博/.test(text)) tags.push('科研')
   if (/工程|项目|代码|开发/.test(text)) tags.push('工程')
-  if (/保研|升学|夏令营|读研/.test(text)) tags.push('保研')
+  if (/保研|升学|夏令营|读研|推免|考研|院校/.test(text)) tags.push('保研')
   if (/求职|实习|面试|简历|就业/.test(text)) tags.push('求职')
-  if (/跨|AI|大模型|智能体/.test(text)) tags.push('跨方向')
+  if (/跨|AI|大模型|智能体|心态|节奏/.test(text)) tags.push('跨方向')
   if (!tags.length) tags.push('科研', '工程')
   return {
     tags,
-    brief: role.knowledgeBoundary || role.expertise,
+    brief: `聚焦${role.expertise}方向，结合你的时间与基础拆解可执行路径。`,
   }
+}
+
+export function rankStudentPersonas(input: {
+  text: string
+  major: string
+  grade: number
+  weeklyHours: number
+}): StudentPersona[] {
+  const signal = `${input.text} ${input.major}`.toLowerCase()
+  return [...STUDENT_PERSONAS].sort((a, b) => {
+    const scoreOf = (p: StudentPersona) => {
+      let s = 0
+      if (input.grade === p.grade) s += 3
+      if (input.major && (p.major.includes(input.major) || input.major.includes(p.major.slice(0, 2)))) s += 4
+      if (Math.abs(input.weeklyHours - p.weeklyHours) <= 2) s += 2
+      for (const tag of p.tags) {
+        if (signal.includes(tag.toLowerCase())) s += 4
+      }
+      if (/科研|论文|实验|直博|复现/.test(signal) && p.tags.includes('科研')) s += 4
+      if (/工程|项目|开发|全栈|作品/.test(signal) && p.tags.includes('工程')) s += 4
+      if (/保研|夏令营|绩点|推免/.test(signal) && p.tags.includes('保研')) s += 4
+      if (/实习|春招|秋招|求职|简历|面试/.test(signal) && p.tags.includes('求职')) s += 4
+      if (/跨|信管|非科班|大模型|ai|转行/.test(signal) && p.tags.includes('跨方向')) s += 4
+      return s
+    }
+    return scoreOf(b) - scoreOf(a)
+  })
 }
 
 export interface StudentContextInput {

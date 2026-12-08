@@ -13,6 +13,7 @@ import { resetHeaderState } from '../../services/headerState'
 import { createLive, getCatalog, liveBaseUrl, LiveError } from '../../services/live'
 import { recordLastRoundtable } from '../../services/onboarding'
 import {
+  rankStudentPersonas,
   recommendTeachers,
   STUDENT_PERSONAS,
   suggestQuestions,
@@ -29,7 +30,8 @@ const catalog = ref<Catalog>(defaultLocalCatalog)
 const liveAvailable = ref(false)
 const step = ref<SetupStep>('student')
 const customStudentMode = ref(false)
-const selectedPersonaId = ref<string>(STUDENT_PERSONAS[0].id)
+const displayedPersonas = ref<StudentPersona[]>([...STUDENT_PERSONAS])
+const selectedPersonaId = ref<string>('')
 
 const config = ref<InterviewConfig>({
   major: STUDENT_PERSONAS[0].major,
@@ -153,7 +155,7 @@ function syncStage() {
       visible: true,
       sceneKey: `setup:${step.value}`,
       cameraMode,
-      studentCallout: step.value === 'student',
+      studentCallout: false,
       roles: seatedRoles.value,
       catalogRoles: catalog.value.roles,
       activeRoleId: step.value === 'student' ? seatedRoles.value[0]?.id : undefined,
@@ -182,8 +184,20 @@ function syncStage() {
   )
 }
 
+function refreshRecommendedPersonas() {
+  displayedPersonas.value = rankStudentPersonas({
+    text: customBackground.value,
+    major: config.value.major,
+    grade: config.value.grade,
+    weeklyHours: config.value.weeklyHours,
+  })
+  if (displayedPersonas.value[0]) {
+    selectedPersonaId.value = displayedPersonas.value[0].id
+  }
+}
+
 function selectPersona(persona: StudentPersona) {
-  selectedPersonaId.value = persona.id
+  selectedPersonaId.value = selectedPersonaId.value === persona.id ? '' : persona.id
   applyPersonaToConfig(persona)
 }
 
@@ -319,40 +333,38 @@ onMounted(async () => {
   </Teleport>
 
   <section class="setup-guided-sheet liquid-glass-sheet" :data-step="step">
-    <!-- STEP 1: Student Persona -->
+    <!-- STEP 1: Student Persona + Inline Expandable Background Input -->
     <template v-if="step === 'student'">
       <div class="setup-sheet-head">
-        <h1 class="setup-sheet-title">
-          {{ customStudentMode ? '填写你的个人背景' : '选择与你相似的学生画像' }}
-        </h1>
+        <h1 class="setup-sheet-title">选择与你相似的学生画像</h1>
         <button
-          v-if="customStudentMode"
           type="button"
-          class="text-action-btn"
-          @click="customStudentMode = false"
+          class="icon-btn"
+          aria-label="根据输入刷新推荐画像"
+          title="刷新相似画像"
+          @click="refreshRecommendedPersonas"
         >
-          <AppIcon :icon="ArrowLeft" />
-          <span>画像列表</span>
+          <AppIcon :icon="Refresh" />
         </button>
       </div>
 
-      <div v-if="!customStudentMode" class="student-grid-wrap">
-          <StudentAccordion
-            :personas="STUDENT_PERSONAS"
-            :active-id="selectedPersonaId"
-            @select="selectPersona"
-            @confirm="confirmPersona"
-          />
+      <div class="student-grid-wrap">
+        <StudentAccordion
+          :personas="displayedPersonas"
+          :active-id="selectedPersonaId"
+          @select="selectPersona"
+          @confirm="confirmPersona"
+        />
 
-          <button
-            type="button"
-            class="student-custom-bar"
-            @click="openCustomStudentInput"
-          >
-            <span class="student-custom-placeholder">可输入您的具体信息</span>
-            <AppIcon :icon="ArrowRight" />
-          </button>
-        </div>
+        <button
+          v-if="!customStudentMode"
+          type="button"
+          class="student-custom-bar"
+          @click="openCustomStudentInput"
+        >
+          <span class="student-custom-placeholder">可输入您的具体信息</span>
+          <AppIcon :icon="ArrowRight" />
+        </button>
 
         <div v-else class="student-custom-expanded">
           <div class="bg-popover-anchor">
@@ -410,9 +422,9 @@ onMounted(async () => {
 
             <LiquidComposer
               v-model="customBackground"
-              placeholder="输入你的专业基础、已修课程或真实困惑…"
+              placeholder="输入你的专业基础、已修课程或项目经历…"
               submit-aria-label="确认画像"
-              :rows="3"
+              :rows="2"
               @submit="confirmCustomStudent"
             >
               <template #left>
@@ -447,6 +459,7 @@ onMounted(async () => {
             </LiquidComposer>
           </div>
         </div>
+      </div>
     </template>
 
     <!-- STEP 2: Invite Teachers -->

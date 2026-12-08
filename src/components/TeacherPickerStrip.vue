@@ -276,23 +276,16 @@ onUnmounted(cleanupTouchDrag)
         <Transition name="ct-blur-swap" mode="out-in">
           <div :key="activeItem.role.id" class="ct-copy">
             <div class="ct-name-row">
-              <h3 class="ct-name ct-flow-shimmer">{{ shortName(activeItem.role.name) }}</h3>
+              <span class="ct-name">{{ shortName(activeItem.role.name) }}</span>
               <span v-if="activeItem.recommended" class="recommend-dot" title="推荐" aria-label="推荐" />
             </div>
-            <p class="ct-designation">
-              <span
-                v-for="(tok, idx) in splitFlowTokens(activeItem.role.expertise)"
-                :key="idx"
-                class="ct-flow-token"
-                :style="{ animationDelay: `${idx * 30}ms` }"
-              >{{ tok }}</span>
-            </p>
+            <h3 class="ct-designation ct-flow-shimmer">{{ activeItem.role.expertise }}</h3>
             <p class="ct-quote">
               <span
                 v-for="(tok, idx) in splitFlowTokens(activeItem.brief)"
                 :key="idx"
                 class="ct-flow-token"
-                :style="{ animationDelay: `${60 + idx * 24}ms` }"
+                :style="{ animationDelay: `${40 + idx * 22}ms` }"
               >{{ tok }}</span>
             </p>
           </div>

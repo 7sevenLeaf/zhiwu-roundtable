@@ -27,8 +27,6 @@ const emit = defineEmits<{
 
 const host = ref<HTMLElement>()
 const introSettled = ref(false)
-const calloutPoints = ref('')
-const calloutDot = ref<{ x: number; y: number } | null>(null)
 const labelElements = new Map<string, HTMLElement>()
 const lineElements = new Map<string, SVGLineElement>()
 const people = new Map<string, {
@@ -506,30 +504,6 @@ function updateLabels() {
     line.setAttribute('y2', `${item.y + 2}`)
     line.style.visibility = item.hidden ? 'hidden' : 'visible'
   }
-
-  if (props.studentCallout) {
-    const studentRole = props.roles.find((r) => r.type === 'student') ?? props.roles[0]
-    const studentEntry = studentRole ? people.get(studentRole.id) : undefined
-    if (studentEntry) {
-      studentEntry.group.updateWorldMatrix(true, false)
-      anchor.set(0.28, 1.48, 0)
-      studentEntry.group.localToWorld(anchor)
-      anchor.project(camera)
-      const sx = Math.min(width - 28, Math.max(28, (anchor.x * 0.5 + 0.5) * width))
-      const sy = Math.min(height * 0.44, Math.max(28, (-anchor.y * 0.5 + 0.5) * height))
-      const targetBottomY = Math.min(height - 40, Math.max(sy + 36, height * 0.46))
-      const elbowX = width * 0.5
-      const elbowY = sy + (targetBottomY - sy) * 0.52
-      calloutDot.value = { x: sx, y: sy }
-      calloutPoints.value = `${sx.toFixed(1)},${sy.toFixed(1)} ${elbowX.toFixed(1)},${elbowY.toFixed(1)} ${elbowX.toFixed(1)},${targetBottomY.toFixed(1)}`
-    } else {
-      calloutDot.value = null
-      calloutPoints.value = ''
-    }
-  } else if (calloutPoints.value) {
-    calloutDot.value = null
-    calloutPoints.value = ''
-  }
 }
 
 function animate(time: number) {
@@ -658,18 +632,6 @@ onUnmounted(() => {
   <div ref="host" class="roundtable-scene" role="region" aria-label="三维师生圆桌">
     <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
-      <polyline
-        v-if="studentCallout && calloutPoints"
-        class="student-callout-polyline"
-        :points="calloutPoints"
-      />
-      <circle
-        v-if="studentCallout && calloutDot"
-        class="student-callout-dot"
-        :cx="calloutDot.x"
-        :cy="calloutDot.y"
-        r="4.5"
-      />
     </svg>
     <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
       <button
