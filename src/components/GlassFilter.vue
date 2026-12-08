@@ -44,7 +44,7 @@
         <feDisplacementMap
           in="SourceGraphic"
           in2="softMap"
-          scale="48"
+          scale="120"
           xChannelSelector="R"
           yChannelSelector="G"
         />

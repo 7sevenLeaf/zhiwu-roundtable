@@ -535,12 +535,15 @@ function updateLabels() {
     }
   }
 
-  // Position compact MetaballLoader above thinking teacher's head
+  // Position 3 rising thought bubbles beside thinking character's head
   if (thinkingEl.value && props.thinkingRoleId) {
     const thinker = placed.find((p) => p.roleId === props.thinkingRoleId)
     if (thinker && !thinker.hidden && props.labelsVisible) {
-      thinkingEl.value.style.left = `${Math.min(width - 28, Math.max(28, thinker.headX))}px`
-      thinkingEl.value.style.top = `${Math.max(48, thinker.headY - 62)}px`
+      const preferRight = thinker.headX < width * 0.62
+      const rawLeft = preferRight ? thinker.headX + 26 : thinker.headX - 26
+      thinkingEl.value.style.left = `${Math.min(width - 26, Math.max(26, rawLeft))}px`
+      thinkingEl.value.style.top = `${Math.max(54, thinker.headY - 12)}px`
+      thinkingEl.value.dataset.side = preferRight ? 'right' : 'left'
       thinkingEl.value.style.visibility = 'visible'
     } else {
       thinkingEl.value.style.visibility = 'hidden'

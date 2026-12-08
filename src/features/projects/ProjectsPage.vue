@@ -271,7 +271,7 @@ onMounted(() => {
                 >
                   <div
                     class="project-progress-fill"
-                    :class="{ 'is-running': meta.status === 'running' }"
+                    :class="{ 'is-running': meta.isFlowing }"
                     :style="{ width: `${meta.progressPercent}%` }"
                   />
                 </div>

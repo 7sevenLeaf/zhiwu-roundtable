@@ -92,12 +92,15 @@ function cardTransformStyle(index: number) {
 
   const absD = Math.abs(d)
   const sign = d < 0 ? -1 : 1
-  const tx = sign * Math.min(68, 24 + (absD - 1) * 14)
-  const ty = -Math.min(26, 9 + (absD - 1) * 5)
-  const scale = Math.max(0.68, 0.88 - (absD - 1) * 0.055)
-  const rotY = -sign * Math.min(20, 11 + (absD - 1) * 3.5)
-  const rotZ = sign * Math.min(7.5, 2.6 + (absD - 1) * 1.6)
-  const opacity = Math.max(0.54, 0.94 - (absD - 1) * 0.11)
+  // Compact fan so stacked cards show the real count without overlapping the right-hand text
+  const tx = sign > 0
+    ? Math.min(24, 8 + (absD - 1) * 4.8)
+    : -Math.min(28, 10 + (absD - 1) * 5.2)
+  const ty = -Math.min(20, 7 + (absD - 1) * 3.8)
+  const scale = Math.max(0.72, 0.89 - (absD - 1) * 0.048)
+  const rotY = -sign * Math.min(18, 10 + (absD - 1) * 2.8)
+  const rotZ = sign * Math.min(6, 2.2 + (absD - 1) * 1.2)
+  const opacity = Math.max(0.56, 0.94 - (absD - 1) * 0.1)
 
   return {
     zIndex: Math.max(1, len + 4 - absD),

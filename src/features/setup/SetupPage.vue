@@ -57,8 +57,15 @@ const GRADE_OPTIONS = [
 ]
 const HOURS_OPTIONS = [4, 6, 8, 10, 12, 16]
 
+const renderedBgMenu = ref<'major' | 'grade' | 'hours'>('major')
+
 function toggleBgMenu(menu: 'major' | 'grade' | 'hours') {
-  openBgMenu.value = openBgMenu.value === menu ? null : menu
+  if (openBgMenu.value === menu) {
+    openBgMenu.value = null
+  } else {
+    renderedBgMenu.value = menu
+    openBgMenu.value = menu
+  }
 }
 
 function pickMajor(value: string) {
@@ -362,29 +369,33 @@ onMounted(async () => {
           @confirm="confirmPersona"
         />
 
-        <Transition name="spring-expand" mode="out-in">
-          <button
-            v-if="!customStudentMode"
-            key="custom-bar"
-            type="button"
-            class="student-custom-bar"
-            @click="openCustomStudentInput"
-          >
-            <span class="student-custom-placeholder">可输入您的具体信息</span>
-            <AppIcon :icon="ArrowRight" />
-          </button>
+        <div class="smooth-collapse" :class="{ 'is-open': !customStudentMode }">
+          <div class="smooth-collapse-inner">
+            <button
+              type="button"
+              class="student-custom-bar"
+              :tabindex="customStudentMode ? -1 : 0"
+              @click="openCustomStudentInput"
+            >
+              <span class="student-custom-placeholder">可输入您的具体信息</span>
+              <AppIcon :icon="ArrowRight" />
+            </button>
+          </div>
+        </div>
 
-          <div v-else key="custom-expanded" class="student-custom-expanded">
-            <div class="bg-popover-anchor">
-              <Transition name="glass-popover" mode="out-in">
-                <div
-                  v-if="openBgMenu"
-                  :key="openBgMenu"
-                  class="bg-glass-popover liquid-glass"
-                  role="menu"
-                  :aria-label="openBgMenu === 'major' ? '选择专业' : openBgMenu === 'grade' ? '选择年级' : '选择每周投入时间'"
-                >
-                <template v-if="openBgMenu === 'major'">
+        <div class="smooth-collapse" :class="{ 'is-open': customStudentMode }">
+          <div class="smooth-collapse-inner">
+            <div class="student-custom-expanded">
+              <div class="bg-popover-anchor">
+                <div class="smooth-collapse bg-popover-collapse" :class="{ 'is-open': Boolean(openBgMenu) }">
+                  <div class="smooth-collapse-inner">
+                    <div
+                      class="bg-glass-popover liquid-glass"
+                      role="menu"
+                      :aria-hidden="!openBgMenu"
+                      :aria-label="renderedBgMenu === 'major' ? '选择专业' : renderedBgMenu === 'grade' ? '选择年级' : '选择每周投入时间'"
+                    >
+                      <template v-if="renderedBgMenu === 'major'">
                   <button
                     v-for="item in MAJOR_OPTIONS"
                     :key="item"
@@ -398,7 +409,7 @@ onMounted(async () => {
                     {{ item }}
                   </button>
                 </template>
-                <template v-else-if="openBgMenu === 'grade'">
+                <template v-else-if="renderedBgMenu === 'grade'">
                   <button
                     v-for="item in GRADE_OPTIONS"
                     :key="item.value"
@@ -425,9 +436,10 @@ onMounted(async () => {
                   >
                     每周 {{ h }} 小时
                   </button>
-                </template>
+                    </template>
+                  </div>
+                </div>
               </div>
-            </Transition>
 
             <LiquidComposer
               v-model="customBackground"
@@ -466,9 +478,10 @@ onMounted(async () => {
                 </button>
               </template>
             </LiquidComposer>
+              </div>
+            </div>
           </div>
         </div>
-        </Transition>
       </div>
     </template>
 

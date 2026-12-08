@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import type { Catalog } from '../domain/catalog'
 import type { Evidence, InterviewConfig, RoleSnapshot, SessionResult, SessionSnapshot, Turn } from '../domain/interview'
 import { readExport } from '../domain/validateInterview'
@@ -529,14 +529,22 @@ export function resetProjectSession(mode: ProjectMode, id: string) {
   else if (mode === 'local') resetLocalSimulation(id)
 }
 
+const activePlayingProjectKey = ref<string | null>(null)
+
+export function setActivePlayingProject(key: string | null) {
+  activePlayingProjectKey.value = key
+}
+
 export interface ProjectSummaryMeta {
   progressPercent: number
   status: 'running' | 'completed'
+  isFlowing: boolean
   roles: RoleSnapshot[]
   turnText: string
 }
 
 export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
+  const key = `${project.mode}:${project.id}`
   if (project.mode === 'replay') {
     const snap = replayFrame(defaultReplayCase)
     const maxTurns = Math.max(1, snap.config.maxTurns || 4)
@@ -545,6 +553,7 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
     return {
       progressPercent: Math.min(100, Math.round((count / maxTurns) * 100)),
       status: completed ? 'completed' : 'running',
+      isFlowing: !completed && activePlayingProjectKey.value === key,
       roles: snap.roles,
       turnText: `${count}/${maxTurns}`,
     }
@@ -558,6 +567,7 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
       return {
         progressPercent: Math.min(100, Math.round((count / maxTurns) * 100)),
         status: completed ? 'completed' : 'running',
+        isFlowing: !completed && activePlayingProjectKey.value === key,
         roles: snap.roles,
         turnText: `${count}/${maxTurns}`,
       }
@@ -567,10 +577,12 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
     const maxTurns = Math.max(1, project.liveMaxTurns || project.config?.maxTurns || 4)
     const count = project.liveTurns ?? 0
     const completed = project.liveStatus === 'completed' || (project.liveStatus === undefined && count >= maxTurns)
+    const activelyRunning = !completed && (project.liveStatus === 'queued' || project.liveStatus === 'running')
     const rawPercent = Math.round((count / maxTurns) * 100)
     return {
       progressPercent: completed ? 100 : Math.min(96, Math.max(14, rawPercent)),
       status: completed ? 'completed' : 'running',
+      isFlowing: activelyRunning,
       roles: project.liveRoles?.length ? project.liveRoles : defaultLocalCatalog.roles.slice(0, 3),
       turnText: completed ? '已完成' : `${count}/${maxTurns}`,
     }
@@ -578,6 +590,7 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
   return {
     progressPercent: 100,
     status: 'completed',
+    isFlowing: false,
     roles: defaultLocalCatalog.roles.slice(0, 3),
     turnText: '已完成',
   }

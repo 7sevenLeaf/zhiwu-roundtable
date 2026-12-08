@@ -23,6 +23,7 @@ import {
   getLocalSimulation,
   getLocalSnapshot,
   resetLocalSimulation,
+  setActivePlayingProject,
   updateLocalRoles,
 } from '../../services/projects'
 import { advanceReplay, findReplayCase, replayFrame, resetReplay } from '../../services/replay'
@@ -466,12 +467,17 @@ watch(
   { immediate: true, flush: 'post' },
 )
 
+watch([playing, () => props.mode, () => props.id], ([isPlaying, mode, id]) => {
+  setActivePlayingProject(isPlaying ? `${mode}:${id}` : null)
+}, { immediate: true })
+
 onMounted(() => {
   document.addEventListener('visibilitychange', pauseWhenHidden)
 })
 
 onUnmounted(() => {
   pause()
+  setActivePlayingProject(null)
   setHeaderContextToggle(undefined)
   document.removeEventListener('visibilitychange', pauseWhenHidden)
 })
