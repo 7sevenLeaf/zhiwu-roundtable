@@ -751,18 +751,19 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div v-if="transcriptView === 'lanes'" class="swimlane-scroll-wrap" aria-label="发言泳道视图">
+          <div v-if="transcriptView === 'lanes'" class="swimlane-scroll-wrap" aria-label="竖向发言泳道视图">
             <div
-              class="swimlane-grid"
-              :style="{ '--lane-cols': Math.max(1, snapshot.turns.length) }"
+              class="swimlane-vgrid"
+              :style="{ '--lane-roles': Math.max(1, sceneRoles.length) }"
             >
-              <div class="swimlane-corner">角色 / 轮次</div>
-              <div v-for="turn in snapshot.turns" :key="`h-${turn.id}`" class="swimlane-col-head">
-                第 {{ turn.seq }} 轮
-              </div>
-
-              <template v-for="role in sceneRoles" :key="`lane-${role.id}`">
-                <div class="swimlane-role-cell">
+              <div class="swimlane-vheader">
+                <div class="swimlane-vcorner">轮次</div>
+                <div
+                  v-for="role in sceneRoles"
+                  :key="`vh-${role.id}`"
+                  class="swimlane-vrole-head"
+                  :class="{ 'is-dimmed': transcriptFilterRoleId !== null && transcriptFilterRoleId !== role.id }"
+                >
                   <img
                     v-if="avatarImage(role)"
                     :src="avatarImage(role)"
@@ -774,11 +775,19 @@ onUnmounted(() => {
                   </span>
                   <span class="swimlane-role-name">{{ shortRoleName(role.name) }}</span>
                 </div>
+              </div>
 
+              <div
+                v-for="turn in snapshot.turns"
+                :key="`vrow-${turn.id}`"
+                class="swimlane-vrow"
+              >
+                <div class="swimlane-vseq">#{{ turn.seq }}</div>
                 <div
-                  v-for="turn in snapshot.turns"
-                  :key="`cell-${role.id}-${turn.id}`"
-                  class="swimlane-cell"
+                  v-for="role in sceneRoles"
+                  :key="`vcell-${turn.id}-${role.id}`"
+                  class="swimlane-vcell"
+                  :class="{ 'is-dimmed': transcriptFilterRoleId !== null && transcriptFilterRoleId !== role.id }"
                 >
                   <button
                     v-if="turn.roleId === role.id"
@@ -787,10 +796,11 @@ onUnmounted(() => {
                     @click="jumpFromSwimlane(turn.id)"
                   >
                     <span class="swimlane-card-topic">{{ turn.topic }}</span>
-                    <span class="swimlane-card-text">{{ turn.text }}</span>
+                    <span class="swimlane-card-text"><HighlightText :text="turn.text" /></span>
                   </button>
+                  <span v-else class="swimlane-vline" aria-hidden="true" />
                 </div>
-              </template>
+              </div>
             </div>
           </div>
 
@@ -835,12 +845,6 @@ onUnmounted(() => {
                 <Transition name="fade-slide">
                   <div v-if="selectedTurn === turn.id" class="transcript-decision">
                     <p class="transcript-reason">{{ turn.decision.reason }}</p>
-                    <EvidenceLinks
-                      v-if="turn.decision.evidenceIds.length"
-                      :ids="turn.decision.evidenceIds"
-                      :evidence="evidencePool"
-                      @open="openEvidence"
-                    />
                   </div>
                 </Transition>
               </div>

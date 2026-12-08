@@ -10,9 +10,9 @@ interface TextSegment {
   mark: boolean
 }
 
-// Highlight concrete durations/numbers, actionable recommendations, and key decision phrases
+// Highlight concrete durations/numbers, complete actionable clauses (never cutting mid-word), and key domain terms
 const HIGHLIGHT_REGEX =
-  /(\d+\s*(?:小时|周|个月|天|轮|%|分|篇|次)|连续[一二两三四五六七八九十\d]+小时|先做[^，。；！？]{2,12}|建议[^，。；！？]{2,14}|优先[^，。；！？]{2,12}|基线复现|可交付[^，。；！？]{0,8}|夏令营|保研|暑期实习|时间节点|核心[^，。；！？]{2,8})/g
+  /((?:建议|先做|优先|最好先)[^，。；！？：:\n]+|\d+\s*(?:小时|周|个月|天|轮|%|分|篇|次)|连续[一二两三四五六七八九十\d]+小时|基线复现|可交付(?:成果|产出|模块|作品)?|夏令营|保研|暑期实习|时间节点|核心困惑|科研入门|工程实践)/g
 
 const segments = computed<TextSegment[]>(() => {
   const source = props.text || ''
