@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { AngleUp, ArrowRight, Lightbulb, Pause, Play, Refresh, SkipNext, X } from 'reicon-vue'
+import { AngleUp, ArrowRight, Lightbulb, List, Pause, Play, Refresh, Sidebar, SkipNext, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
+import HighlightText from '../../components/HighlightText.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
@@ -79,7 +80,9 @@ const showContext = ref(false)
 const followUpInput = ref('')
 const playing = ref(false)
 const fullLogOpen = ref(false)
+const transcriptView = ref<'chat' | 'lanes'>('chat')
 const inspectedRoleId = ref<string | null>(null)
+const focusedRoleTurnId = ref<string | null>(null)
 const transcriptFilterRoleId = ref<string | null>(null)
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
 
@@ -159,6 +162,90 @@ const filteredTranscriptTurns = computed(() => {
   if (!transcriptFilterRoleId.value) return all
   return all.filter((t) => t.roleId === transcriptFilterRoleId.value)
 })
+
+interface TurnClue {
+  label: string
+  roleId: string
+  roleName: string
+  turnId: string
+  seq: number
+}
+
+function shortRoleName(name: string) {
+  return name.split('·')[0]?.trim() || name
+}
+
+function relatedCluesForTurn(turnId: string): TurnClue[] {
+  const all = snapshot.value?.turns ?? []
+  const idx = all.findIndex((t) => t.id === turnId)
+  if (idx < 0) return []
+  const current = all[idx]
+  const currentRole = roles.value.get(current.roleId)
+  const clues: TurnClue[] = []
+
+  if (currentRole?.type === 'student') {
+    for (let i = idx + 1; i < all.length; i++) {
+      const next = all[i]
+      const r = roles.value.get(next.roleId)
+      if (r?.type === 'student') break
+      if (r) {
+        clues.push({
+          label: '回应',
+          roleId: r.id,
+          roleName: shortRoleName(r.name),
+          turnId: next.id,
+          seq: next.seq,
+        })
+      }
+      if (clues.length >= 2) break
+    }
+  } else {
+    for (let i = idx - 1; i >= 0; i--) {
+      const prev = all[i]
+      const r = roles.value.get(prev.roleId)
+      if (r?.type === 'student') {
+        clues.push({
+          label: '回应提问',
+          roleId: r.id,
+          roleName: shortRoleName(r.name),
+          turnId: prev.id,
+          seq: prev.seq,
+        })
+        break
+      }
+    }
+    const next = all[idx + 1]
+    if (next && next.roleId !== current.roleId) {
+      const nr = roles.value.get(next.roleId)
+      if (nr && nr.type === 'teacher') {
+        clues.push({
+          label: '接续补充',
+          roleId: nr.id,
+          roleName: shortRoleName(nr.name),
+          turnId: next.id,
+          seq: next.seq,
+        })
+      }
+    }
+  }
+  return clues
+}
+
+async function jumpToRoleClue(clue: TurnClue) {
+  inspectedRoleId.value = clue.roleId
+  focusedRoleTurnId.value = clue.turnId
+  await nextTick()
+  const el = document.getElementById(`role-turn-${clue.turnId}`)
+  el?.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' })
+}
+
+async function jumpFromSwimlane(turnId: string) {
+  transcriptView.value = 'chat'
+  transcriptFilterRoleId.value = null
+  selectedTurn.value = turnId
+  await nextTick()
+  focusTurn(turnId)
+}
 
 function toggleContext() {
   showContext.value = !showContext.value
@@ -468,18 +555,42 @@ onUnmounted(() => {
             <div class="role-turns-box">
               <span class="role-section-kicker">TA 的全部发言 ({{ inspectedRoleTurns.length }})</span>
               <ul v-if="inspectedRoleTurns.length" class="role-turn-list">
-                <li v-for="turn in inspectedRoleTurns" :key="turn.id" class="role-turn-card">
+                <li
+                  v-for="turn in inspectedRoleTurns"
+                  :id="`role-turn-${turn.id}`"
+                  :key="turn.id"
+                  class="role-turn-card"
+                  :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
+                >
                   <div class="role-turn-head">
                     <span class="role-turn-topic">{{ turn.topic }}</span>
                     <span class="role-turn-seq">第 {{ turn.seq }} 轮</span>
                   </div>
-                  <p class="role-turn-text">{{ turn.text }}</p>
+                  <p class="role-turn-text"><HighlightText :text="turn.text" /></p>
                   <EvidenceLinks
                     v-if="turn.decision.evidenceIds.length"
                     :ids="turn.decision.evidenceIds"
                     :evidence="evidencePool"
                     @open="openEvidence"
                   />
+                  <div v-if="relatedCluesForTurn(turn.id).length" class="role-clue-row">
+                    <button
+                      v-for="clue in relatedCluesForTurn(turn.id)"
+                      :key="`${turn.id}-${clue.turnId}`"
+                      type="button"
+                      class="role-clue-chip"
+                      @click="jumpToRoleClue(clue)"
+                    >
+                      <img
+                        v-if="avatarImage(roles.get(clue.roleId))"
+                        :src="avatarImage(roles.get(clue.roleId))"
+                        :alt="clue.roleName"
+                        class="avatar-img avatar-xxs"
+                      />
+                      <span>{{ clue.label }} · {{ clue.roleName }} #{{ clue.seq }}</span>
+                      <AppIcon :icon="ArrowRight" />
+                    </button>
+                  </div>
                 </li>
               </ul>
               <p v-else class="meta-text">该角色尚未发言。</p>
@@ -617,18 +728,73 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <button
-              type="button"
-              class="transcript-close-btn liquid-glass-pill"
-              data-transcript-close
-              aria-label="关闭全部聊天记录"
-              @click="closeFullTranscript"
-            >
-              <AppIcon :icon="X" />
-            </button>
+            <div class="transcript-top-actions">
+              <button
+                type="button"
+                class="transcript-close-btn liquid-glass-pill"
+                :aria-label="transcriptView === 'chat' ? '切换到发言泳道视图' : '切换到对话流视图'"
+                :title="transcriptView === 'chat' ? '发言泳道视图' : '对话流视图'"
+                @click="transcriptView = transcriptView === 'chat' ? 'lanes' : 'chat'"
+              >
+                <AppIcon :icon="transcriptView === 'chat' ? Sidebar : List" />
+              </button>
+
+              <button
+                type="button"
+                class="transcript-close-btn liquid-glass-pill"
+                data-transcript-close
+                aria-label="关闭全部聊天记录"
+                @click="closeFullTranscript"
+              >
+                <AppIcon :icon="X" />
+              </button>
+            </div>
           </div>
 
-          <div class="transcript-scroll-body">
+          <div v-if="transcriptView === 'lanes'" class="swimlane-scroll-wrap" aria-label="发言泳道视图">
+            <div
+              class="swimlane-grid"
+              :style="{ '--lane-cols': Math.max(1, snapshot.turns.length) }"
+            >
+              <div class="swimlane-corner">角色 / 轮次</div>
+              <div v-for="turn in snapshot.turns" :key="`h-${turn.id}`" class="swimlane-col-head">
+                第 {{ turn.seq }} 轮
+              </div>
+
+              <template v-for="role in sceneRoles" :key="`lane-${role.id}`">
+                <div class="swimlane-role-cell">
+                  <img
+                    v-if="avatarImage(role)"
+                    :src="avatarImage(role)"
+                    :alt="role.name"
+                    class="avatar-img avatar-xs"
+                  />
+                  <span v-else class="avatar-circle avatar-xs" :class="avatarTone(role)">
+                    {{ avatarChar(role) }}
+                  </span>
+                  <span class="swimlane-role-name">{{ shortRoleName(role.name) }}</span>
+                </div>
+
+                <div
+                  v-for="turn in snapshot.turns"
+                  :key="`cell-${role.id}-${turn.id}`"
+                  class="swimlane-cell"
+                >
+                  <button
+                    v-if="turn.roleId === role.id"
+                    type="button"
+                    class="swimlane-card liquid-glass"
+                    @click="jumpFromSwimlane(turn.id)"
+                  >
+                    <span class="swimlane-card-topic">{{ turn.topic }}</span>
+                    <span class="swimlane-card-text">{{ turn.text }}</span>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div v-else class="transcript-scroll-body">
             <article
               v-for="turn in filteredTranscriptTurns"
               :id="`turn-${turn.id}`"
@@ -664,7 +830,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <p class="transcript-text">{{ turn.text }}</p>
+                <p class="transcript-text"><HighlightText :text="turn.text" /></p>
 
                 <Transition name="fade-slide">
                   <div v-if="selectedTurn === turn.id" class="transcript-decision">

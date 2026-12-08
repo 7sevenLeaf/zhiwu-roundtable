@@ -5,6 +5,7 @@ import type { Evidence } from '../domain/interview'
 import { liveMessage } from '../services/live'
 import { openPublicSource } from '../services/platform'
 import AppIcon from './AppIcon.vue'
+import HighlightText from './HighlightText.vue'
 
 const headingId = useId()
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -55,7 +56,7 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="evidence-dialog" :aria-labelledby="headingId" @close="restoreFocus">
+  <dialog ref="dialog" class="evidence-dialog liquid-glass-modal" :aria-labelledby="headingId" @click.self="close" @close="restoreFocus">
     <div v-if="selected" class="dialog-body">
       <div class="top-nav">
         <h2 :id="headingId">{{ selected.label || '引用资料' }}</h2>
@@ -67,7 +68,7 @@ defineExpose({ open })
       <p v-else-if="message" class="field-error" role="alert">{{ message }}</p>
       <template v-else-if="selected.status === 'available'">
         <p v-if="selected.locator" class="meta-text">{{ selected.locator }}</p>
-        <blockquote v-if="selected.excerpt">{{ selected.excerpt }}</blockquote>
+        <blockquote v-if="selected.excerpt"><HighlightText :text="selected.excerpt" /></blockquote>
         <button v-if="selected.sourceUrl" type="button" class="btn-inline btn-inline-accent" @click="openSource(selected.sourceUrl)">
           <span>用浏览器打开资料</span>
           <AppIcon :icon="ArrowRight" />

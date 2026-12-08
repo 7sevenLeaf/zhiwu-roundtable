@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
 import type { StageCameraMode, StageSpeechBubble } from '../services/stageState'
+import HighlightText from './HighlightText.vue'
 import MetaballLoader from './MetaballLoader.vue'
 
 const props = withDefaults(defineProps<{
@@ -756,7 +757,7 @@ onUnmounted(() => {
             <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
             <span class="rt-bubble-seq">第 {{ speechBubble.seq }} 轮</span>
           </span>
-          <span class="rt-bubble-text">{{ speechBubble.text }}</span>
+          <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
         </button>
       </Transition>
     </div>

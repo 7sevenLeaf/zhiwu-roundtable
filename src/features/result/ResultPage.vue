@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Download, PenLine } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
+import HighlightText from '../../components/HighlightText.vue'
 import type { Evidence, SessionResult } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
@@ -204,9 +205,9 @@ async function exportResult() {
             class="recommendation-item"
             :class="['rec-tone-accent', 'rec-tone-grid', 'rec-tone-dark'][result.recommendations.findIndex((rec) => rec.id === item.id) % 3]"
           >
-            <h3>{{ item.text }}</h3>
+            <h3><HighlightText :text="item.text" /></h3>
 
-            <p class="meta-text">适用条件：{{ item.conditions.join('、') || '暂无记录' }}</p>
+            <p class="meta-text">适用条件：<HighlightText :text="item.conditions.join('、') || '暂无记录'" /></p>
 
             <div v-if="item.pendingChecks.length" class="detail-block">
               <span class="meta-text">待核实事项</span>
