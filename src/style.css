@@ -3283,3 +3283,638 @@ h3 {
 .ppc-send-btn:active:not(:disabled) {
   transform: scale(0.95);
 }
+
+
+/* ==========================================================================
+   Refined Authentic Apple Liquid Glass (Crystal-Clear Refraction)
+   ========================================================================== */
+
+.liquid-glass,
+.liquid-glass-sheet,
+.liquid-glass-bar,
+.liquid-glass-dock {
+  background: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px) saturate(185%);
+  -webkit-backdrop-filter: blur(8px) saturate(185%);
+  box-shadow:
+    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.68),
+    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.48),
+    0 8px 24px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  transition:
+    box-shadow 500ms cubic-bezier(0.175, 0.885, 0.32, 2.2),
+    transform 500ms cubic-bezier(0.175, 0.885, 0.32, 2.2),
+    background 260ms ease;
+}
+
+.liquid-glass::before,
+.liquid-glass-sheet::before,
+.liquid-glass-dock::before {
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  filter: url(#glass-distortion);
+  opacity: 0.65;
+}
+
+.liquid-glass-pill {
+  background: rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(10px) saturate(175%);
+  -webkit-backdrop-filter: blur(10px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  box-shadow:
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, 0.65),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+/* ==========================================================================
+   Cue Collapsing Cards Accordion (Student Personas — Horizontal Expand)
+   ========================================================================== */
+
+.cc-cards {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  height: 248px;
+}
+
+.cc-card {
+  position: relative;
+  flex: 0.48;
+  min-width: 34px;
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #141418;
+  transition: flex 0.72s cubic-bezier(0.2, 1, 0.3, 1);
+  will-change: flex;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+
+.cc-card.active {
+  flex: 3.6;
+}
+
+.cc-img {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 18%;
+  transform: scale(1.06);
+  filter: var(--cc-tone, none) grayscale(32%) brightness(0.72);
+  transition:
+    transform 0.85s cubic-bezier(0.2, 1, 0.3, 1),
+    filter 0.72s cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+.cc-card.active .cc-img {
+  transform: scale(1);
+  filter: var(--cc-tone, none) grayscale(0%) brightness(0.92);
+}
+
+.cc-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(10, 10, 14, 0.86) 0%,
+    rgba(10, 10, 14, 0.42) 44%,
+    rgba(10, 10, 14, 0.12) 72%,
+    rgba(10, 10, 14, 0.48) 100%
+  );
+  pointer-events: none;
+}
+
+.cc-v-title {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%) rotate(180deg);
+  writing-mode: vertical-rl;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.9);
+  transition: opacity 0.25s ease;
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.cc-card.active .cc-v-title {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cc-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease 0.14s;
+}
+
+.cc-card.active .cc-content {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cc-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-idx {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cc-badge {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-detail-body {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transform: translateY(6px);
+  transition: transform 0.5s cubic-bezier(0.2, 1, 0.3, 1) 0.14s;
+}
+
+.cc-card.active .cc-detail-body {
+  transform: translateY(0);
+}
+
+.cc-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.cc-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.82);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cc-confusion {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.94);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cc-meta {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-hours {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cc-cta {
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 6px 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 180ms ease, transform 180ms ease;
+}
+
+.cc-cta:hover {
+  background: rgba(0, 113, 227, 0.9);
+}
+
+.cc-cta svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ==========================================================================
+   Circular Testimonials Teacher Deck (Transparent Scrim Above Roundtable)
+   ========================================================================== */
+
+.teacher-circular-overlay {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(244, 248, 253, 0.82) 0%,
+    rgba(244, 248, 253, 0.46) 72%,
+    rgba(244, 248, 253, 0) 100%
+  );
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.ct-stage-grid {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.ct-image-deck {
+  position: relative;
+  width: 100%;
+  height: 146px;
+  perspective: 1000px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.ct-card-photo {
+  position: absolute;
+  width: 106px;
+  height: 126px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #e5ebf3;
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: all 0.72s cubic-bezier(0.4, 2, 0.3, 1);
+}
+
+.ct-card-photo.is-seated {
+  border-color: var(--accent);
+  box-shadow: 0 12px 26px rgba(0, 113, 227, 0.28);
+}
+
+.ct-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ct-photo-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: #181818;
+}
+
+.ct-seated-badge {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ct-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ct-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ct-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ct-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #181818;
+  line-height: 1.2;
+}
+
+.ct-designation {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6a6a6a;
+}
+
+.ct-quote {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.48;
+  color: #2c2c30;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ct-blur-swap-enter-active,
+.ct-blur-swap-leave-active {
+  transition: opacity 260ms ease, transform 260ms ease, filter 260ms ease;
+}
+
+.ct-blur-swap-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+  filter: blur(6px);
+}
+
+.ct-blur-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+  filter: blur(6px);
+}
+
+.ct-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ct-arrow-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ct-arrow-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #141414;
+  color: #f1f1f7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 220ms ease, transform 220ms ease;
+}
+
+.ct-arrow-btn:hover {
+  background: var(--accent);
+}
+
+.ct-arrow-btn:active {
+  transform: scale(0.92);
+}
+
+.ct-seat-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(24, 24, 24, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+  color: #181818;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.ct-seat-btn.is-seated {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   Obsidian Prompt Composer (Exact Match to Reference Screenshot)
+   ========================================================================== */
+
+.ppc-obsidian-card {
+  --mx: 50%;
+  --my: 0%;
+  --ppc-a1: #e8f6ff;
+  --ppc-a2: #a9dcff;
+  --ppc-a3: #5fb2f2;
+  --ppc-glow: rgba(95, 178, 242, 0.42);
+  --ppc-ink: #06233a;
+  position: relative;
+  width: 100%;
+  border-radius: 24px;
+  padding: 18px 14px 12px 18px;
+  background: rgba(24, 24, 28, 0.84);
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 228, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 20px 52px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  transition: box-shadow 0.32s ease;
+}
+
+.ppc-obsidian-card:focus-within {
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 228, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 5px rgba(95, 178, 242, 0.14),
+    0 22px 58px rgba(0, 0, 0, 0.42);
+}
+
+.ppc-obsidian-card.is-nudge {
+  animation: ppcNudge 440ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.ppc-obsidian-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(340px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.085), transparent 56%);
+}
+
+.ppc-obsidian-field {
+  position: relative;
+  z-index: 1;
+}
+
+.ppc-obsidian-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  max-height: 150px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f5f5f6;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+  padding: 0;
+}
+
+.ppc-obsidian-ph {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #85868b;
+  pointer-events: none;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.ppc-obsidian-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--ppc-a2);
+  animation: ppcBlink 1s steps(1) infinite;
+}
+
+.ppc-obsidian-tools {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ppc-obsidian-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ppc-dark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #d4d4d8;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.ppc-dark-chip:hover {
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.08));
+}
+
+.ppc-obsidian-send {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, var(--ppc-a1), var(--ppc-a2) 48%, var(--ppc-a3));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 4px 16px var(--ppc-glow);
+  cursor: pointer;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s;
+}
+
+.ppc-pixel-icon {
+  width: 14px;
+  height: 14px;
+  fill: var(--ppc-ink);
+  display: block;
+}
+
+.ppc-obsidian-send[data-ready='false'] {
+  filter: saturate(0.35) brightness(0.8);
+}
+
+.ppc-obsidian-send[data-ready='true'] {
+  animation: ppcReadyPulse 2.4s ease-in-out infinite;
+}
+
+.ppc-obsidian-send:hover:not(:disabled) {
+  transform: scale(1.07);
+}
+
+.ppc-obsidian-send:active:not(:disabled) {
+  transform: scale(0.94);
+}

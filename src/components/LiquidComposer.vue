@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ArrowUp } from 'reicon-vue'
-import AppIcon from './AppIcon.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: string
   prompts?: string[]
   placeholder?: string
-  submitLabel?: string
   submitAriaLabel?: string
   disabled?: boolean
   rows?: number
 }>(), {
   prompts: () => [],
-  placeholder: '输入你想讨论的问题…',
-  submitLabel: '',
-  submitAriaLabel: '发送',
+  placeholder: '输入你想讨论的问题，或点击上方推荐问题…',
+  submitAriaLabel: '开始会议',
   disabled: false,
-  rows: 3,
+  rows: 2,
 })
 
 const emit = defineEmits<{
@@ -35,6 +31,15 @@ let typingTimer = 0
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const isEmpty = computed(() => !props.modelValue.trim())
+
+// Exact 7x7 pixel arrow from prompt-composer reference
+const ARROW_PIXELS = [
+  [3, 0],
+  [2, 1], [3, 1], [4, 1],
+  [1, 2], [3, 2], [5, 2],
+  [0, 3], [3, 3], [6, 3],
+  [3, 4], [3, 5], [3, 6],
+]
 
 function startTypingLoop() {
   window.clearTimeout(typingTimer)
@@ -60,20 +65,20 @@ function startTypingLoop() {
         typingTimer = window.setTimeout(tick, 2200)
         return
       }
-      typingTimer = window.setTimeout(tick, 32 + Math.random() * 34)
+      typingTimer = window.setTimeout(tick, 28 + Math.random() * 36)
     } else {
       n = Math.max(0, n - 3)
       typed.value = full.slice(0, n)
       if (n === 0) {
         deleting = false
         idx += 1
-        typingTimer = window.setTimeout(tick, 360)
+        typingTimer = window.setTimeout(tick, 380)
         return
       }
-      typingTimer = window.setTimeout(tick, 16)
+      typingTimer = window.setTimeout(tick, 14)
     }
   }
-  typingTimer = window.setTimeout(tick, 450)
+  typingTimer = window.setTimeout(tick, 500)
 }
 
 function handlePointerMove(event: PointerEvent) {
@@ -111,17 +116,17 @@ onUnmounted(() => window.clearTimeout(typingTimer))
 
 <template>
   <form
-    class="ppc-glass-card liquid-glass"
+    class="ppc-obsidian-card"
     :class="{ 'is-nudge': nudge }"
     :style="{ '--mx': sheenPos.x, '--my': sheenPos.y }"
     @pointermove="handlePointerMove"
     @submit.prevent="handleSubmit"
   >
-    <span class="ppc-sheen" aria-hidden="true" />
-    <div class="ppc-field">
+    <span class="ppc-obsidian-sheen" aria-hidden="true" />
+    <div class="ppc-obsidian-field">
       <textarea
         ref="inputRef"
-        class="ppc-input"
+        class="ppc-obsidian-input"
         :rows="rows"
         :value="modelValue"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
@@ -129,27 +134,35 @@ onUnmounted(() => window.clearTimeout(typingTimer))
         @blur="focused = false"
         @keydown="handleKeydown"
       />
-      <span v-if="!modelValue" class="ppc-ph" aria-hidden="true">
+      <span v-if="!modelValue" class="ppc-obsidian-ph" aria-hidden="true">
         {{ focused || !prompts.length ? placeholder : typed }}
-        <i v-if="!focused && prompts.length" class="ppc-caret" />
+        <i v-if="!focused && prompts.length" class="ppc-obsidian-caret" />
       </span>
     </div>
 
-    <div class="ppc-tools">
-      <div class="ppc-tools-left">
+    <div class="ppc-obsidian-tools">
+      <div class="ppc-obsidian-chips">
         <slot name="left" />
       </div>
 
       <button
         type="submit"
-        class="ppc-send-btn"
-        :class="{ 'has-label': Boolean(submitLabel) }"
+        class="ppc-obsidian-send"
         :data-ready="!isEmpty && !disabled ? 'true' : 'false'"
         :disabled="disabled"
         :aria-label="submitAriaLabel"
       >
-        <span v-if="submitLabel">{{ submitLabel }}</span>
-        <AppIcon :icon="ArrowUp" />
+        <svg class="ppc-pixel-icon" viewBox="0 0 7 7" aria-hidden="true">
+          <rect
+            v-for="([x, y], i) in ARROW_PIXELS"
+            :key="i"
+            :x="x + 0.08"
+            :y="y + 0.08"
+            width="0.84"
+            height="0.84"
+            rx="0.12"
+          />
+        </svg>
       </button>
     </div>
   </form>

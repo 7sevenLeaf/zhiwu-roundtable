@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Check, Refresh, X } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, Refresh, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
+import StudentAccordion from '../../components/StudentAccordion.vue'
 import TeacherPickerStrip from '../../components/TeacherPickerStrip.vue'
 import { catalogErrors, type Catalog } from '../../domain/catalog'
 import type { InterviewConfig, RoleSnapshot } from '../../domain/interview'
@@ -28,7 +29,6 @@ const catalog = ref<Catalog>(defaultLocalCatalog)
 const liveAvailable = ref(false)
 const step = ref<SetupStep>('student')
 const customStudentMode = ref(false)
-const inspectedPersona = ref<StudentPersona | null>(null)
 const selectedPersonaId = ref<string>(STUDENT_PERSONAS[0].id)
 
 const config = ref<InterviewConfig>({
@@ -152,9 +152,8 @@ function syncStage() {
   )
 }
 
-function inspectPersona(persona: StudentPersona) {
+function selectPersona(persona: StudentPersona) {
   selectedPersonaId.value = persona.id
-  inspectedPersona.value = persona
   applyPersonaToConfig(persona)
 }
 
@@ -170,16 +169,14 @@ function applyPersonaToConfig(persona: StudentPersona) {
 }
 
 function confirmPersona(persona?: StudentPersona) {
-  const target = persona ?? inspectedPersona.value ?? STUDENT_PERSONAS.find((p) => p.id === selectedPersonaId.value) ?? STUDENT_PERSONAS[0]
+  const target = persona ?? STUDENT_PERSONAS.find((p) => p.id === selectedPersonaId.value) ?? STUDENT_PERSONAS[0]
   customStudentMode.value = false
   selectedPersonaId.value = target.id
   applyPersonaToConfig(target)
-  inspectedPersona.value = null
   step.value = 'teachers'
 }
 
 function openCustomStudentInput() {
-  inspectedPersona.value = null
   customStudentMode.value = true
 }
 
@@ -311,26 +308,12 @@ onMounted(async () => {
 
       <Transition name="fade-slide" mode="out-in">
         <div v-if="!customStudentMode" key="grid-mode" class="student-grid-wrap">
-          <div class="persona-grid-2col" role="list">
-            <button
-              v-for="persona in STUDENT_PERSONAS"
-              :key="persona.id"
-              type="button"
-              role="listitem"
-              class="persona-card"
-              :class="{ 'is-selected': selectedPersonaId === persona.id }"
-              @click="inspectPersona(persona)"
-            >
-              <div class="persona-card-top">
-                <img :src="avatarImage(studentBaseRole)" :alt="persona.name" class="avatar-img avatar-sm" />
-                <div class="persona-card-head">
-                  <span class="persona-card-name">{{ persona.name }}</span>
-                  <span class="persona-card-tag">{{ persona.shortTag }}</span>
-                </div>
-              </div>
-              <p class="persona-card-brief">{{ persona.brief }}</p>
-            </button>
-          </div>
+          <StudentAccordion
+            :personas="STUDENT_PERSONAS"
+            :active-id="selectedPersonaId"
+            @select="selectPersona"
+            @confirm="confirmPersona"
+          />
 
           <button
             type="button"
@@ -455,14 +438,13 @@ onMounted(async () => {
         v-model="config.goal"
         :prompts="recommendedQuestions"
         placeholder="输入你想讨论的问题，或点击上方推荐问题"
-        :submit-label="submitting ? '开启中…' : '开始会议'"
         submit-aria-label="开始会议"
         :disabled="!canStartMeeting"
-        :rows="3"
+        :rows="2"
         @submit="startMeeting"
       >
         <template #left>
-          <button type="button" class="text-action-btn" @click="step = 'teachers'">
+          <button type="button" class="ppc-dark-chip" @click="step = 'teachers'">
             <AppIcon :icon="ArrowLeft" />
             <span>调整老师 ({{ selectedTeachers.length }})</span>
           </button>
@@ -471,54 +453,5 @@ onMounted(async () => {
 
       <p v-if="submitError" class="status-text status-error">{{ submitError }}</p>
     </template>
-
-    <!-- Student Persona Detail Modal -->
-    <Transition name="fade-slide">
-      <div
-        v-if="inspectedPersona"
-        class="persona-detail-backdrop"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="`${inspectedPersona.name}详情`"
-        @click.self="inspectedPersona = null"
-      >
-        <div class="persona-detail-card liquid-glass-sheet">
-          <div class="persona-detail-head">
-            <div class="persona-card-top">
-              <img :src="avatarImage(studentBaseRole)" :alt="inspectedPersona.name" class="avatar-img avatar-md" />
-              <div class="persona-card-head">
-                <span class="persona-detail-name">{{ inspectedPersona.name }}</span>
-                <span class="persona-card-tag">{{ inspectedPersona.major }} · 大{{ gradeChar(inspectedPersona.grade) }} · 每周 {{ inspectedPersona.weeklyHours }} 小时</span>
-              </div>
-            </div>
-            <button type="button" class="icon-btn" aria-label="关闭详情" @click="inspectedPersona = null">
-              <AppIcon :icon="X" />
-            </button>
-          </div>
-
-          <div class="persona-detail-body">
-            <div class="persona-detail-block">
-              <span class="persona-detail-label">已修课程</span>
-              <div class="persona-course-row">
-                <span v-for="course in inspectedPersona.courses" :key="course" class="course-chip">{{ course }}</span>
-              </div>
-            </div>
-            <div class="persona-detail-block">
-              <span class="persona-detail-label">背景情况</span>
-              <p>{{ inspectedPersona.background }}</p>
-            </div>
-            <div class="persona-detail-block">
-              <span class="persona-detail-label">当前困惑</span>
-              <p>{{ inspectedPersona.confusion }}</p>
-            </div>
-          </div>
-
-          <button type="button" class="btn btn-primary setup-full-btn" @click="confirmPersona(inspectedPersona)">
-            <AppIcon :icon="Check" />
-            <span>选择此画像</span>
-          </button>
-        </div>
-      </div>
-    </Transition>
   </section>
 </template>
