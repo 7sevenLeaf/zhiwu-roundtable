@@ -3390,12 +3390,12 @@ h3 {
   position: absolute;
   left: 50%;
   bottom: 14px;
-  transform: translateX(-50%) rotate(180deg);
+  transform: translateX(-50%);
   writing-mode: vertical-rl;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.14em;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   transition: opacity 0.25s ease;
   z-index: 2;
   white-space: nowrap;
@@ -3917,4 +3917,411 @@ h3 {
 
 .ppc-obsidian-send:active:not(:disabled) {
   transform: scale(0.94);
+}
+
+
+/* ==========================================================================
+   Bottom-Anchored Setup Glass Sheets (Tightly Above Bottom Dock)
+   ========================================================================== */
+
+.setup-guided-sheet.liquid-glass-sheet,
+.setup-guided-sheet.liquid-glass-sheet[data-step='teachers'],
+.setup-guided-sheet.liquid-glass-sheet[data-step='question'] {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 412px;
+  max-height: 53dvh;
+  margin: 0;
+  padding: 16px 16px 18px;
+  border-radius: 28px;
+  overflow-y: auto;
+  overflow-x: visible;
+  scrollbar-width: none;
+  z-index: 22;
+}
+
+.setup-guided-sheet.liquid-glass-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+/* ==========================================================================
+   2-Column Student Persona Rows (Horizontal Expand Per Row)
+   ========================================================================== */
+
+.cc-rows-2col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.cc-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  height: 92px;
+  transition: height 0.56s cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+.cc-row.has-active {
+  height: 178px;
+}
+
+.cc-row-card {
+  position: relative;
+  flex: 1;
+  min-width: 44px;
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  background: #141418;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+  transition: flex 0.68s cubic-bezier(0.2, 1, 0.3, 1);
+  will-change: flex;
+}
+
+.cc-row-card.active {
+  flex: 4.2;
+}
+
+.cc-row-card.collapsed {
+  flex: 0.68;
+}
+
+.cc-row-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(10, 10, 14, 0.84) 0%,
+    rgba(10, 10, 14, 0.36) 46%,
+    rgba(10, 10, 14, 0.10) 72%,
+    rgba(10, 10, 14, 0.42) 100%
+  );
+  pointer-events: none;
+}
+
+.cc-row-card.active .cc-img {
+  transform: scale(1);
+  filter: grayscale(0%) brightness(0.92);
+}
+
+.cc-row-card .cc-v-title {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cc-row-card.collapsed .cc-v-title {
+  opacity: 0.92;
+}
+
+.cc-compact-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #ffffff;
+  transition: opacity 0.24s ease;
+}
+
+.cc-row-card.active .cc-compact-overlay,
+.cc-row-card.collapsed .cc-compact-overlay {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cc-compact-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-compact-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cc-compact-tag {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.cc-row-card .cc-content {
+  opacity: 0;
+  pointer-events: none;
+  padding: 12px 14px;
+}
+
+.cc-row-card.active .cc-content {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cc-row-card.active .cc-detail-body {
+  transform: translateY(0);
+}
+
+.cc-row-card .cc-title {
+  font-size: 18px;
+}
+
+.cc-row-card .cc-desc {
+  -webkit-line-clamp: 1;
+}
+
+.cc-row-card .cc-confusion {
+  -webkit-line-clamp: 2;
+}
+
+/* ==========================================================================
+   Teacher Right-Side Flowing Typography Animation
+   ========================================================================== */
+
+.ct-flow-shimmer {
+  background: linear-gradient(100deg, #181818 0%, #181818 36%, #0071e3 50%, #181818 64%, #181818 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ctTitleFlow 4.2s ease-in-out infinite;
+}
+
+@keyframes ctTitleFlow {
+  0% { background-position: 110% 0; }
+  50% { background-position: -10% 0; }
+  100% { background-position: 110% 0; }
+}
+
+.ct-flow-token {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(8px);
+  transform: translateY(6px);
+  animation: ctWordFlow 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ctWordFlow {
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   Always-Transparent Liquid Glass Composer + Morphing Tag Popovers
+   ========================================================================== */
+
+.ppc-obsidian-card {
+  background: rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  box-shadow:
+    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.72),
+    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.48),
+    0 12px 30px rgba(15, 23, 42, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  overflow: visible;
+}
+
+.ppc-obsidian-card:focus-within {
+  border-color: rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.85),
+    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.56),
+    0 14px 36px rgba(15, 23, 42, 0.16);
+}
+
+.ppc-obsidian-sheen {
+  background: radial-gradient(300px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.46), transparent 58%);
+}
+
+.ppc-obsidian-input {
+  color: #181818;
+}
+
+.ppc-obsidian-ph {
+  color: #6a6a6a;
+}
+
+.ppc-obsidian-caret {
+  background: var(--accent);
+}
+
+.ppc-obsidian-chips {
+  flex-wrap: wrap;
+}
+
+.ppc-glass-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0.24));
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.74),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: #181818;
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(0.175, 0.885, 0.32, 1.6), background 180ms ease;
+}
+
+.ppc-glass-chip:active {
+  transform: scale(0.95);
+}
+
+.ppc-glass-chip.is-open {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--accent);
+}
+
+.bg-popover-anchor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bg-glass-popover {
+  position: relative;
+  z-index: 40;
+  padding: 10px;
+  border-radius: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  transform-origin: 24% 100%;
+}
+
+.bg-popover-item {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.46);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #181818;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.bg-popover-item.is-active {
+  background: #181818;
+  border-color: #181818;
+  color: #ffffff;
+}
+
+.glass-popover-enter-active {
+  transition:
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 300ms cubic-bezier(0.175, 0.885, 0.32, 1.45);
+}
+
+.glass-popover-leave-active {
+  transition:
+    opacity 160ms ease,
+    transform 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.glass-popover-enter-from,
+.glass-popover-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.94);
+}
+
+/* ==========================================================================
+   No Blue Focus Outline on Any Search Bar
+   ========================================================================== */
+
+.teacher-search-input,
+.projects-search-input,
+.teacher-search-input:focus,
+.teacher-search-input:focus-visible,
+.projects-search-input:focus,
+.projects-search-input:focus-visible,
+input[type='search']:focus,
+input[type='search']:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.teacher-search-box:focus-within,
+.projects-search-box:focus-within {
+  outline: none !important;
+  box-shadow:
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, 0.72),
+    0 4px 12px rgba(15, 23, 42, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
+}
+
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ==========================================================================
+   Projects List: Fixed Right-Aligned Column for Date + More
+   ========================================================================== */
+
+.project-row-main {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.project-row-hit {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.project-row-right {
+  flex-shrink: 0;
+  width: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.project-row-right .project-row-date {
+  font-size: 12px;
+  line-height: 22px;
+  color: #6a6a6a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.project-row-right .project-row-more {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  margin-right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
 }

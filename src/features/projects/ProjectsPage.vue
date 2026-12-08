@@ -262,7 +262,6 @@ onMounted(() => {
                 <span v-if="project.pinned" class="project-pin-dot" aria-label="已置顶" />
                 {{ project.title }}
               </span>
-              <span class="project-row-date">{{ formatDate(project.updatedAt) }}</span>
             </div>
 
             <div class="project-row-bottom">
@@ -293,14 +292,17 @@ onMounted(() => {
             </div>
           </button>
 
-          <button
-            type="button"
-            class="icon-btn project-row-more"
-            aria-label="项目操作"
-            @click="openActionSheet(project)"
-          >
-            <AppIcon :icon="MoreH" />
-          </button>
+          <div class="project-row-right">
+            <span class="project-row-date">{{ formatDate(project.updatedAt) }}</span>
+            <button
+              type="button"
+              class="icon-btn project-row-more"
+              aria-label="项目操作"
+              @click="openActionSheet(project)"
+            >
+              <AppIcon :icon="MoreH" />
+            </button>
+          </div>
         </div>
       </li>
     </ul>

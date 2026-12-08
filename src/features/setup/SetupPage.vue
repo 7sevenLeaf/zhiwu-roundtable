@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Refresh, X } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, AngleDown, Refresh, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import StudentAccordion from '../../components/StudentAccordion.vue'
@@ -41,7 +41,37 @@ const config = ref<InterviewConfig>({
 })
 
 const customBackground = ref('')
+const openBgMenu = ref<'major' | 'grade' | 'hours' | null>(null)
 const selectedTeacherIds = ref<string[]>([])
+
+const MAJOR_OPTIONS = ['软件工程', '计算机科学与技术', '人工智能', '数据科学', '信息管理', '自动化', '电子信息']
+const GRADE_OPTIONS = [
+  { value: 1, label: '大一' },
+  { value: 2, label: '大二' },
+  { value: 3, label: '大三' },
+  { value: 4, label: '大四' },
+  { value: 5, label: '研一' },
+]
+const HOURS_OPTIONS = [4, 6, 8, 10, 12, 16]
+
+function toggleBgMenu(menu: 'major' | 'grade' | 'hours') {
+  openBgMenu.value = openBgMenu.value === menu ? null : menu
+}
+
+function pickMajor(value: string) {
+  config.value.major = value
+  openBgMenu.value = null
+}
+
+function pickGrade(value: number) {
+  config.value.grade = value
+  openBgMenu.value = null
+}
+
+function pickHours(value: number) {
+  config.value.weeklyHours = value
+  openBgMenu.value = null
+}
 const customRoles = ref<Record<string, RoleSnapshot>>({})
 const submitting = ref(false)
 const submitError = ref('')
@@ -306,8 +336,7 @@ onMounted(async () => {
         </button>
       </div>
 
-      <Transition name="fade-slide" mode="out-in">
-        <div v-if="!customStudentMode" key="grid-mode" class="student-grid-wrap">
+      <div v-if="!customStudentMode" class="student-grid-wrap">
           <StudentAccordion
             :personas="STUDENT_PERSONAS"
             :active-id="selectedPersonaId"
@@ -325,44 +354,99 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div v-else key="custom-mode" class="student-custom-expanded">
-          <textarea
-            v-model="customBackground"
-            class="custom-student-textarea"
-            rows="4"
-            placeholder="输入你的专业基础、已修课程、最近卡住的真实困惑…"
-          />
-
-          <div class="background-field-list">
-            <label class="bg-field-item">
-              <span>专业</span>
-              <input v-model="config.major" type="text" placeholder="例如：软件工程" />
-            </label>
-            <label class="bg-field-item">
-              <span>年级</span>
-              <select v-model.number="config.grade">
-                <option :value="1">大一</option>
-                <option :value="2">大二</option>
-                <option :value="3">大三</option>
-                <option :value="4">大四</option>
-                <option :value="5">大五</option>
-              </select>
-            </label>
-            <label class="bg-field-item">
-              <span>每周投入</span>
-              <div class="bg-hours-input">
-                <input v-model.number="config.weeklyHours" type="number" min="1" max="40" />
-                <span>小时</span>
+        <div v-else class="student-custom-expanded">
+          <div class="bg-popover-anchor">
+            <Transition name="glass-popover">
+              <div
+                v-if="openBgMenu"
+                class="bg-glass-popover liquid-glass"
+                role="menu"
+                :aria-label="openBgMenu === 'major' ? '选择专业' : openBgMenu === 'grade' ? '选择年级' : '选择每周投入时间'"
+              >
+                <template v-if="openBgMenu === 'major'">
+                  <button
+                    v-for="item in MAJOR_OPTIONS"
+                    :key="item"
+                    type="button"
+                    role="menuitemradio"
+                    class="bg-popover-item"
+                    :class="{ 'is-active': config.major === item }"
+                    :aria-checked="config.major === item"
+                    @click="pickMajor(item)"
+                  >
+                    {{ item }}
+                  </button>
+                </template>
+                <template v-else-if="openBgMenu === 'grade'">
+                  <button
+                    v-for="item in GRADE_OPTIONS"
+                    :key="item.value"
+                    type="button"
+                    role="menuitemradio"
+                    class="bg-popover-item"
+                    :class="{ 'is-active': config.grade === item.value }"
+                    :aria-checked="config.grade === item.value"
+                    @click="pickGrade(item.value)"
+                  >
+                    {{ item.label }}
+                  </button>
+                </template>
+                <template v-else>
+                  <button
+                    v-for="h in HOURS_OPTIONS"
+                    :key="h"
+                    type="button"
+                    role="menuitemradio"
+                    class="bg-popover-item"
+                    :class="{ 'is-active': config.weeklyHours === h }"
+                    :aria-checked="config.weeklyHours === h"
+                    @click="pickHours(h)"
+                  >
+                    每周 {{ h }} 小时
+                  </button>
+                </template>
               </div>
-            </label>
-          </div>
+            </Transition>
 
-          <button type="button" class="btn btn-primary setup-full-btn" @click="confirmCustomStudent">
-            <span>确认画像</span>
-            <AppIcon :icon="ArrowRight" />
-          </button>
+            <LiquidComposer
+              v-model="customBackground"
+              placeholder="输入你的专业基础、已修课程或真实困惑…"
+              submit-aria-label="确认画像"
+              :rows="3"
+              @submit="confirmCustomStudent"
+            >
+              <template #left>
+                <button
+                  type="button"
+                  class="ppc-glass-chip"
+                  :class="{ 'is-open': openBgMenu === 'major' }"
+                  @click="toggleBgMenu('major')"
+                >
+                  <span>{{ config.major || '专业' }}</span>
+                  <AppIcon :icon="AngleDown" />
+                </button>
+                <button
+                  type="button"
+                  class="ppc-glass-chip"
+                  :class="{ 'is-open': openBgMenu === 'grade' }"
+                  @click="toggleBgMenu('grade')"
+                >
+                  <span>大{{ gradeChar(config.grade) }}</span>
+                  <AppIcon :icon="AngleDown" />
+                </button>
+                <button
+                  type="button"
+                  class="ppc-glass-chip"
+                  :class="{ 'is-open': openBgMenu === 'hours' }"
+                  @click="toggleBgMenu('hours')"
+                >
+                  <span>{{ config.weeklyHours }}h/周</span>
+                  <AppIcon :icon="AngleDown" />
+                </button>
+              </template>
+            </LiquidComposer>
+          </div>
         </div>
-      </Transition>
     </template>
 
     <!-- STEP 2: Invite Teachers -->
@@ -444,7 +528,7 @@ onMounted(async () => {
         @submit="startMeeting"
       >
         <template #left>
-          <button type="button" class="ppc-dark-chip" @click="step = 'teachers'">
+          <button type="button" class="ppc-glass-chip" @click="step = 'teachers'">
             <AppIcon :icon="ArrowLeft" />
             <span>调整老师 ({{ selectedTeachers.length }})</span>
           </button>

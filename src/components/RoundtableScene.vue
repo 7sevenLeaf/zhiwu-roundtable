@@ -445,7 +445,7 @@ function resize() {
   camera.zoom = Math.min(1.02, Math.max(0.64, (camera.aspect / 0.62))) * crowdZoom
   // Shift optical center upward on tall fullscreen portrait canvas so the roundtable
   // sits cleanly in the upper focal zone above floating liquid-glass panels.
-  const yShift = height > width * 1.25 ? Math.round(height * 0.26) : 0
+  const yShift = height > width * 1.25 ? Math.round(height * 0.12) : 0
   camera.setViewOffset(width, height, 0, yShift, width, height)
   camera.updateProjectionMatrix()
   updateLabels()
@@ -516,8 +516,8 @@ function updateLabels() {
       studentEntry.group.localToWorld(anchor)
       anchor.project(camera)
       const sx = Math.min(width - 28, Math.max(28, (anchor.x * 0.5 + 0.5) * width))
-      const sy = Math.min(height * 0.34, Math.max(28, (-anchor.y * 0.5 + 0.5) * height))
-      const targetBottomY = Math.min(height - 40, Math.max(sy + 36, height * 0.345))
+      const sy = Math.min(height * 0.44, Math.max(28, (-anchor.y * 0.5 + 0.5) * height))
+      const targetBottomY = Math.min(height - 40, Math.max(sy + 36, height * 0.46))
       const elbowX = width * 0.5
       const elbowY = sy + (targetBottomY - sy) * 0.52
       calloutDot.value = { x: sx, y: sy }

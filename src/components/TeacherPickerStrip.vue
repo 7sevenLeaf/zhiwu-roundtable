@@ -51,6 +51,16 @@ function shortName(name: string) {
   return name.split('·')[0]?.trim() || name
 }
 
+function splitFlowTokens(text: string): string[] {
+  // Split into 2-char Chinese/word chunks for fluid staggered blur-flow animation
+  const tokens: string[] = []
+  const chars = Array.from(text)
+  for (let i = 0; i < chars.length; i += 2) {
+    tokens.push(chars.slice(i, i + 2).join(''))
+  }
+  return tokens
+}
+
 function handlePrev() {
   const len = filteredTeachers.value.length
   if (len <= 1) return
@@ -266,11 +276,25 @@ onUnmounted(cleanupTouchDrag)
         <Transition name="ct-blur-swap" mode="out-in">
           <div :key="activeItem.role.id" class="ct-copy">
             <div class="ct-name-row">
-              <h3 class="ct-name">{{ shortName(activeItem.role.name) }}</h3>
+              <h3 class="ct-name ct-flow-shimmer">{{ shortName(activeItem.role.name) }}</h3>
               <span v-if="activeItem.recommended" class="recommend-dot" title="推荐" aria-label="推荐" />
             </div>
-            <p class="ct-designation">{{ activeItem.role.expertise }}</p>
-            <p class="ct-quote">{{ activeItem.brief }}</p>
+            <p class="ct-designation">
+              <span
+                v-for="(tok, idx) in splitFlowTokens(activeItem.role.expertise)"
+                :key="idx"
+                class="ct-flow-token"
+                :style="{ animationDelay: `${idx * 30}ms` }"
+              >{{ tok }}</span>
+            </p>
+            <p class="ct-quote">
+              <span
+                v-for="(tok, idx) in splitFlowTokens(activeItem.brief)"
+                :key="idx"
+                class="ct-flow-token"
+                :style="{ animationDelay: `${60 + idx * 24}ms` }"
+              >{{ tok }}</span>
+            </p>
           </div>
         </Transition>
 
