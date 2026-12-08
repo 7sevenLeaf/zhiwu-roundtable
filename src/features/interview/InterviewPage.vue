@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { AngleUp, ArrowRight, Lightbulb, List, Pause, Play, Refresh, Sidebar, SkipNext, X } from 'reicon-vue'
+import { AngleUp, ArrowRight, FileText, Lightbulb, List, Pause, Play, Refresh, Sidebar, SkipNext, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
@@ -173,6 +173,12 @@ interface TurnClue {
 
 function shortRoleName(name: string) {
   return name.split('·')[0]?.trim() || name
+}
+
+function evidenceItemsForTurn(ids: string[]): Evidence[] {
+  return ids.map((id) => (
+    evidencePool.value.find((item) => item.id === id) ?? { id, status: 'pending' } satisfies Evidence
+  ))
 }
 
 function relatedCluesForTurn(turnId: string): TurnClue[] {
@@ -789,15 +795,31 @@ onUnmounted(() => {
                   class="swimlane-vcell"
                   :class="{ 'is-dimmed': transcriptFilterRoleId !== null && transcriptFilterRoleId !== role.id }"
                 >
-                  <button
+                  <div
                     v-if="turn.roleId === role.id"
-                    type="button"
                     class="swimlane-card liquid-glass"
-                    @click="jumpFromSwimlane(turn.id)"
                   >
-                    <span class="swimlane-card-topic">{{ turn.topic }}</span>
-                    <span class="swimlane-card-text"><HighlightText :text="turn.text" /></span>
-                  </button>
+                    <button
+                      type="button"
+                      class="swimlane-card-main"
+                      @click="jumpFromSwimlane(turn.id)"
+                    >
+                      <span class="swimlane-card-topic">{{ turn.topic }}</span>
+                      <span class="swimlane-card-text"><HighlightText :text="turn.text" /></span>
+                    </button>
+                    <div v-if="turn.decision.evidenceIds.length" class="swimlane-ev-list">
+                      <button
+                        v-for="ev in evidenceItemsForTurn(turn.decision.evidenceIds)"
+                        :key="ev.id"
+                        type="button"
+                        class="swimlane-ev-chip"
+                        @click.stop="openEvidence(ev, $event)"
+                      >
+                        <AppIcon :icon="FileText" />
+                        <span>{{ ev.label || '引用清单' }}</span>
+                      </button>
+                    </div>
+                  </div>
                   <span v-else class="swimlane-vline" aria-hidden="true" />
                 </div>
               </div>
@@ -841,6 +863,14 @@ onUnmounted(() => {
                 </div>
 
                 <p class="transcript-text"><HighlightText :text="turn.text" /></p>
+
+                <EvidenceLinks
+                  v-if="turn.decision.evidenceIds.length"
+                  :ids="turn.decision.evidenceIds"
+                  :evidence="evidencePool"
+                  :remote="mode === 'live'"
+                  @open="openEvidence"
+                />
 
                 <Transition name="fade-slide">
                   <div v-if="selectedTurn === turn.id" class="transcript-decision">

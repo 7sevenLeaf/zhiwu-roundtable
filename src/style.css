@@ -5321,9 +5321,21 @@ select:focus-visible {
   text-align: left;
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.swimlane-card-main {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
   gap: 4px;
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.72);
 }
 
 .swimlane-card-topic {
@@ -5341,4 +5353,42 @@ select:focus-visible {
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
+}
+
+.swimlane-ev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(24, 24, 24, 0.06);
+}
+
+.swimlane-ev-chip {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 113, 227, 0.18);
+  background: rgba(0, 113, 227, 0.06);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.25;
+}
+
+.swimlane-ev-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swimlane-ev-chip .app-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
