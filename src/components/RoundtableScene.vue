@@ -7,7 +7,6 @@ import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
 import type { StageCameraMode, StageSpeechBubble } from '../services/stageState'
 import HighlightText from './HighlightText.vue'
-import MetaballLoader from './MetaballLoader.vue'
 
 const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
@@ -738,10 +737,12 @@ onUnmounted(() => {
       <div
         v-if="thinkingRoleId"
         ref="thinkingEl"
-        class="roundtable-thinking-orb"
+        class="roundtable-thinking-bubbles"
         aria-label="正在思考"
       >
-        <MetaballLoader :size="36" :speed="1.3" />
+        <span class="thought-bubble thought-bubble-1" />
+        <span class="thought-bubble thought-bubble-2" />
+        <span class="thought-bubble thought-bubble-3" />
       </div>
 
       <Transition name="bubble-pop">

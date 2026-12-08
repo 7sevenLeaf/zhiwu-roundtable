@@ -362,25 +362,28 @@ onMounted(async () => {
           @confirm="confirmPersona"
         />
 
-        <button
-          v-if="!customStudentMode"
-          type="button"
-          class="student-custom-bar"
-          @click="openCustomStudentInput"
-        >
-          <span class="student-custom-placeholder">可输入您的具体信息</span>
-          <AppIcon :icon="ArrowRight" />
-        </button>
+        <Transition name="spring-expand" mode="out-in">
+          <button
+            v-if="!customStudentMode"
+            key="custom-bar"
+            type="button"
+            class="student-custom-bar"
+            @click="openCustomStudentInput"
+          >
+            <span class="student-custom-placeholder">可输入您的具体信息</span>
+            <AppIcon :icon="ArrowRight" />
+          </button>
 
-        <div v-else class="student-custom-expanded">
-          <div class="bg-popover-anchor">
-            <Transition name="glass-popover">
-              <div
-                v-if="openBgMenu"
-                class="bg-glass-popover liquid-glass"
-                role="menu"
-                :aria-label="openBgMenu === 'major' ? '选择专业' : openBgMenu === 'grade' ? '选择年级' : '选择每周投入时间'"
-              >
+          <div v-else key="custom-expanded" class="student-custom-expanded">
+            <div class="bg-popover-anchor">
+              <Transition name="glass-popover" mode="out-in">
+                <div
+                  v-if="openBgMenu"
+                  :key="openBgMenu"
+                  class="bg-glass-popover liquid-glass"
+                  role="menu"
+                  :aria-label="openBgMenu === 'major' ? '选择专业' : openBgMenu === 'grade' ? '选择年级' : '选择每周投入时间'"
+                >
                 <template v-if="openBgMenu === 'major'">
                   <button
                     v-for="item in MAJOR_OPTIONS"
@@ -465,6 +468,7 @@ onMounted(async () => {
             </LiquidComposer>
           </div>
         </div>
+        </Transition>
       </div>
     </template>
 

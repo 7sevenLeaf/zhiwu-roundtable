@@ -14,6 +14,10 @@ export interface SidebarProject {
   updatedAt: number
   builtin?: boolean
   config?: InterviewConfig
+  liveStatus?: SessionSnapshot['status']
+  liveTurns?: number
+  liveMaxTurns?: number
+  liveRoles?: RoleSnapshot[]
 }
 
 interface LocalSimulation {
@@ -203,6 +207,10 @@ export function registerLiveProject(snapshot: SessionSnapshot) {
   if (existing) {
     existing.updatedAt = Date.now()
     existing.config = snapshot.config
+    existing.liveStatus = snapshot.status
+    existing.liveTurns = snapshot.turns.length
+    existing.liveMaxTurns = snapshot.config.maxTurns
+    existing.liveRoles = snapshot.roles
   } else {
     state.projects.unshift({
       id: snapshot.id,
@@ -211,6 +219,10 @@ export function registerLiveProject(snapshot: SessionSnapshot) {
       pinned: false,
       updatedAt: Date.now(),
       config: snapshot.config,
+      liveStatus: snapshot.status,
+      liveTurns: snapshot.turns.length,
+      liveMaxTurns: snapshot.config.maxTurns,
+      liveRoles: snapshot.roles,
     })
   }
   persist()
@@ -549,6 +561,18 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
         roles: snap.roles,
         turnText: `${count}/${maxTurns}`,
       }
+    }
+  }
+  if (project.mode === 'live') {
+    const maxTurns = Math.max(1, project.liveMaxTurns || project.config?.maxTurns || 4)
+    const count = project.liveTurns ?? 0
+    const completed = project.liveStatus === 'completed' || (project.liveStatus === undefined && count >= maxTurns)
+    const rawPercent = Math.round((count / maxTurns) * 100)
+    return {
+      progressPercent: completed ? 100 : Math.min(96, Math.max(14, rawPercent)),
+      status: completed ? 'completed' : 'running',
+      roles: project.liveRoles?.length ? project.liveRoles : defaultLocalCatalog.roles.slice(0, 3),
+      turnText: completed ? '已完成' : `${count}/${maxTurns}`,
     }
   }
   return {

@@ -76,41 +76,34 @@ function handleNext() {
 function cardTransformStyle(index: number) {
   const len = filteredTeachers.value.length
   if (len === 0) return {}
-  const isActive = index === activeIndex.value
-  const isLeft = len > 1 && (activeIndex.value - 1 + len) % len === index
-  const isRight = len > 2 && (activeIndex.value + 1) % len === index
-  const gap = 36
-  const stickUp = 16
 
-  if (isActive) {
+  // Compute signed circular offset relative to activeIndex so ALL cards render in the 3D stack
+  let d = (index - activeIndex.value + len) % len
+  if (d > len / 2) d -= len
+
+  if (d === 0) {
     return {
-      zIndex: 3,
+      zIndex: len + 4,
       opacity: 1,
       pointerEvents: 'auto' as const,
-      transform: 'translateX(0px) translateY(0px) scale(1) rotateY(0deg)',
+      transform: 'translateX(0px) translateY(0px) scale(1) rotateY(0deg) rotateZ(0deg)',
     }
   }
-  if (isLeft) {
-    return {
-      zIndex: 2,
-      opacity: 0.92,
-      pointerEvents: 'auto' as const,
-      transform: `translateX(-${gap}px) translateY(-${stickUp}px) scale(0.84) rotateY(15deg)`,
-    }
-  }
-  if (isRight) {
-    return {
-      zIndex: 2,
-      opacity: 0.92,
-      pointerEvents: 'auto' as const,
-      transform: `translateX(${gap}px) translateY(-${stickUp}px) scale(0.84) rotateY(-15deg)`,
-    }
-  }
+
+  const absD = Math.abs(d)
+  const sign = d < 0 ? -1 : 1
+  const tx = sign * Math.min(68, 24 + (absD - 1) * 14)
+  const ty = -Math.min(26, 9 + (absD - 1) * 5)
+  const scale = Math.max(0.68, 0.88 - (absD - 1) * 0.055)
+  const rotY = -sign * Math.min(20, 11 + (absD - 1) * 3.5)
+  const rotZ = sign * Math.min(7.5, 2.6 + (absD - 1) * 1.6)
+  const opacity = Math.max(0.54, 0.94 - (absD - 1) * 0.11)
+
   return {
-    zIndex: 1,
-    opacity: 0,
-    pointerEvents: 'none' as const,
-    transform: 'translateX(0px) translateY(-10px) scale(0.74)',
+    zIndex: Math.max(1, len + 4 - absD),
+    opacity,
+    pointerEvents: 'auto' as const,
+    transform: `translateX(${tx}px) translateY(${ty}px) scale(${scale}) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`,
   }
 }
 

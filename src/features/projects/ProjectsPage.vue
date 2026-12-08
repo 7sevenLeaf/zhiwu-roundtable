@@ -269,7 +269,11 @@ onMounted(() => {
                   aria-valuemin="0"
                   aria-valuemax="100"
                 >
-                  <div class="project-progress-fill" :style="{ width: `${meta.progressPercent}%` }" />
+                  <div
+                    class="project-progress-fill"
+                    :class="{ 'is-running': meta.status === 'running' }"
+                    :style="{ width: `${meta.progressPercent}%` }"
+                  />
                 </div>
                 <span class="project-progress-num">{{ meta.turnText }}</span>
               </div>

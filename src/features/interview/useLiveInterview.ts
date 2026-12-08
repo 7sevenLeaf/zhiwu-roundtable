@@ -4,6 +4,7 @@ import { foreground, online } from '../../services/platform'
 import {
   getLiveSnapshot, latestLiveSnapshot, LiveError, liveMessage, rememberLiveSnapshot, resumeLive,
 } from '../../services/live'
+import { registerLiveProject } from '../../services/projects'
 
 export function useLiveInterview(id: Ref<string | undefined>) {
   const snapshot = computed(() => id.value && latestLiveSnapshot.value?.id === id.value
@@ -37,6 +38,7 @@ export function useLiveInterview(id: Ref<string | undefined>) {
       const data = await getLiveSnapshot(sessionId)
       if (disposed || ticket !== generation) return
       rememberLiveSnapshot(data)
+      registerLiveProject(data)
       failures = 0
       warning.value = ''
     } catch (error) {
@@ -75,6 +77,7 @@ export function useLiveInterview(id: Ref<string | undefined>) {
       const next = await resumeLive(current.id, current.version)
       if (disposed || ticket !== generation) return
       rememberLiveSnapshot(next)
+      registerLiveProject(next)
       warning.value = ''
       failures = 0
     } catch (error) {
