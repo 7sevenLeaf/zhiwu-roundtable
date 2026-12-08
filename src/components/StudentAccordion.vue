@@ -6,6 +6,7 @@ import type { StudentPersona } from '../services/personas'
 const props = defineProps<{
   personas: StudentPersona[]
   activeId: string
+  similarityMap?: Record<string, number>
 }>()
 
 const emit = defineEmits<{
@@ -66,7 +67,12 @@ function gradeChar(grade: number) {
 
         <!-- Compact 2-col preview (when row has no active card) -->
         <div class="cc-compact-overlay">
-          <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }}</span>
+          <div class="cc-compact-top">
+            <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span v-if="similarityMap?.[persona.id] !== undefined" class="cc-sim-badge">
+              {{ similarityMap[persona.id] }}%
+            </span>
+          </div>
           <div class="cc-compact-foot">
             <span class="cc-compact-name">{{ persona.name }}</span>
             <span class="cc-compact-tag">{{ persona.shortTag }}</span>
@@ -77,7 +83,10 @@ function gradeChar(grade: number) {
         <div class="cc-content">
           <div class="cc-head-row">
             <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }} / {{ String(personas.length).padStart(2, '0') }}</span>
-            <span class="cc-badge">{{ persona.major }} · 大{{ gradeChar(persona.grade) }}</span>
+            <span v-if="similarityMap?.[persona.id] !== undefined" class="cc-sim-badge">
+              匹配 {{ similarityMap[persona.id] }}%
+            </span>
+            <span v-else class="cc-badge">{{ persona.major }} · 大{{ gradeChar(persona.grade) }}</span>
           </div>
 
           <div class="cc-detail-body">

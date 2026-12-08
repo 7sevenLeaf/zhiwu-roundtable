@@ -13,7 +13,7 @@ import { resetHeaderState } from '../../services/headerState'
 import { createLive, getCatalog, liveBaseUrl, LiveError } from '../../services/live'
 import { recordLastRoundtable } from '../../services/onboarding'
 import {
-  rankStudentPersonas,
+  rankStudentPersonasWithScore,
   recommendTeachers,
   STUDENT_PERSONAS,
   suggestQuestions,
@@ -31,6 +31,7 @@ const liveAvailable = ref(false)
 const step = ref<SetupStep>('student')
 const customStudentMode = ref(false)
 const displayedPersonas = ref<StudentPersona[]>([...STUDENT_PERSONAS])
+const personaSimilarity = ref<Record<string, number>>({})
 const selectedPersonaId = ref<string>('')
 
 const config = ref<InterviewConfig>({
@@ -185,12 +186,16 @@ function syncStage() {
 }
 
 function refreshRecommendedPersonas() {
-  displayedPersonas.value = rankStudentPersonas({
+  const scored = rankStudentPersonasWithScore({
     text: customBackground.value,
     major: config.value.major,
     grade: config.value.grade,
     weeklyHours: config.value.weeklyHours,
   })
+  displayedPersonas.value = scored.map((item) => item.persona)
+  const map: Record<string, number> = {}
+  for (const item of scored) map[item.persona.id] = item.similarity
+  personaSimilarity.value = map
   if (displayedPersonas.value[0]) {
     selectedPersonaId.value = displayedPersonas.value[0].id
   }
@@ -352,6 +357,7 @@ onMounted(async () => {
         <StudentAccordion
           :personas="displayedPersonas"
           :active-id="selectedPersonaId"
+          :similarity-map="personaSimilarity"
           @select="selectPersona"
           @confirm="confirmPersona"
         />

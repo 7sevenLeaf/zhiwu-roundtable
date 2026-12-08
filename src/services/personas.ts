@@ -182,31 +182,50 @@ export function teacherMetadata(role: RoleSnapshot): { tags: string[]; brief: st
   }
 }
 
+export interface ScoredStudentPersona {
+  persona: StudentPersona
+  similarity: number
+}
+
+export function rankStudentPersonasWithScore(input: {
+  text: string
+  major: string
+  grade: number
+  weeklyHours: number
+}): ScoredStudentPersona[] {
+  const signal = `${input.text} ${input.major}`.toLowerCase()
+  const raw = STUDENT_PERSONAS.map((p) => {
+    let s = 12
+    if (input.grade === p.grade) s += 18
+    else if (Math.abs(input.grade - p.grade) === 1) s += 8
+    if (input.major && (p.major.includes(input.major) || input.major.includes(p.major.slice(0, 2)))) s += 24
+    if (Math.abs(input.weeklyHours - p.weeklyHours) <= 2) s += 10
+    for (const tag of p.tags) {
+      if (signal.includes(tag.toLowerCase())) s += 14
+    }
+    if (/科研|论文|实验|直博|复现/.test(signal) && p.tags.includes('科研')) s += 16
+    if (/工程|项目|开发|全栈|作品/.test(signal) && p.tags.includes('工程')) s += 16
+    if (/保研|夏令营|绩点|推免/.test(signal) && p.tags.includes('保研')) s += 16
+    if (/实习|春招|秋招|求职|简历|面试/.test(signal) && p.tags.includes('求职')) s += 16
+    if (/跨|信管|非科班|大模型|ai|转行/.test(signal) && p.tags.includes('跨方向')) s += 16
+    return { persona: p, rawScore: s }
+  })
+  raw.sort((a, b) => b.rawScore - a.rawScore)
+  const maxRaw = Math.max(40, raw[0]?.rawScore ?? 40)
+  return raw.map((item, idx) => {
+    const ratio = item.rawScore / maxRaw
+    const similarity = Math.max(58, Math.min(98, Math.round(58 + ratio * 38 - idx * 2)))
+    return { persona: item.persona, similarity }
+  })
+}
+
 export function rankStudentPersonas(input: {
   text: string
   major: string
   grade: number
   weeklyHours: number
 }): StudentPersona[] {
-  const signal = `${input.text} ${input.major}`.toLowerCase()
-  return [...STUDENT_PERSONAS].sort((a, b) => {
-    const scoreOf = (p: StudentPersona) => {
-      let s = 0
-      if (input.grade === p.grade) s += 3
-      if (input.major && (p.major.includes(input.major) || input.major.includes(p.major.slice(0, 2)))) s += 4
-      if (Math.abs(input.weeklyHours - p.weeklyHours) <= 2) s += 2
-      for (const tag of p.tags) {
-        if (signal.includes(tag.toLowerCase())) s += 4
-      }
-      if (/科研|论文|实验|直博|复现/.test(signal) && p.tags.includes('科研')) s += 4
-      if (/工程|项目|开发|全栈|作品/.test(signal) && p.tags.includes('工程')) s += 4
-      if (/保研|夏令营|绩点|推免/.test(signal) && p.tags.includes('保研')) s += 4
-      if (/实习|春招|秋招|求职|简历|面试/.test(signal) && p.tags.includes('求职')) s += 4
-      if (/跨|信管|非科班|大模型|ai|转行/.test(signal) && p.tags.includes('跨方向')) s += 4
-      return s
-    }
-    return scoreOf(b) - scoreOf(a)
-  })
+  return rankStudentPersonasWithScore(input).map((item) => item.persona)
 }
 
 export interface StudentContextInput {

@@ -42,8 +42,7 @@ const filterTab = ref<FilterTab>('all')
 const editingKey = ref<string | null>(null)
 const editingTitle = ref('')
 const notice = ref('')
-const actionTarget = ref<SidebarProject | null>(null)
-const actionDialog = ref<HTMLDialogElement>()
+const openMenuKey = ref<string | null>(null)
 
 function projectKey(p: SidebarProject) {
   return `${p.mode}:${p.id}`
@@ -83,20 +82,17 @@ function openProject(project: SidebarProject) {
   void router.push({ name: 'interview', params: { mode: project.mode, id: project.id } })
 }
 
-function openActionSheet(project: SidebarProject) {
-  actionTarget.value = project
-  if (actionDialog.value && !actionDialog.value.open) {
-    actionDialog.value.showModal()
-  }
+function toggleMoreMenu(project: SidebarProject) {
+  const key = projectKey(project)
+  openMenuKey.value = openMenuKey.value === key ? null : key
 }
 
-function closeActionSheet() {
-  actionDialog.value?.close()
-  actionTarget.value = null
+function closeMoreMenu() {
+  openMenuKey.value = null
 }
 
 function startRename(project: SidebarProject) {
-  closeActionSheet()
+  closeMoreMenu()
   editingKey.value = projectKey(project)
   editingTitle.value = project.title
 }
@@ -109,22 +105,22 @@ function commitRename(project: SidebarProject) {
 
 function handleTogglePin(project: SidebarProject) {
   togglePinProject(project.mode, project.id)
-  closeActionSheet()
+  closeMoreMenu()
 }
 
 function handleOpenResult(project: SidebarProject) {
-  closeActionSheet()
+  closeMoreMenu()
   void router.push({ name: 'result', params: { mode: project.mode, id: project.id } })
 }
 
 function handleReset(project: SidebarProject) {
   resetProjectSession(project.mode, project.id)
-  closeActionSheet()
+  closeMoreMenu()
   openProject(project)
 }
 
 async function handleExport(project: SidebarProject) {
-  closeActionSheet()
+  closeMoreMenu()
   notice.value = ''
   try {
     const payload = project.mode === 'replay'
@@ -141,7 +137,7 @@ async function handleExport(project: SidebarProject) {
 }
 
 function handleDelete(project: SidebarProject) {
-  closeActionSheet()
+  closeMoreMenu()
   if (project.builtin) return
   deleteProject(project.mode, project.id)
   clearLastRoundtableIfMatches(`/interviews/${project.mode}/${project.id}`)
@@ -297,11 +293,59 @@ onMounted(() => {
             <button
               type="button"
               class="icon-btn project-row-more"
+              :aria-expanded="openMenuKey === projectKey(project)"
               aria-label="项目操作"
-              @click="openActionSheet(project)"
+              @click.stop="toggleMoreMenu(project)"
             >
               <AppIcon :icon="MoreH" />
             </button>
+
+            <Transition name="glass-popover">
+              <div
+                v-if="openMenuKey === projectKey(project)"
+                class="project-more-menu liquid-glass"
+                role="menu"
+                aria-label="项目操作选项"
+                @click.stop
+              >
+                <button type="button" role="menuitem" class="project-more-item" @click="handleTogglePin(project)">
+                  <AppIcon :icon="Pin" />
+                  <span>{{ project.pinned ? '取消置顶' : '置顶' }}</span>
+                </button>
+                <button type="button" role="menuitem" class="project-more-item" @click="startRename(project)">
+                  <AppIcon :icon="Pen" />
+                  <span>重命名</span>
+                </button>
+                <button type="button" role="menuitem" class="project-more-item" @click="handleOpenResult(project)">
+                  <AppIcon :icon="FileText" />
+                  <span>查看结果</span>
+                </button>
+                <button type="button" role="menuitem" class="project-more-item" @click="handleExport(project)">
+                  <AppIcon :icon="Download" />
+                  <span>导出记录</span>
+                </button>
+                <button
+                  v-if="project.mode !== 'live'"
+                  type="button"
+                  role="menuitem"
+                  class="project-more-item"
+                  @click="handleReset(project)"
+                >
+                  <AppIcon :icon="Refresh" />
+                  <span>重新开始</span>
+                </button>
+                <button
+                  v-if="!project.builtin"
+                  type="button"
+                  role="menuitem"
+                  class="project-more-item is-danger"
+                  @click="handleDelete(project)"
+                >
+                  <AppIcon :icon="Trash2" />
+                  <span>删除</span>
+                </button>
+              </div>
+            </Transition>
           </div>
         </div>
       </li>
@@ -311,54 +355,6 @@ onMounted(() => {
       <p>暂无符合条件的圆桌项目</p>
     </div>
 
-    <dialog
-      ref="actionDialog"
-      class="mobile-action-sheet"
-      aria-label="项目操作菜单"
-      @click.self="closeActionSheet"
-      @close="actionTarget = null"
-    >
-      <div v-if="actionTarget" class="action-sheet-body">
-        <div class="action-sheet-handle" aria-hidden="true" />
-        <p class="action-sheet-title">{{ actionTarget.title }}</p>
-        <div class="action-sheet-list">
-          <button type="button" class="action-sheet-item" @click="handleTogglePin(actionTarget)">
-            <AppIcon :icon="Pin" />
-            <span>{{ actionTarget.pinned ? '取消置顶' : '置顶项目' }}</span>
-          </button>
-          <button type="button" class="action-sheet-item" @click="startRename(actionTarget)">
-            <AppIcon :icon="Pen" />
-            <span>重命名</span>
-          </button>
-          <button type="button" class="action-sheet-item" @click="handleOpenResult(actionTarget)">
-            <AppIcon :icon="FileText" />
-            <span>查看结果</span>
-          </button>
-          <button type="button" class="action-sheet-item" @click="handleExport(actionTarget)">
-            <AppIcon :icon="Download" />
-            <span>导出 JSON</span>
-          </button>
-          <button
-            v-if="actionTarget.mode !== 'live'"
-            type="button"
-            class="action-sheet-item"
-            @click="handleReset(actionTarget)"
-          >
-            <AppIcon :icon="Refresh" />
-            <span>重新开始</span>
-          </button>
-          <button
-            v-if="!actionTarget.builtin"
-            type="button"
-            class="action-sheet-item is-danger"
-            @click="handleDelete(actionTarget)"
-          >
-            <AppIcon :icon="Trash2" />
-            <span>删除项目</span>
-          </button>
-        </div>
-        <button type="button" class="action-sheet-cancel" @click="closeActionSheet">取消</button>
-      </div>
-    </dialog>
+    <div v-if="openMenuKey" class="project-more-backdrop" @click="closeMoreMenu" />
   </section>
 </template>
