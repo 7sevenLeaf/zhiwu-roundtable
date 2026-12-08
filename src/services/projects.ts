@@ -2,7 +2,7 @@ import { computed, reactive } from 'vue'
 import type { Catalog } from '../domain/catalog'
 import type { Evidence, InterviewConfig, RoleSnapshot, SessionResult, SessionSnapshot, Turn } from '../domain/interview'
 import { readExport } from '../domain/validateInterview'
-import { defaultReplayCase, resetReplay } from './replay'
+import { defaultReplayCase, replayFrame, resetReplay } from './replay'
 
 export type ProjectMode = 'replay' | 'local' | 'live'
 
@@ -515,4 +515,46 @@ export function getLocalExport(id: string) {
 export function resetProjectSession(mode: ProjectMode, id: string) {
   if (mode === 'replay') resetReplay(defaultReplayCase, true)
   else if (mode === 'local') resetLocalSimulation(id)
+}
+
+export interface ProjectSummaryMeta {
+  progressPercent: number
+  status: 'running' | 'completed'
+  roles: RoleSnapshot[]
+  turnText: string
+}
+
+export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
+  if (project.mode === 'replay') {
+    const snap = replayFrame(defaultReplayCase)
+    const maxTurns = Math.max(1, snap.config.maxTurns || 4)
+    const count = snap.turns.length
+    const completed = snap.status === 'completed' || count >= maxTurns
+    return {
+      progressPercent: Math.min(100, Math.round((count / maxTurns) * 100)),
+      status: completed ? 'completed' : 'running',
+      roles: snap.roles,
+      turnText: `${count}/${maxTurns}`,
+    }
+  }
+  if (project.mode === 'local') {
+    const snap = getLocalSnapshot(project.id)
+    if (snap) {
+      const maxTurns = Math.max(1, snap.config.maxTurns || 4)
+      const count = snap.turns.length
+      const completed = snap.status === 'completed' || count >= maxTurns
+      return {
+        progressPercent: Math.min(100, Math.round((count / maxTurns) * 100)),
+        status: completed ? 'completed' : 'running',
+        roles: snap.roles,
+        turnText: `${count}/${maxTurns}`,
+      }
+    }
+  }
+  return {
+    progressPercent: 100,
+    status: 'completed',
+    roles: defaultLocalCatalog.roles.slice(0, 3),
+    turnText: '已完成',
+  }
 }

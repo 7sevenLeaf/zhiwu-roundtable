@@ -1,14 +1,30 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { getLastRoundtable, onboardingState } from './services/onboarding'
 
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', redirect: { name: 'setup' } },
+    {
+      path: '/',
+      redirect: () => {
+        if (onboardingState.hasSeenIntro) {
+          const last = getLastRoundtable()
+          if (last) return last
+        }
+        return { name: 'setup' }
+      },
+    },
     {
       path: '/setup',
       name: 'setup',
       component: () => import('./features/setup/SetupPage.vue'),
       meta: { title: '新建圆桌' },
+    },
+    {
+      path: '/projects',
+      name: 'projects',
+      component: () => import('./features/projects/ProjectsPage.vue'),
+      meta: { title: '项目' },
     },
     {
       path: '/interviews/:mode(live|replay|local)/:id',

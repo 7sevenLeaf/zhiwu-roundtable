@@ -1,477 +1,529 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { AngleDown, AngleUp, ArrowRight, ArrowUp, Refresh, Sliders } from 'reicon-vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ArrowLeft, ArrowRight, ArrowUp, Check, Refresh, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
-import SelectMenu from '../../components/SelectMenu.vue'
-import { catalogErrors, createSchema } from '../../domain/catalog'
-import type { Catalog, CreateSession } from '../../domain/catalog'
+import TeacherPickerStrip from '../../components/TeacherPickerStrip.vue'
+import { catalogErrors, type Catalog } from '../../domain/catalog'
 import type { InterviewConfig, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { resetHeaderState } from '../../services/headerState'
-import { createLive, getCatalog, getRecentLive, latestLiveSnapshot, liveBaseUrl, LiveError, liveMessage } from '../../services/live'
-import { foreground, online } from '../../services/platform'
+import { createLive, getCatalog, liveBaseUrl, LiveError } from '../../services/live'
+import { recordLastRoundtable } from '../../services/onboarding'
+import {
+  recommendTeachers,
+  STUDENT_PERSONAS,
+  suggestQuestions,
+  type StudentPersona,
+} from '../../services/personas'
 import { createLocalProject, defaultLocalCatalog, registerLiveProject } from '../../services/projects'
-import { defaultReplayCase, resetReplay } from '../../services/replay'
-import { configureStage, stageState } from '../../services/stageState'
+import { configureStage } from '../../services/stageState'
 
-const route = useRoute()
+type SetupStep = 'student' | 'teachers' | 'question'
+
 const router = useRouter()
 
-const isLiveConfigured = Boolean(liveBaseUrl)
-const catalog = ref<Catalog | undefined>(isLiveConfigured ? undefined : defaultLocalCatalog)
-const recent = ref<Awaited<ReturnType<typeof getRecentLive>>>()
-const loadingCatalog = ref(false)
-const creating = ref(false)
-const showParams = ref(false)
-const catalogMessage = ref('')
-const formMessage = ref('')
-const errors = ref<Record<string, string>>({})
-const preset = ref('')
-const roleOverrides = ref<Record<string, Pick<RoleSnapshot, 'name' | 'expertise'>>>({})
+const catalog = ref<Catalog>(defaultLocalCatalog)
+const liveAvailable = ref(false)
+const step = ref<SetupStep>('student')
+const customStudentMode = ref(false)
+const inspectedPersona = ref<StudentPersona | null>(null)
+const selectedPersonaId = ref<string>(STUDENT_PERSONAS[0].id)
 
-const fields = reactive({
-  major: '软件工程',
-  grade: 2 as number | '',
+const config = ref<InterviewConfig>({
+  major: STUDENT_PERSONAS[0].major,
+  grade: STUDENT_PERSONAS[0].grade,
   goal: '',
-  weeklyHours: 8 as number | '',
-  maxTurns: 4 as number | '',
-  courses: '',
-  background: '',
-  constraints: '',
-})
-const selection = ref<string[]>(defaultLocalCatalog.roles.slice(0, 3).map((role) => role.id))
-
-const numberFields = [
-  { key: 'grade', label: '年级', placeholder: '选择年级' },
-  { key: 'weeklyHours', label: '每周可用时间', placeholder: '选择每周小时数' },
-  { key: 'maxTurns', label: '话轮上限', placeholder: '选择话轮上限' },
-] as const
-
-const rerun = computed(() => typeof route.query.repeat === 'string' &&
-  latestLiveSnapshot.value?.id === route.query.repeat ? latestLiveSnapshot.value : undefined)
-const hasRecent = computed(() => Boolean(recent.value?.pending || recent.value?.sessionId))
-const replayId = defaultReplayCase.snapshots[0].id
-
-const catalogWithOverrides = computed(() => {
-  const list = catalog.value?.roles ?? defaultLocalCatalog.roles
-  return list.map((role) => ({ ...role, ...roleOverrides.value[role.id] }))
+  weeklyHours: STUDENT_PERSONAS[0].weeklyHours,
+  maxTurns: 4,
+  background: STUDENT_PERSONAS[0].background,
 })
 
-const selectedRoles = computed(() => {
-  const available = catalogWithOverrides.value
-  return selection.value
-    .map((id) => available.find((role) => role.id === id))
-    .filter((role): role is RoleSnapshot => Boolean(role))
+const customBackground = ref('')
+const selectedTeacherIds = ref<string[]>([])
+const customRoles = ref<Record<string, RoleSnapshot>>({})
+const submitting = ref(false)
+const submitError = ref('')
+const questionSeedOffset = ref(0)
+
+const studentBaseRole = computed<RoleSnapshot>(() => {
+  const fromCatalog = catalog.value.roles.find((r) => r.type === 'student') ?? defaultLocalCatalog.roles[0]
+  if (customStudentMode.value) {
+    return {
+      ...fromCatalog,
+      name: '我 · 学生',
+      expertise: `${config.value.major} · 大${gradeChar(config.value.grade)}`,
+      knowledgeBoundary: customBackground.value.trim() || '本人已修课程、时间安排与真实困惑',
+    }
+  }
+  const persona = STUDENT_PERSONAS.find((p) => p.id === selectedPersonaId.value) ?? STUDENT_PERSONAS[0]
+  return {
+    ...fromCatalog,
+    name: persona.name,
+    expertise: persona.shortTag,
+    knowledgeBoundary: persona.background,
+  }
 })
+
+const selectedTeachers = computed<RoleSnapshot[]>(() => {
+  return selectedTeacherIds.value
+    .map((id) => customRoles.value[id] ?? catalog.value.roles.find((r) => r.id === id))
+    .filter((r): r is RoleSnapshot => Boolean(r && r.type === 'teacher'))
+})
+
+const seatedRoles = computed<RoleSnapshot[]>(() => {
+  const student = customRoles.value[studentBaseRole.value.id] ?? studentBaseRole.value
+  if (step.value === 'student') return [student]
+  return [student, ...selectedTeachers.value]
+})
+
+const studentContext = computed(() => {
+  if (customStudentMode.value) {
+    return {
+      major: config.value.major,
+      grade: config.value.grade,
+      weeklyHours: config.value.weeklyHours,
+      background: customBackground.value,
+      tags: [] as string[],
+    }
+  }
+  const persona = STUDENT_PERSONAS.find((p) => p.id === selectedPersonaId.value) ?? STUDENT_PERSONAS[0]
+  return {
+    major: persona.major,
+    grade: persona.grade,
+    weeklyHours: persona.weeklyHours,
+    background: persona.background,
+    tags: persona.tags,
+  }
+})
+
+const rankedTeachers = computed(() => recommendTeachers(studentContext.value, catalog.value.roles))
+
+const recommendedQuestions = computed(() => {
+  const list = suggestQuestions(studentContext.value, selectedTeachers.value)
+  if (!list.length) return []
+  const shift = questionSeedOffset.value % list.length
+  return [...list.slice(shift), ...list.slice(0, shift)]
+})
+
+const canProceedToQuestion = computed(() => selectedTeachers.value.length >= 1)
+const canStartMeeting = computed(
+  () => config.value.goal.trim().length >= 2 && selectedTeachers.value.length >= 1 && !submitting.value,
+)
+
+function gradeChar(grade: number) {
+  return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)
+}
 
 function syncStage() {
+  const cameraMode = step.value === 'student' ? 'student-third-person' : 'setup-invite'
   configureStage(
     {
       visible: true,
-      sceneKey: preset.value ? `setup:${preset.value}` : 'setup',
-      roles: selectedRoles.value.length ? selectedRoles.value : catalogWithOverrides.value.slice(0, 3),
-      catalogRoles: catalogWithOverrides.value,
-      activeRoleId: undefined,
-      editable: true,
+      sceneKey: `setup:${step.value}`,
+      cameraMode,
+      studentCallout: step.value === 'student',
+      roles: seatedRoles.value,
+      catalogRoles: catalog.value.roles,
+      activeRoleId: step.value === 'student' ? seatedRoles.value[0]?.id : undefined,
+      editable: step.value === 'teachers',
+      roleStripOpen: false,
       condensedProgress: 0,
     },
     {
-      onAddRole: addRole,
-      onRemoveRole: removeRole,
-      onSaveRole: saveRoleOverride,
+      onAddRole: addTeacher,
+      onRemoveRole: removeTeacher,
+      onSaveRole: (updated) => {
+        customRoles.value = { ...customRoles.value, [updated.id]: updated }
+      },
+      onSelectRole: (role) => {
+        if (role.type === 'student') {
+          step.value = 'student'
+          return true
+        }
+        if (step.value === 'question' && role.type === 'teacher') {
+          step.value = 'teachers'
+          return true
+        }
+        return false
+      },
     },
   )
 }
 
-function fieldOptions(fieldKey: 'grade' | 'weeklyHours' | 'maxTurns') {
-  const rule = catalog.value?.fields[fieldKey]
-  const min = Math.max(1, Math.ceil(rule?.min ?? 1))
-  const max = Math.min(fieldKey === 'weeklyHours' ? 80 : 12, Math.floor(rule?.max ?? (fieldKey === 'grade' ? 5 : 8)))
-  return Array.from({ length: Math.max(0, max - min + 1) }, (_, index) => {
-    const value = min + index
-    const label = fieldKey === 'grade' ? `大${value}年级` : fieldKey === 'weeklyHours' ? `${value} 小时 / 周` : `${value} 轮`
-    return { value, label }
-  })
+function inspectPersona(persona: StudentPersona) {
+  selectedPersonaId.value = persona.id
+  inspectedPersona.value = persona
+  applyPersonaToConfig(persona)
 }
 
-function addRole(role: RoleSnapshot) {
-  if (selection.value.includes(role.id) || selection.value.length >= 6) return
-  selection.value = [...selection.value, role.id]
-  clearField('roles')
-}
-
-function removeRole(role: RoleSnapshot) {
-  const remaining = selection.value.filter((id) => id !== role.id)
-  const remainingRoles = remaining.map((id) => catalogWithOverrides.value.find((item) => item.id === id))
-  if (remainingRoles.length < 2 ||
-    (role.type === 'student' && !remainingRoles.some((item) => item?.type === 'student')) ||
-    (role.type === 'teacher' && !remainingRoles.some((item) => item?.type === 'teacher'))) return
-  selection.value = remaining
-  clearField('roles')
-}
-
-function saveRoleOverride(role: RoleSnapshot) {
-  roleOverrides.value = {
-    ...roleOverrides.value,
-    [role.id]: { name: role.name, expertise: role.expertise },
+function applyPersonaToConfig(persona: StudentPersona) {
+  config.value = {
+    ...config.value,
+    major: persona.major,
+    grade: persona.grade,
+    weeklyHours: persona.weeklyHours,
+    courses: persona.courses,
+    background: persona.background,
   }
 }
 
-function presetRoles(roleIds: string[]) {
-  return roleIds.map((id) => catalogWithOverrides.value.find((role) => role.id === id))
-    .filter((role): role is RoleSnapshot => Boolean(role))
+function confirmPersona(persona?: StudentPersona) {
+  const target = persona ?? inspectedPersona.value ?? STUDENT_PERSONAS.find((p) => p.id === selectedPersonaId.value) ?? STUDENT_PERSONAS[0]
+  customStudentMode.value = false
+  selectedPersonaId.value = target.id
+  applyPersonaToConfig(target)
+  inspectedPersona.value = null
+  step.value = 'teachers'
 }
 
-function apply(config?: InterviewConfig, roles?: string[]) {
-  Object.assign(fields, {
-    major: config?.major ?? '软件工程',
-    grade: config?.grade ?? 2,
-    goal: config?.goal ?? '',
-    weeklyHours: config?.weeklyHours ?? 8,
-    maxTurns: config?.maxTurns ?? 4,
-    courses: config?.courses?.join('\n') ?? '',
-    background: config?.background ?? '',
-    constraints: config?.constraints?.join('\n') ?? '',
-  })
-  const available = catalog.value?.roles ?? []
-  selection.value = roles?.length ? [...roles] : available.slice(0, 3).map((role) => role.id)
-  errors.value = {}
-  formMessage.value = ''
+function openCustomStudentInput() {
+  inspectedPersona.value = null
+  customStudentMode.value = true
 }
 
-function selectPreset(id: string) {
-  preset.value = id
-  const match = catalog.value?.presets.find((item) => item.id === id)
-  if (match) apply(match.config, match.roleIds)
+function confirmCustomStudent() {
+  if (!config.value.major.trim()) config.value.major = '本科在读'
+  config.value.background = customBackground.value.trim() || undefined
+  step.value = 'teachers'
 }
 
-function openOfficialDemo() {
-  resetReplay(defaultReplayCase, true)
-  void router.push({ name: 'interview', params: { mode: 'replay', id: replayId } })
+function addTeacher(role: RoleSnapshot) {
+  if (role.type !== 'teacher') return
+  if (selectedTeacherIds.value.includes(role.id)) return
+  if (selectedTeacherIds.value.length >= 5) {
+    submitError.value = '圆桌最多邀请 5 位老师。'
+    return
+  }
+  submitError.value = ''
+  selectedTeacherIds.value = [...selectedTeacherIds.value, role.id]
 }
 
-async function loadDirectory() {
-  if (!isLiveConfigured || loadingCatalog.value || !online.value) return
-  loadingCatalog.value = true
-  catalogMessage.value = ''
+function removeTeacher(role: RoleSnapshot) {
+  selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== role.id)
+}
+
+function goToQuestionStep() {
+  if (!canProceedToQuestion.value) return
+  submitError.value = ''
+  step.value = 'question'
+}
+
+function pickSuggestedQuestion(q: string) {
+  config.value.goal = q
+  submitError.value = ''
+}
+
+async function startMeeting() {
+  submitError.value = ''
+  const roleIds = seatedRoles.value.map((r) => r.id)
+  const payloadConfig: InterviewConfig = {
+    ...config.value,
+    major: config.value.major.trim() || '本科在读',
+    goal: config.value.goal.trim(),
+    weeklyHours: Number(config.value.weeklyHours) || 8,
+    maxTurns: Number(config.value.maxTurns) || 4,
+    background: customStudentMode.value ? customBackground.value.trim() || undefined : config.value.background,
+  }
+  const errors = catalogErrors(catalog.value, payloadConfig, roleIds)
+  if (Object.keys(errors).length) {
+    submitError.value = Object.values(errors)[0]
+    return
+  }
+
+  submitting.value = true
   try {
-    const data = await getCatalog()
-    catalog.value = data
-    if (rerun.value) {
-      const roles = rerun.value.roles
-      const roleIds = [
-        roles.find((role) => role.type === 'student')?.id ?? '',
-        ...roles.filter((role) => role.type === 'teacher').map((role) => role.id),
-      ]
-      apply(rerun.value.config, roleIds)
-    } else if (recent.value?.pending) {
-      const pending = recent.value.pending.request
-      preset.value = pending.caseId ?? ''
-      apply(pending.config, pending.roleIds)
-    } else if (data.presets[0]) {
-      apply(data.presets[0].config, data.presets[0].roleIds)
-      fields.goal = ''
+    if (liveAvailable.value) {
+      const created = await createLive({ config: payloadConfig, roleIds })
+      registerLiveProject(created)
+      const targetPath = `/interviews/live/${created.id}`
+      recordLastRoundtable(targetPath)
+      await router.push({ name: 'interview', params: { mode: 'live', id: created.id } })
+      return
     }
-  } catch (error) {
-    catalogMessage.value = liveMessage(error)
+    const createdId = createLocalProject(payloadConfig, roleIds)
+    const targetPath = `/interviews/local/${createdId}`
+    recordLastRoundtable(targetPath)
+    await router.push({ name: 'interview', params: { mode: 'local', id: createdId } })
+  } catch (err) {
+    if (err instanceof LiveError && err.status >= 400 && err.status < 500) {
+      submitError.value = err.message
+    } else {
+      const createdId = createLocalProject(payloadConfig, roleIds)
+      const targetPath = `/interviews/local/${createdId}`
+      recordLastRoundtable(targetPath)
+      await router.push({ name: 'interview', params: { mode: 'local', id: createdId } })
+    }
   } finally {
-    loadingCatalog.value = false
+    submitting.value = false
   }
 }
 
-async function readRecent() {
-  if (!isLiveConfigured) return
-  try { recent.value = await getRecentLive() }
-  catch (error) { formMessage.value = liveMessage(error) }
-}
+watch([step, seatedRoles], syncStage, { deep: true, immediate: true })
 
-async function initialize() {
+onMounted(async () => {
   resetHeaderState('')
   syncStage()
-  await readRecent()
-  if (isLiveConfigured && !catalog.value) await loadDirectory()
-}
 
-function lines(value: string) {
-  const items = value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)
-  return items.length ? items : undefined
-}
-
-function clearField(key: string) {
-  if (errors.value[key]) delete errors.value[key]
-}
-
-async function focusError() {
-  const keys = Object.keys(errors.value)
-  if (!keys.length) return
-  if (keys.includes('roles')) stageState.roleStripOpen = true
-  if (keys.some((k) => k !== 'goal' && k !== 'roles')) showParams.value = true
-  await nextTick()
-  const field = document.getElementById('config-' + keys[0])
-  const disclosure = field?.closest('details')
-  if (disclosure) disclosure.open = true
-  field?.focus({ preventScroll: true })
-  field?.scrollIntoView({ block: 'center' })
-}
-
-function normalizedErrors(input: Record<string, string>) {
-  return Object.fromEntries(Object.entries(input).map(([field, message]) => {
-    const key = field.replace(/^config\./, '')
-    return [key.startsWith('roleIds') ? 'roles' : key, message]
-  }))
-}
-
-async function submit() {
-  if (!catalog.value || creating.value) return
-  if (isLiveConfigured && !online.value) return
-  formMessage.value = ''
-  const input: InterviewConfig = {
-    major: fields.major.trim(),
-    grade: fields.grade === '' ? NaN : Number(fields.grade),
-    goal: fields.goal.trim(),
-    weeklyHours: fields.weeklyHours === '' ? NaN : Number(fields.weeklyHours),
-    maxTurns: fields.maxTurns === '' ? NaN : Number(fields.maxTurns),
-    courses: lines(fields.courses),
-    background: fields.background.trim() || undefined,
-    constraints: lines(fields.constraints),
-  }
-  const roleIds = [...selection.value]
-  errors.value = catalogErrors(catalog.value, input, roleIds)
-  const validated = createSchema.safeParse({ caseId: preset.value || undefined, config: input, roleIds })
-  if (!validated.success) {
-    for (const issue of validated.error.issues) {
-      const field = issue.path[0] === 'config' ? issue.path[1] : issue.path[0] === 'roleIds' ? 'roles' : undefined
-      if (typeof field === 'string') errors.value[field] ??= '请填写有效的值。'
-    }
-  }
-  if (Object.keys(errors.value).length || !validated.success) {
-    await focusError()
-    return
-  }
-
-  if (!isLiveConfigured) {
-    const localId = createLocalProject(validated.data.config, validated.data.roleIds)
-    await router.push({ name: 'interview', params: { mode: 'local', id: localId } })
-    return
-  }
-
-  await startLive(validated.data, Boolean(rerun.value && !recent.value?.pending))
-}
-
-async function startLive(request: CreateSession, forceNew = false) {
-  if (creating.value) return
-  creating.value = true
-  formMessage.value = ''
+  if (!liveBaseUrl) return
   try {
-    const snapshot = await createLive(request, forceNew)
-    registerLiveProject(snapshot)
-    await router.push({ name: 'interview', params: { mode: 'live', id: snapshot.id } })
-  } catch (error) {
-    formMessage.value = liveMessage(error)
-    if (error instanceof LiveError) {
-      errors.value = normalizedErrors(error.fields)
-      await focusError()
-    }
-    await readRecent()
-  } finally {
-    creating.value = false
+    const liveCatalog = await getCatalog()
+    catalog.value = liveCatalog
+    liveAvailable.value = true
+    syncStage()
+  } catch {
+    liveAvailable.value = false
   }
-}
-
-async function continueRecent() {
-  if (!online.value || creating.value) return
-  if (recent.value?.pending) {
-    await startLive(recent.value.pending.request)
-  } else if (recent.value?.sessionId) {
-    await router.push({ name: 'interview', params: { mode: 'live', id: recent.value.sessionId } })
-  }
-}
-
-function onGoalKeydown(event: KeyboardEvent) {
-  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-    event.preventDefault()
-    void submit()
-  }
-}
-
-watch([selectedRoles, catalogWithOverrides, preset], syncStage, { immediate: true })
-onMounted(initialize)
-watch([foreground, online], ([active, connected]) => {
-  if (active && connected && isLiveConfigured) void initialize()
 })
 </script>
 
 <template>
-  <section class="setup-page" aria-labelledby="setup-title">
-    <div class="setup-stage">
-      <h1 id="setup-title" class="setup-heading">你想让圆桌讨论什么问题？</h1>
+  <Teleport to="#stage-top-slot">
+    <Transition name="strip-reveal">
+      <TeacherPickerStrip
+        v-if="step === 'teachers'"
+        :teachers="rankedTeachers"
+        :selected-role-ids="selectedTeacherIds"
+        @add="addTeacher"
+        @remove="removeTeacher"
+      />
+    </Transition>
+  </Teleport>
 
-      <div v-if="hasRecent && !rerun" class="setup-banner">
-        <button type="button" class="btn btn-secondary btn-block" :disabled="!online || creating" @click="continueRecent">
-          <span>{{ recent?.pending ? '重试上次提交' : '继续最近访谈' }}</span>
-          <AppIcon :icon="ArrowRight" />
+  <section class="setup-guided-sheet" :data-step="step">
+    <!-- STEP 1: Student Persona -->
+    <template v-if="step === 'student'">
+      <div class="setup-sheet-head">
+        <h1 class="setup-sheet-title">
+          {{ customStudentMode ? '填写你的个人背景' : '选择与你相似的学生画像' }}
+        </h1>
+        <button
+          v-if="customStudentMode"
+          type="button"
+          class="text-action-btn"
+          @click="customStudentMode = false"
+        >
+          <AppIcon :icon="ArrowLeft" />
+          <span>画像列表</span>
         </button>
       </div>
 
-      <p v-if="isLiveConfigured && !online" class="meta-text" role="status">网络未连接</p>
-      <p v-if="loadingCatalog" class="meta-text" role="status">正在载入角色目录…</p>
-
-      <div v-if="catalogMessage" class="notice-text">
-        <p class="field-error" role="alert">{{ catalogMessage }}</p>
-        <div>
-          <button type="button" class="btn btn-secondary" :disabled="!online" @click="loadDirectory">
-            <AppIcon :icon="Refresh" />
-            <span>重试</span>
-          </button>
-        </div>
-      </div>
-
-      <form v-if="catalog" class="setup-form" novalidate @submit.prevent="submit">
-        <div class="composer-box" :class="{ 'has-error': Boolean(errors.goal) }">
-          <label class="sr-only" for="config-goal">规划目标</label>
-          <textarea
-            id="config-goal"
-            v-model="fields.goal"
-            class="composer-textarea"
-            rows="3"
-            placeholder="输入你的学业规划困惑，例如：大二每周 8 小时，比较科研入门和工程实践"
-            :required="catalog.fields.goal.required"
-            :aria-invalid="Boolean(errors.goal)"
-            :aria-describedby="errors.goal ? 'error-goal' : undefined"
-            @input="clearField('goal')"
-            @keydown="onGoalKeydown"
-          />
-
-          <div class="composer-toolbar">
+      <Transition name="fade-slide" mode="out-in">
+        <div v-if="!customStudentMode" key="grid-mode" class="student-grid-wrap">
+          <div class="persona-grid-2col" role="list">
             <button
+              v-for="persona in STUDENT_PERSONAS"
+              :key="persona.id"
               type="button"
-              class="toolbar-chip"
-              :aria-expanded="showParams"
-              @click="showParams = !showParams"
+              role="listitem"
+              class="persona-card"
+              :class="{ 'is-selected': selectedPersonaId === persona.id }"
+              @click="inspectPersona(persona)"
             >
-              <AppIcon :icon="Sliders" />
-              <span>{{ fields.major || '专业' }} · 大{{ fields.grade || '-' }} · {{ fields.weeklyHours || '-' }}h/周</span>
-              <AppIcon :icon="showParams ? AngleUp : AngleDown" />
-            </button>
-
-            <button
-              type="submit"
-              class="send-btn"
-              :disabled="(isLiveConfigured && !online) || creating"
-              aria-label="发起圆桌"
-            >
-              <AppIcon :icon="ArrowUp" />
-            </button>
-          </div>
-        </div>
-
-        <p v-if="errors.goal" id="error-goal" class="field-error">{{ errors.goal }}</p>
-        <p v-if="errors.roles" id="error-roles" class="field-error">{{ errors.roles }}</p>
-        <p v-if="formMessage" class="field-error" role="alert">{{ formMessage }}</p>
-
-        <Transition name="params-reveal">
-          <div v-if="showParams" class="params-panel">
-            <fieldset class="form-group setup-panel" :disabled="creating">
-              <legend>个人背景</legend>
-              <div class="background-grid">
-                <div class="form-field">
-                  <label class="field-label" for="config-major">专业</label>
-                  <input
-                    id="config-major"
-                    v-model="fields.major"
-                    class="input-control"
-                    type="text"
-                    :required="catalog.fields.major.required"
-                    :aria-invalid="Boolean(errors.major)"
-                    :aria-describedby="errors.major ? 'error-major' : undefined"
-                    @input="clearField('major')"
-                  />
-                  <p v-if="errors.major" id="error-major" class="field-error">{{ errors.major }}</p>
-                </div>
-
-                <div v-for="field in numberFields" :key="field.key" class="form-field">
-                  <label class="field-label" :for="'config-' + field.key">{{ field.label }}</label>
-                  <SelectMenu
-                    :id="'config-' + field.key"
-                    v-model="fields[field.key]"
-                    :options="fieldOptions(field.key)"
-                    :placeholder="field.placeholder"
-                    :disabled="creating"
-                    :invalid="Boolean(errors[field.key])"
-                    :described-by="errors[field.key] ? 'error-' + field.key : undefined"
-                    @change="clearField(field.key)"
-                  />
-                  <p v-if="errors[field.key]" :id="'error-' + field.key" class="field-error">{{ errors[field.key] }}</p>
+              <div class="persona-card-top">
+                <img :src="avatarImage(studentBaseRole)" :alt="persona.name" class="avatar-img avatar-sm" />
+                <div class="persona-card-head">
+                  <span class="persona-card-name">{{ persona.name }}</span>
+                  <span class="persona-card-tag">{{ persona.shortTag }}</span>
                 </div>
               </div>
-
-              <details class="disclosure-block">
-                <summary>
-                  <span>补充背景</span>
-                  <AppIcon :icon="AngleDown" />
-                </summary>
-                <div class="disclosure-body">
-                  <div
-                    v-for="item in [
-                      { key: 'courses', label: '已修课程（每行一项）' },
-                      { key: 'background', label: '已有基础' },
-                      { key: 'constraints', label: '其他限制（每行一项）' },
-                    ] as const"
-                    :key="item.key"
-                    class="form-field"
-                  >
-                    <label class="field-label" :for="'config-' + item.key">{{ item.label }}</label>
-                    <textarea
-                      :id="'config-' + item.key"
-                      v-model="fields[item.key]"
-                      class="input-control"
-                      rows="2"
-                      :aria-invalid="Boolean(errors[item.key])"
-                      :aria-describedby="errors[item.key] ? 'error-' + item.key : undefined"
-                      @input="clearField(item.key)"
-                    />
-                    <p v-if="errors[item.key]" :id="'error-' + item.key" class="field-error">{{ errors[item.key] }}</p>
-                  </div>
-                </div>
-              </details>
-            </fieldset>
+              <p class="persona-card-brief">{{ persona.brief }}</p>
+            </button>
           </div>
-        </Transition>
-      </form>
 
-      <section class="starter-section" aria-label="快捷示例">
-        <div class="starter-grid">
-          <button type="button" class="starter-card starter-card-demo" @click="openOfficialDemo">
-            <span class="starter-card-top">
-              <span class="starter-avatars" aria-hidden="true">
-                <img v-for="role in defaultReplayCase.snapshots[0].roles" :key="role.id" :src="avatarImage(role)" alt="" />
-              </span>
-              <AppIcon :icon="ArrowRight" />
-            </span>
-            <span class="starter-title">{{ defaultReplayCase.title }}</span>
-            <span class="meta-text">完整演示 · 4 轮回放</span>
+          <button
+            type="button"
+            class="student-custom-bar"
+            @click="openCustomStudentInput"
+          >
+            <span class="student-custom-placeholder">可输入您的具体信息</span>
+            <AppIcon :icon="ArrowRight" />
+          </button>
+        </div>
+
+        <div v-else key="custom-mode" class="student-custom-expanded">
+          <textarea
+            v-model="customBackground"
+            class="custom-student-textarea"
+            rows="4"
+            placeholder="输入你的专业基础、已修课程、最近卡住的真实困惑…"
+          />
+
+          <div class="background-field-list">
+            <label class="bg-field-item">
+              <span>专业</span>
+              <input v-model="config.major" type="text" placeholder="例如：软件工程" />
+            </label>
+            <label class="bg-field-item">
+              <span>年级</span>
+              <select v-model.number="config.grade">
+                <option :value="1">大一</option>
+                <option :value="2">大二</option>
+                <option :value="3">大三</option>
+                <option :value="4">大四</option>
+                <option :value="5">大五</option>
+              </select>
+            </label>
+            <label class="bg-field-item">
+              <span>每周投入</span>
+              <div class="bg-hours-input">
+                <input v-model.number="config.weeklyHours" type="number" min="1" max="40" />
+                <span>小时</span>
+              </div>
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-primary setup-full-btn" @click="confirmCustomStudent">
+            <span>确认画像</span>
+            <AppIcon :icon="ArrowRight" />
+          </button>
+        </div>
+      </Transition>
+    </template>
+
+    <!-- STEP 2: Invite Teachers -->
+    <template v-else-if="step === 'teachers'">
+      <div class="setup-step-bar">
+        <button type="button" class="text-action-btn" @click="step = 'student'">
+          <AppIcon :icon="ArrowLeft" />
+          <span>重选画像</span>
+        </button>
+        <span class="setup-step-count">已入座 {{ selectedTeachers.length }} 位老师</span>
+      </div>
+
+      <div v-if="selectedTeachers.length" class="seated-teacher-chips">
+        <button
+          v-for="teacher in selectedTeachers"
+          :key="teacher.id"
+          type="button"
+          class="seated-chip"
+          @click="removeTeacher(teacher)"
+        >
+          <img
+            v-if="avatarImage(teacher)"
+            :src="avatarImage(teacher)"
+            :alt="teacher.name"
+            class="avatar-img avatar-xs"
+          />
+          <span>{{ teacher.name.split('·')[0]?.trim() }}</span>
+          <AppIcon :icon="X" />
+        </button>
+      </div>
+
+      <p v-if="submitError" class="status-text status-error">{{ submitError }}</p>
+
+      <button
+        type="button"
+        class="btn btn-primary setup-full-btn"
+        :disabled="!canProceedToQuestion"
+        @click="goToQuestionStep"
+      >
+        <span>下一步</span>
+        <AppIcon :icon="ArrowRight" />
+      </button>
+    </template>
+
+    <!-- STEP 3: Ask Question & Start Meeting -->
+    <template v-else>
+      <div class="setup-sheet-head">
+        <h1 class="setup-sheet-title">你想向老师提出哪些问题？</h1>
+        <button
+          type="button"
+          class="icon-btn"
+          aria-label="换一批推荐问题"
+          @click="questionSeedOffset += 1"
+        >
+          <AppIcon :icon="Refresh" />
+        </button>
+      </div>
+
+      <div class="suggested-questions">
+        <button
+          v-for="q in recommendedQuestions"
+          :key="q"
+          type="button"
+          class="suggested-question-pill"
+          :class="{ 'is-picked': config.goal === q }"
+          @click="pickSuggestedQuestion(q)"
+        >
+          {{ q }}
+        </button>
+      </div>
+
+      <form class="composer-box setup-question-box" @submit.prevent="startMeeting">
+        <textarea
+          v-model="config.goal"
+          class="composer-input"
+          rows="3"
+          placeholder="输入你想讨论的问题，或点击上方推荐问题"
+        />
+        <div class="composer-footer">
+          <button type="button" class="text-action-btn" @click="step = 'teachers'">
+            <AppIcon :icon="ArrowLeft" />
+            <span>调整老师 ({{ selectedTeachers.length }})</span>
           </button>
 
           <button
-            v-for="item in (catalog?.presets || []).slice(1)"
-            :key="item.id"
-            type="button"
-            class="starter-card"
-            :class="{ 'is-selected': preset === item.id }"
-            @click="selectPreset(item.id)"
+            type="submit"
+            class="btn btn-primary start-meeting-btn"
+            :disabled="!canStartMeeting"
           >
-            <span class="starter-card-top">
-              <span class="starter-avatars" aria-hidden="true">
-                <img v-for="role in presetRoles(item.roleIds)" :key="role.id" :src="avatarImage(role)" alt="" />
-              </span>
-              <AppIcon :icon="ArrowRight" />
-            </span>
-            <span class="starter-title">{{ item.title }}</span>
-            <span class="meta-text">{{ item.config.major }} · 大{{ item.config.grade }}</span>
+            <span>{{ submitting ? '正在开启…' : '开始会议' }}</span>
+            <AppIcon :icon="ArrowUp" />
           </button>
         </div>
-      </section>
-    </div>
+      </form>
+
+      <p v-if="submitError" class="status-text status-error">{{ submitError }}</p>
+    </template>
+
+    <!-- Student Persona Detail Modal -->
+    <Transition name="fade-slide">
+      <div
+        v-if="inspectedPersona"
+        class="persona-detail-backdrop"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`${inspectedPersona.name}详情`"
+        @click.self="inspectedPersona = null"
+      >
+        <div class="persona-detail-card">
+          <div class="persona-detail-head">
+            <div class="persona-card-top">
+              <img :src="avatarImage(studentBaseRole)" :alt="inspectedPersona.name" class="avatar-img avatar-md" />
+              <div class="persona-card-head">
+                <span class="persona-detail-name">{{ inspectedPersona.name }}</span>
+                <span class="persona-card-tag">{{ inspectedPersona.major }} · 大{{ gradeChar(inspectedPersona.grade) }} · 每周 {{ inspectedPersona.weeklyHours }} 小时</span>
+              </div>
+            </div>
+            <button type="button" class="icon-btn" aria-label="关闭详情" @click="inspectedPersona = null">
+              <AppIcon :icon="X" />
+            </button>
+          </div>
+
+          <div class="persona-detail-body">
+            <div class="persona-detail-block">
+              <span class="persona-detail-label">已修课程</span>
+              <div class="persona-course-row">
+                <span v-for="course in inspectedPersona.courses" :key="course" class="course-chip">{{ course }}</span>
+              </div>
+            </div>
+            <div class="persona-detail-block">
+              <span class="persona-detail-label">背景情况</span>
+              <p>{{ inspectedPersona.background }}</p>
+            </div>
+            <div class="persona-detail-block">
+              <span class="persona-detail-label">当前困惑</span>
+              <p>{{ inspectedPersona.confusion }}</p>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary setup-full-btn" @click="confirmPersona(inspectedPersona)">
+            <AppIcon :icon="Check" />
+            <span>选择此画像</span>
+          </button>
+        </div>
+      </div>
+    </Transition>
   </section>
 </template>

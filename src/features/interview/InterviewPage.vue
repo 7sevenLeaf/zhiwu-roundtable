@@ -11,6 +11,7 @@ import type { Evidence, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { headerState, setHeaderContextToggle } from '../../services/headerState'
 import { getLiveEvidence } from '../../services/live'
+import { recordLastRoundtable } from '../../services/onboarding'
 import { online } from '../../services/platform'
 import {
   advanceLocalSimulation,
@@ -119,10 +120,13 @@ function syncHeaderAndStage() {
     setHeaderContextToggle(undefined)
   }
 
+  recordLastRoundtable(`/interviews/${props.mode}/${props.id}`)
   configureStage(
     {
       visible: true,
       sceneKey: `${props.mode}:${props.id}`,
+      cameraMode: 'overview',
+      studentCallout: false,
       roles: sceneRoles.value.length ? sceneRoles.value : defaultLocalCatalog.roles.slice(0, 3),
       catalogRoles: defaultLocalCatalog.roles,
       activeRoleId: latestTurn.value?.roleId,

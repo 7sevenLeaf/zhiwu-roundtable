@@ -5,14 +5,19 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
+import type { StageCameraMode } from '../services/stageState'
 
 const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
   sceneKey?: string
+  cameraMode?: StageCameraMode
+  studentCallout?: boolean
   activeRoleId?: string
   labelsVisible?: boolean
 }>(), {
   sceneKey: 'setup',
+  cameraMode: 'overview',
+  studentCallout: false,
   labelsVisible: true,
 })
 
@@ -22,6 +27,8 @@ const emit = defineEmits<{
 
 const host = ref<HTMLElement>()
 const introSettled = ref(false)
+const calloutPoints = ref('')
+const calloutDot = ref<{ x: number; y: number } | null>(null)
 const labelElements = new Map<string, HTMLElement>()
 const lineElements = new Map<string, SVGLineElement>()
 const people = new Map<string, {
@@ -265,47 +272,64 @@ function startIntroCamera(targetAzimuth: number) {
   }
 }
 
-function startProjectSwitchCamera(key: string) {
+function cameraPoseFor(mode: StageCameraMode, sceneKey: string) {
+  const palette = paletteForKey(sceneKey)
+  if (mode === 'student-third-person') {
+    return { azimuth: Math.PI + 0.14, radius: 6.2, y: 2.65, targetY: 1.08, fov: 40 }
+  }
+  if (mode === 'setup-invite') {
+    return { azimuth: Math.PI + 0.24, radius: 8.35, y: 3.85, targetY: 0.98, fov: 38 }
+  }
+  return { azimuth: palette.azimuth, radius: 9.4, y: 5.05, targetY: 0.96, fov: 36 }
+}
+
+function tweenToCameraPose(mode: StageCameraMode, sceneKey: string, duration = 920) {
   if (!camera || !controls) return
-  const palette = paletteForKey(key)
-  tableTopMat?.color.set(palette.top)
-  centerTokenMat?.color.set(palette.token)
+  const palette = paletteForKey(sceneKey)
+  if (tableTopMat) tableTopMat.color.set(palette.top)
+  if (centerTokenMat) centerTokenMat.color.set(palette.token)
+  const pose = cameraPoseFor(mode, sceneKey)
 
   if (reducedMotion.matches) {
-    const radius = 9.4
-    camera.position.set(Math.sin(palette.azimuth) * radius, 5.05, Math.cos(palette.azimuth) * radius)
-    controls.target.set(0, 0.96, 0)
+    camera.position.set(Math.sin(pose.azimuth) * pose.radius, pose.y, Math.cos(pose.azimuth) * pose.radius)
+    controls.target.set(0, pose.targetY, 0)
+    camera.fov = pose.fov
+    camera.updateProjectionMatrix()
     controls.update()
+    introSettled.value = true
     return
   }
 
   const dx = camera.position.x - controls.target.x
   const dz = camera.position.z - controls.target.z
-  const currentRadius = Math.max(7.4, Math.hypot(dx, dz))
+  const currentRadius = Math.max(5.2, Math.hypot(dx, dz))
   const currentAzimuth = Math.atan2(dx, dz)
-  let delta = palette.azimuth - currentAzimuth
+  let delta = pose.azimuth - currentAzimuth
   while (delta > Math.PI) delta -= Math.PI * 2
   while (delta < -Math.PI) delta += Math.PI * 2
-  if (Math.abs(delta) < 0.28) delta = delta >= 0 ? 0.52 : -0.52
 
-  if (tableGroup) tableGroup.scale.setScalar(0.94)
   controls.enabled = false
   cameraTween = {
     startTime: performance.now(),
-    duration: 880,
+    duration,
     fromAzimuth: currentAzimuth,
     toAzimuth: currentAzimuth + delta,
     fromRadius: currentRadius,
-    toRadius: 9.4,
+    toRadius: pose.radius,
     fromY: camera.position.y,
-    toY: 5.05,
-    arcLift: 0.85,
+    toY: pose.y,
+    arcLift: mode === 'overview' ? 0.85 : 0.35,
     fromTargetY: controls.target.y,
-    toTargetY: 0.96,
+    toTargetY: pose.targetY,
     fromFov: camera.fov,
-    toFov: 36,
+    toFov: pose.fov,
     isIntro: false,
   }
+}
+
+function startProjectSwitchCamera(nextKey: string) {
+  if (tableGroup) tableGroup.scale.setScalar(0.95)
+  tweenToCameraPose(props.cameraMode, nextKey, 880)
 }
 
 function buildScene() {
@@ -392,7 +416,15 @@ function buildScene() {
   tableGroup.add(peopleGroup)
   syncPeople()
   resize()
-  startIntroCamera(palette.azimuth)
+  if (props.cameraMode === 'overview') {
+    startIntroCamera(palette.azimuth)
+  } else {
+    const pose = cameraPoseFor(props.cameraMode, props.sceneKey)
+    camera.position.set(Math.sin(pose.azimuth) * (pose.radius + 3.2), pose.y + 1.8, Math.cos(pose.azimuth) * (pose.radius + 3.2))
+    controls.target.set(0, pose.targetY + 0.35, 0)
+    camera.lookAt(controls.target)
+    tweenToCameraPose(props.cameraMode, props.sceneKey, 960)
+  }
 
   resizeObserver = new ResizeObserver(() => resize())
   resizeObserver.observe(host.value)
@@ -469,6 +501,29 @@ function updateLabels() {
     line.setAttribute('x2', `${item.x}`)
     line.setAttribute('y2', `${item.y + 2}`)
     line.style.visibility = item.hidden ? 'hidden' : 'visible'
+  }
+
+  if (props.studentCallout) {
+    const studentRole = props.roles.find((r) => r.type === 'student') ?? props.roles[0]
+    const studentEntry = studentRole ? people.get(studentRole.id) : undefined
+    if (studentEntry) {
+      studentEntry.group.updateWorldMatrix(true, false)
+      anchor.set(0.28, 1.48, 0)
+      studentEntry.group.localToWorld(anchor)
+      anchor.project(camera)
+      const sx = Math.min(width - 28, Math.max(28, (anchor.x * 0.5 + 0.5) * width))
+      const sy = Math.min(height - 36, Math.max(24, (-anchor.y * 0.5 + 0.5) * height))
+      const elbowX = width * 0.5
+      const elbowY = Math.min(height - 14, sy + Math.max(24, (height - sy) * 0.45))
+      calloutDot.value = { x: sx, y: sy }
+      calloutPoints.value = `${sx.toFixed(1)},${sy.toFixed(1)} ${elbowX.toFixed(1)},${elbowY.toFixed(1)} ${elbowX.toFixed(1)},${height.toFixed(1)}`
+    } else {
+      calloutDot.value = null
+      calloutPoints.value = ''
+    }
+  } else if (calloutPoints.value) {
+    calloutDot.value = null
+    calloutPoints.value = ''
   }
 }
 
@@ -562,6 +617,10 @@ function onPointerMove(event: PointerEvent) {
 
 watch(() => props.roles.map((role) => role.id).join('|'), () => syncPeople())
 watch(() => props.roles.length, () => nextTick(updateLabels))
+watch(() => props.cameraMode, (nextMode, prevMode) => {
+  if (!nextMode || nextMode === prevMode) return
+  tweenToCameraPose(nextMode, props.sceneKey, 860)
+})
 watch(() => props.sceneKey, (nextKey, prevKey) => {
   if (!nextKey || nextKey === prevKey) return
   syncPeople(true)
@@ -594,6 +653,18 @@ onUnmounted(() => {
   <div ref="host" class="roundtable-scene" role="region" aria-label="三维师生圆桌">
     <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
+      <polyline
+        v-if="studentCallout && calloutPoints"
+        class="student-callout-polyline"
+        :points="calloutPoints"
+      />
+      <circle
+        v-if="studentCallout && calloutDot"
+        class="student-callout-dot"
+        :cx="calloutDot.x"
+        :cy="calloutDot.y"
+        r="4.5"
+      />
     </svg>
     <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
       <button

@@ -6,6 +6,7 @@ import {
   triggerStageAddRole,
   triggerStageRemoveRole,
   triggerStageSaveRole,
+  triggerStageSelectRole,
 } from '../services/stageState'
 import ParticipantEditDialog from './ParticipantEditDialog.vue'
 import RoleLibrary from './RoleLibrary.vue'
@@ -48,7 +49,8 @@ function onDrop(event: DragEvent) {
   if (role) triggerStageAddRole(role)
 }
 
-function openEditor(role: RoleSnapshot) {
+function handleSelectRole(role: RoleSnapshot) {
+  if (triggerStageSelectRole(role)) return
   participantDialog.value?.open(role)
 }
 </script>
@@ -57,7 +59,10 @@ function openEditor(role: RoleSnapshot) {
   <section
     v-show="stageState.visible"
     class="persistent-roundtable"
-    :class="{ 'is-condensed': stageState.condensedProgress > 0.85 }"
+    :class="{
+      'is-condensed': stageState.condensedProgress > 0.85,
+      'is-student-focus': stageState.cameraMode === 'student-third-person',
+    }"
     :style="stageMotionStyle"
     aria-label="圆桌主舞台"
   >
@@ -85,9 +90,11 @@ function openEditor(role: RoleSnapshot) {
       <RoundtableScene
         :roles="stageState.roles"
         :scene-key="stageState.sceneKey"
+        :camera-mode="stageState.cameraMode"
+        :student-callout="stageState.studentCallout"
         :active-role-id="stageState.activeRoleId"
         :labels-visible="stageState.condensedProgress < 0.62"
-        @select="openEditor"
+        @select="handleSelectRole"
       />
     </div>
 

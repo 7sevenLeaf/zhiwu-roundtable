@@ -1,20 +1,51 @@
 <script setup lang="ts">
 import { App } from '@capacitor/app'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { AngleDown, AngleUp, Sidebar, Sliders, Users } from 'reicon-vue'
+import { Folder, Plus, Sliders } from 'reicon-vue'
 import AppIcon from './components/AppIcon.vue'
+import IntroParticles from './components/IntroParticles.vue'
 import PersistentRoundtable from './components/PersistentRoundtable.vue'
-import ProjectSidebar from './components/ProjectSidebar.vue'
 import { clearExpiredExports } from './services/exportInterview'
 import { headerState, triggerHeaderContextToggle } from './services/headerState'
+import { completeIntro, onboardingState } from './services/onboarding'
 import { closeDetail, observePlatform } from './services/platform'
-import { stageState } from './services/stageState'
 
 const route = useRoute()
 const router = useRouter()
 const mainContent = ref<HTMLElement | null>(null)
-const mobileSidebarOpen = ref(false)
+
+const showTopbar = computed(() => {
+  if (onboardingState.introActive) return false
+  return Boolean(
+    headerState.title ||
+    headerState.progressText ||
+    headerState.hasContextToggle ||
+    headerState.showProgress,
+  )
+})
+
+const showBottomNav = computed(() => {
+  if (onboardingState.introActive) return false
+  return route.name !== 'result'
+})
+
+function handleEnterFromIntro() {
+  completeIntro()
+  if (route.name !== 'setup') {
+    void router.replace({ name: 'setup' })
+  }
+}
+
+function goNewRoundtable() {
+  if (route.name === 'setup') return
+  void router.push({ name: 'setup' })
+}
+
+function goProjects() {
+  if (route.name === 'projects') return
+  void router.push({ name: 'projects' })
+}
 
 onMounted(() => {
   void clearExpiredExports()
@@ -30,7 +61,6 @@ onMounted(() => {
 watch(
   () => route.path,
   () => {
-    mobileSidebarOpen.value = false
     mainContent.value?.focus({ preventScroll: true })
   },
   { flush: 'post' },
@@ -39,39 +69,17 @@ watch(
 
 <template>
   <div class="mobile-viewport-bg">
-    <div class="mobile-app-shell">
-      <ProjectSidebar
-        :mobile-open="mobileSidebarOpen"
-        @close-mobile="mobileSidebarOpen = false"
-      />
+    <div class="mobile-app-shell" :class="{ 'has-bottom-nav': showBottomNav }">
+      <Transition name="intro-fade">
+        <IntroParticles v-if="onboardingState.introActive" @enter="handleEnterFromIntro" />
+      </Transition>
 
-      <header class="workspace-topbar">
+      <header v-if="showTopbar" class="workspace-topbar">
         <div class="topbar-left">
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="打开项目列表"
-            @click="mobileSidebarOpen = true"
-          >
-            <AppIcon :icon="Sidebar" />
-          </button>
           <span v-if="headerState.title" class="topbar-title">{{ headerState.title }}</span>
         </div>
 
         <div class="topbar-right">
-          <button
-            v-if="stageState.visible && stageState.editable"
-            type="button"
-            class="topbar-pill-btn"
-            data-role-strip-toggle
-            :aria-expanded="stageState.roleStripOpen"
-            @click="stageState.roleStripOpen = !stageState.roleStripOpen"
-          >
-            <AppIcon :icon="Users" />
-            <span>{{ stageState.roles.length }} 人</span>
-            <AppIcon :icon="stageState.roleStripOpen ? AngleUp : AngleDown" />
-          </button>
-
           <span v-if="headerState.progressText" class="accent-value" style="font-size: 14px">
             {{ headerState.progressText }}
           </span>
@@ -101,11 +109,35 @@ watch(
         </div>
       </header>
 
-      <PersistentRoundtable />
+      <div id="stage-top-slot" class="stage-top-slot" />
+
+      <PersistentRoundtable v-if="!onboardingState.introActive" />
 
       <main ref="mainContent" class="workspace-content" tabindex="-1">
         <RouterView />
       </main>
+
+      <nav v-if="showBottomNav" class="mobile-bottom-nav" aria-label="主导航">
+        <button
+          type="button"
+          class="bottom-nav-icon-btn"
+          :class="{ 'is-active': route.name === 'setup' }"
+          aria-label="新建圆桌"
+          @click="goNewRoundtable"
+        >
+          <AppIcon :icon="Plus" />
+        </button>
+
+        <button
+          type="button"
+          class="bottom-nav-icon-btn"
+          :class="{ 'is-active': route.name === 'projects' }"
+          aria-label="项目列表"
+          @click="goProjects"
+        >
+          <AppIcon :icon="Folder" />
+        </button>
+      </nav>
     </div>
   </div>
 </template>

@@ -2,10 +2,13 @@ import { reactive } from 'vue'
 import type { RoleSnapshot } from '../domain/interview'
 import { defaultLocalCatalog } from './projects'
 
+export type StageCameraMode = 'student-third-person' | 'setup-invite' | 'overview'
+
 interface StageHandlers {
   onAddRole?: (role: RoleSnapshot) => void
   onRemoveRole?: (role: RoleSnapshot) => void
   onSaveRole?: (role: RoleSnapshot) => void
+  onSelectRole?: (role: RoleSnapshot) => boolean | void
 }
 
 let handlers: StageHandlers = {}
@@ -13,10 +16,12 @@ let handlers: StageHandlers = {}
 export const stageState = reactive({
   visible: true,
   sceneKey: 'setup',
-  roles: defaultLocalCatalog.roles.slice(0, 3) as RoleSnapshot[],
+  cameraMode: 'student-third-person' as StageCameraMode,
+  studentCallout: false,
+  roles: defaultLocalCatalog.roles.slice(0, 1) as RoleSnapshot[],
   catalogRoles: defaultLocalCatalog.roles as RoleSnapshot[],
   activeRoleId: undefined as string | undefined,
-  editable: true,
+  editable: false,
   roleStripOpen: false,
   condensedProgress: 0,
 })
@@ -28,6 +33,8 @@ export function configureStage(
   const keyChanged = options.sceneKey !== undefined && options.sceneKey !== stageState.sceneKey
   if (options.visible !== undefined) stageState.visible = options.visible
   if (options.sceneKey !== undefined) stageState.sceneKey = options.sceneKey
+  if (options.cameraMode !== undefined) stageState.cameraMode = options.cameraMode
+  if (options.studentCallout !== undefined) stageState.studentCallout = options.studentCallout
   if (options.roles !== undefined) stageState.roles = options.roles
   if (options.catalogRoles !== undefined) stageState.catalogRoles = options.catalogRoles
   stageState.activeRoleId = options.activeRoleId
@@ -51,4 +58,8 @@ export function triggerStageRemoveRole(role: RoleSnapshot) {
 
 export function triggerStageSaveRole(role: RoleSnapshot) {
   handlers.onSaveRole?.(role)
+}
+
+export function triggerStageSelectRole(role: RoleSnapshot): boolean {
+  return Boolean(handlers.onSelectRole?.(role))
 }
