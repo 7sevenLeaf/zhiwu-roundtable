@@ -43,6 +43,16 @@ export function closeDetail() {
     dialog.close()
     return true
   }
+  const transcriptClose = document.querySelector<HTMLButtonElement>('[data-transcript-close]')
+  if (transcriptClose) {
+    transcriptClose.click()
+    return true
+  }
+  const roleDrawerClose = document.querySelector<HTMLButtonElement>('[data-role-drawer-close]')
+  if (roleDrawerClose) {
+    roleDrawerClose.click()
+    return true
+  }
   const sidebarClose = document.querySelector<HTMLButtonElement>('[data-sidebar-close]')
   if (sidebarClose) {
     sidebarClose.click()

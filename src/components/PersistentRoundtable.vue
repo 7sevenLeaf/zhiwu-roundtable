@@ -4,6 +4,7 @@ import type { RoleSnapshot } from '../domain/interview'
 import {
   stageState,
   triggerStageAddRole,
+  triggerStageBubbleClick,
   triggerStageRemoveRole,
   triggerStageSaveRole,
   triggerStageSelectRole,
@@ -93,8 +94,13 @@ function handleSelectRole(role: RoleSnapshot) {
         :camera-mode="stageState.cameraMode"
         :student-callout="stageState.studentCallout"
         :active-role-id="stageState.activeRoleId"
+        :thinking-role-id="stageState.thinkingRoleId"
+        :link-from-role-id="stageState.linkFromRoleId"
+        :link-to-role-id="stageState.linkToRoleId"
+        :speech-bubble="stageState.speechBubble"
         :labels-visible="stageState.condensedProgress < 0.62"
         @select="handleSelectRole"
+        @bubble-click="triggerStageBubbleClick"
       />
     </div>
 

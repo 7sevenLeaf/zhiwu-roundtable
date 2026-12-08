@@ -5,7 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
-import type { StageCameraMode } from '../services/stageState'
+import type { StageCameraMode, StageSpeechBubble } from '../services/stageState'
+import MetaballLoader from './MetaballLoader.vue'
 
 const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
@@ -13,20 +14,28 @@ const props = withDefaults(defineProps<{
   cameraMode?: StageCameraMode
   studentCallout?: boolean
   activeRoleId?: string
+  thinkingRoleId?: string
+  linkFromRoleId?: string
+  linkToRoleId?: string
+  speechBubble?: StageSpeechBubble | null
   labelsVisible?: boolean
 }>(), {
   sceneKey: 'setup',
   cameraMode: 'overview',
   studentCallout: false,
+  speechBubble: null,
   labelsVisible: true,
 })
 
 const emit = defineEmits<{
   select: [role: RoleSnapshot]
+  bubbleClick: [bubble: StageSpeechBubble]
 }>()
 
 const host = ref<HTMLElement>()
 const introSettled = ref(false)
+const bubbleEl = ref<HTMLElement>()
+const thinkingEl = ref<HTMLElement>()
 const labelElements = new Map<string, HTMLElement>()
 const lineElements = new Map<string, SVGLineElement>()
 const people = new Map<string, {
@@ -62,6 +71,9 @@ let tableGroup: THREE.Group
 let tableTopMat: THREE.MeshStandardMaterial
 let centerTokenMat: THREE.MeshStandardMaterial
 let peopleGroup: THREE.Group
+let arcMesh: THREE.Mesh | null = null
+let arcMaterial: THREE.MeshBasicMaterial | null = null
+let arcTriggerTime = 0
 let resizeObserver: ResizeObserver | undefined
 let frameId = 0
 let cameraTween: CameraTween | null = null
@@ -504,6 +516,68 @@ function updateLabels() {
     line.setAttribute('y2', `${item.y + 2}`)
     line.style.visibility = item.hidden ? 'hidden' : 'visible'
   }
+
+  // Position live 1-round speech bubble next to active speaking character's head
+  if (bubbleEl.value && props.speechBubble) {
+    const speaker = placed.find((p) => p.roleId === props.speechBubble?.roleId)
+    if (speaker && !speaker.hidden && props.labelsVisible) {
+      const bubbleWidth = Math.min(228, width - 28)
+      const preferRight = speaker.headX < width * 0.56
+      const rawLeft = preferRight ? speaker.headX + 16 : speaker.headX - bubbleWidth - 16
+      const clampedLeft = Math.min(width - bubbleWidth - 14, Math.max(14, rawLeft))
+      const clampedTop = Math.min(height - 230, Math.max(66, speaker.headY - 46))
+      bubbleEl.value.style.left = `${clampedLeft}px`
+      bubbleEl.value.style.top = `${clampedTop}px`
+      bubbleEl.value.style.visibility = 'visible'
+      bubbleEl.value.dataset.side = preferRight ? 'right' : 'left'
+    } else {
+      bubbleEl.value.style.visibility = 'hidden'
+    }
+  }
+
+  // Position compact MetaballLoader above thinking teacher's head
+  if (thinkingEl.value && props.thinkingRoleId) {
+    const thinker = placed.find((p) => p.roleId === props.thinkingRoleId)
+    if (thinker && !thinker.hidden && props.labelsVisible) {
+      thinkingEl.value.style.left = `${Math.min(width - 28, Math.max(28, thinker.headX))}px`
+      thinkingEl.value.style.top = `${Math.max(48, thinker.headY - 62)}px`
+      thinkingEl.value.style.visibility = 'visible'
+    } else {
+      thinkingEl.value.style.visibility = 'hidden'
+    }
+  }
+}
+
+function rebuildCollaborationArc() {
+  if (!tableGroup) return
+  if (arcMesh) {
+    tableGroup.remove(arcMesh)
+    arcMesh.geometry.dispose()
+    arcMesh = null
+  }
+  if (!props.linkFromRoleId || !props.linkToRoleId || props.linkFromRoleId === props.linkToRoleId) return
+  const fromEntry = people.get(props.linkFromRoleId)
+  const toEntry = people.get(props.linkToRoleId)
+  if (!fromEntry || !toEntry) return
+
+  const start = fromEntry.group.position.clone().setY(1.38)
+  const end = toEntry.group.position.clone().setY(1.38)
+  const mid = start.clone().add(end).multiplyScalar(0.5)
+  mid.y = 2.08
+
+  const curve = new THREE.QuadraticBezierCurve3(start, mid, end)
+  const geom = new THREE.TubeGeometry(curve, 28, 0.022, 8, false)
+  if (!arcMaterial) {
+    arcMaterial = new THREE.MeshBasicMaterial({
+      color: '#0071e3',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  }
+  arcMesh = new THREE.Mesh(geom, arcMaterial)
+  tableGroup.add(arcMesh)
+  arcTriggerTime = performance.now()
 }
 
 function animate(time: number) {
@@ -541,6 +615,13 @@ function animate(time: number) {
 
   if (tableGroup && Math.abs(tableGroup.scale.x - 1) > 0.001) {
     tableGroup.scale.lerp(new THREE.Vector3(1, 1, 1), 0.1)
+  }
+
+  if (arcMesh && arcMaterial) {
+    const age = (time - arcTriggerTime) / 1000
+    if (age < 0.25) arcMaterial.opacity = (age / 0.25) * 0.72
+    else if (age < 1.9) arcMaterial.opacity = Math.max(0, 0.72 * (1 - (age - 0.25) / 1.65))
+    else arcMaterial.opacity = 0
   }
 
   people.forEach((entry, roleId) => {
@@ -594,8 +675,12 @@ function onPointerMove(event: PointerEvent) {
   renderer.domElement.style.cursor = roleAt(event) ? 'pointer' : 'grab'
 }
 
-watch(() => props.roles.map((role) => role.id).join('|'), () => syncPeople())
+watch(() => props.roles.map((role) => role.id).join('|'), () => {
+  syncPeople()
+  rebuildCollaborationArc()
+})
 watch(() => props.roles.length, () => nextTick(updateLabels))
+watch(() => [props.linkFromRoleId, props.linkToRoleId], () => rebuildCollaborationArc())
 watch(() => props.cameraMode, (nextMode, prevMode) => {
   if (!nextMode || nextMode === prevMode) return
   tweenToCameraPose(nextMode, props.sceneKey, 860)
@@ -648,6 +733,32 @@ onUnmounted(() => {
         <span v-else class="avatar-circle avatar-xs avatar-teacher-a" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
         <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
       </button>
+
+      <div
+        v-if="thinkingRoleId"
+        ref="thinkingEl"
+        class="roundtable-thinking-orb"
+        aria-label="正在思考"
+      >
+        <MetaballLoader :size="36" :speed="1.3" />
+      </div>
+
+      <Transition name="bubble-pop">
+        <button
+          v-if="speechBubble"
+          :key="speechBubble.turnId"
+          ref="bubbleEl"
+          type="button"
+          class="roundtable-speech-bubble liquid-glass"
+          @click="emit('bubbleClick', speechBubble)"
+        >
+          <span class="rt-bubble-head">
+            <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
+            <span class="rt-bubble-seq">第 {{ speechBubble.seq }} 轮</span>
+          </span>
+          <span class="rt-bubble-text">{{ speechBubble.text }}</span>
+        </button>
+      </Transition>
     </div>
   </div>
 </template>

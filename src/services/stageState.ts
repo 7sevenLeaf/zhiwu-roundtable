@@ -4,11 +4,20 @@ import { defaultLocalCatalog } from './projects'
 
 export type StageCameraMode = 'student-third-person' | 'setup-invite' | 'overview'
 
+export interface StageSpeechBubble {
+  roleId: string
+  roleName: string
+  text: string
+  seq: number
+  turnId: string
+}
+
 interface StageHandlers {
   onAddRole?: (role: RoleSnapshot) => void
   onRemoveRole?: (role: RoleSnapshot) => void
   onSaveRole?: (role: RoleSnapshot) => void
   onSelectRole?: (role: RoleSnapshot) => boolean | void
+  onBubbleClick?: (bubble: StageSpeechBubble) => void
 }
 
 let handlers: StageHandlers = {}
@@ -21,6 +30,10 @@ export const stageState = reactive({
   roles: defaultLocalCatalog.roles.slice(0, 1) as RoleSnapshot[],
   catalogRoles: defaultLocalCatalog.roles as RoleSnapshot[],
   activeRoleId: undefined as string | undefined,
+  thinkingRoleId: undefined as string | undefined,
+  linkFromRoleId: undefined as string | undefined,
+  linkToRoleId: undefined as string | undefined,
+  speechBubble: null as StageSpeechBubble | null,
   editable: false,
   roleStripOpen: false,
   condensedProgress: 0,
@@ -38,6 +51,10 @@ export function configureStage(
   if (options.roles !== undefined) stageState.roles = options.roles
   if (options.catalogRoles !== undefined) stageState.catalogRoles = options.catalogRoles
   stageState.activeRoleId = options.activeRoleId
+  stageState.thinkingRoleId = options.thinkingRoleId
+  stageState.linkFromRoleId = options.linkFromRoleId
+  stageState.linkToRoleId = options.linkToRoleId
+  stageState.speechBubble = options.speechBubble ?? null
   if (options.editable !== undefined) {
     stageState.editable = options.editable
     if (!options.editable) stageState.roleStripOpen = false
@@ -62,4 +79,8 @@ export function triggerStageSaveRole(role: RoleSnapshot) {
 
 export function triggerStageSelectRole(role: RoleSnapshot): boolean {
   return Boolean(handlers.onSelectRole?.(role))
+}
+
+export function triggerStageBubbleClick(bubble: StageSpeechBubble) {
+  handlers.onBubbleClick?.(bubble)
 }
