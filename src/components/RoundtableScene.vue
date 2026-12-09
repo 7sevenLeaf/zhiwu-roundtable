@@ -68,10 +68,7 @@ interface CharacterRig {
   rightArm: THREE.Group
   leftForearm: THREE.Group
   rightForearm: THREE.Group
-  ringMaterial: THREE.MeshBasicMaterial
-  auraMaterial: THREE.MeshBasicMaterial
   phase: number
-  enterProgress: number
   enteredAt: number
   blinkTimer: number
   lookYaw: number
@@ -101,14 +98,7 @@ let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
-let tableGroup: THREE.Group
-let centerRingMat: THREE.MeshStandardMaterial
 let peopleGroup: THREE.Group
-let arcMesh: THREE.Mesh | null = null
-let arcMaterial: THREE.MeshBasicMaterial | null = null
-let arcOrb: THREE.Mesh | null = null
-let arcCurve: THREE.QuadraticBezierCurve3 | null = null
-let arcTriggerTime = 0
 let resizeObserver: ResizeObserver | undefined
 let frameId = 0
 let cameraTween: CameraTween | null = null
@@ -118,8 +108,6 @@ const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 const anchor = new THREE.Vector3()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-
-const TABLE_AZIMUTHS = [0.68, 1.32, 2.02, -0.66, -1.28]
 
 // Realistic architectural studio wardrobe palettes (muted modern tailoring)
 const STUDENT_WARDROBE = {
@@ -505,11 +493,11 @@ function createRealisticTable(): THREE.Group {
   const topMat = new THREE.MeshPhysicalMaterial({
     map: walnut.map,
     bumpMap: walnut.bumpMap,
-    bumpScale: 0.006,
+    bumpScale: 0.0012,
     roughnessMap: walnut.roughnessMap,
     roughness: 0.42,
     metalness: 0.04,
-    clearcoat: 0.52,
+    clearcoat: 0.16,
     clearcoatRoughness: 0.22,
     envMapIntensity: 1.15,
   })
@@ -522,70 +510,31 @@ function createRealisticTable(): THREE.Group {
   })
 
   // Walnut round conference table (refined chamfered edge)
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.44, 0.065, 72), topMat)
-  top.position.y = 0.75
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.99, 0.982, 0.038, 72), topMat)
+  top.position.y = 0.764
   top.castShadow = true
   top.receiveShadow = true
   group.add(top)
 
   // Architectural brushed gunmetal tapered pedestal
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.32, 0.69, 40), metalBaseMat)
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.21, 0.71, 40), metalBaseMat)
   column.position.y = 0.37
   column.castShadow = true
   group.add(column)
 
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.66, 0.045, 48), metalBaseMat)
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.43, 0.045, 48), metalBaseMat)
   foot.position.y = 0.022
   foot.receiveShadow = true
   group.add(foot)
-
-  // Recessed brushed-aluminum & physical-glass center roundtable hub
-  const hubBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.26, 0.014, 48),
-    new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.2, metalness: 0.78 }),
-  )
-  hubBase.position.y = 0.788
-  group.add(hubBase)
-
-  centerRingMat = new THREE.MeshStandardMaterial({
-    color: '#0071e3',
-    emissive: '#0071e3',
-    emissiveIntensity: 0.32,
-    roughness: 0.16,
-  })
-  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.011, 14, 48), centerRingMat)
-  hubRing.rotation.x = Math.PI / 2
-  hubRing.position.y = 0.796
-  group.add(hubRing)
-
-  // Suspended modern architectural ring pendant lamp above the table
-  const pendantMat = new THREE.MeshStandardMaterial({ color: '#26292f', roughness: 0.3, metalness: 0.85 })
-  const pendantRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.022, 16, 64), pendantMat)
-  pendantRing.rotation.x = Math.PI / 2
-  pendantRing.position.y = 3.15
-  group.add(pendantRing)
-
-  const pendantGlow = new THREE.Mesh(
-    new THREE.TorusGeometry(0.92, 0.014, 12, 64),
-    new THREE.MeshBasicMaterial({ color: '#fff8ec' }),
-  )
-  pendantGlow.rotation.x = Math.PI / 2
-  pendantGlow.position.y = 3.132
-  group.add(pendantGlow)
-
-  for (const ang of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
-    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 2.2, 6), pendantMat)
-    wire.position.set(Math.cos(ang) * 0.92, 4.25, Math.sin(ang) * 0.92)
-    group.add(wire)
-  }
 
   return group
 }
 
 // Realistic adult human proportions (non-cartoon: natural head-to-shoulder ratio, tailored silhouette, ergonomic chair)
 function createRealisticPerson(role: RoleSnapshot, index: number, total: number): CharacterRig {
-  const angle = (index / Math.max(total, 1)) * Math.PI * 2
-  const seatRadius = 1.88
+  // Keep one place open for the viewer as participants join the table.
+  const angle = ((index + 1) / (total + 1)) * Math.PI * 2
+  const seatRadius = 1.26
   const seatPos = new THREE.Vector3(Math.sin(angle) * seatRadius, 0, Math.cos(angle) * seatRadius)
   const baseRotY = Math.atan2(-seatPos.x, -seatPos.z)
 
@@ -643,8 +592,7 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
 
   // --- Realistic Tailored Upper Torso ---
   const torso = new THREE.Group()
-  torso.position.set(0, 0.72, -0.02)
-  torso.scale.setScalar(1.24)
+  torso.position.set(0, 0.54, -0.055)
   group.add(torso)
 
   const outerMat = new THREE.MeshPhysicalMaterial({
@@ -827,12 +775,12 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   const rightLimb = buildArm(1)
 
   // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
-  if (role.type === 'student' || index % 2 === 0) {
+  if (role.type === 'teacher' && index % 2 === 0) {
     const laptopBase = new THREE.Mesh(
       new RoundedBoxGeometry(0.32, 0.01, 0.22, 2, 0.003),
       new THREE.MeshStandardMaterial({ color: '#c8cdd4', metalness: 0.84, roughness: 0.24 }),
     )
-    laptopBase.position.set(-0.04, 0.788, 0.92)
+    laptopBase.position.set(-0.04, 0.788, 0.47)
     laptopBase.castShadow = true
     group.add(laptopBase)
 
@@ -840,7 +788,7 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
       new RoundedBoxGeometry(0.32, 0.21, 0.008, 2, 0.003),
       new THREE.MeshStandardMaterial({ color: '#bfc5cd', metalness: 0.86, roughness: 0.22 }),
     )
-    laptopLid.position.set(-0.04, 0.885, 1.04)
+    laptopLid.position.set(-0.04, 0.892, 0.58)
     laptopLid.rotation.x = -0.22
     laptopLid.castShadow = true
     group.add(laptopLid)
@@ -849,7 +797,7 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
       new RoundedBoxGeometry(0.28, 0.016, 0.2, 2, 0.004),
       new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.78 }),
     )
-    notebook.position.set(-0.04, 0.792, 0.94)
+    notebook.position.set(-0.04, 0.791, 0.46)
     notebook.rotation.y = 0.06
     notebook.receiveShadow = true
     group.add(notebook)
@@ -860,7 +808,7 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
     )
     pen.rotation.z = Math.PI / 2
     pen.rotation.y = 0.32
-    pen.position.set(0.08, 0.805, 0.94)
+    pen.position.set(0.015, 0.805, 0.46)
     group.add(pen)
   }
 
@@ -877,29 +825,8 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
       envMapIntensity: 1.4,
     }),
   )
-  glassCup.position.set(0.22, 0.828, 0.9)
+  glassCup.position.set(0.22, 0.829, 0.49)
   group.add(glassCup)
-
-  // Subtle floor focus ring & understated emotion aura
-  const ringMaterial = new THREE.MeshBasicMaterial({
-    color: '#0071e3',
-    transparent: true,
-    opacity: 0.14,
-  })
-  const floorRing = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.45, 36), ringMaterial)
-  floorRing.rotation.x = -Math.PI / 2
-  floorRing.position.set(0, 0.025, -0.05)
-  group.add(floorRing)
-
-  const auraMaterial = new THREE.MeshBasicMaterial({
-    color: '#5fb2f2',
-    transparent: true,
-    opacity: 0,
-  })
-  const emotionAura = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.56, 36), auraMaterial)
-  emotionAura.rotation.x = -Math.PI / 2
-  emotionAura.position.set(0, 0.024, -0.05)
-  group.add(emotionAura)
 
   return {
     group,
@@ -916,10 +843,7 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
     rightArm: rightLimb.shoulder,
     leftForearm: leftLimb.forearm,
     rightForearm: rightLimb.forearm,
-    ringMaterial,
-    auraMaterial,
     phase: index * 1.45,
-    enterProgress: 0,
     enteredAt: performance.now(),
     blinkTimer: 2 + (index % 3) * 1.1,
     lookYaw: 0,
@@ -946,11 +870,9 @@ function rebuildPeople() {
 
   props.roles.forEach((role, index) => {
     const rig = createRealisticPerson(role, index, props.roles.length)
-    rig.group.scale.setScalar(0.01)
     peopleGroup.add(rig.group)
     people.set(role.id, rig)
   })
-  rebuildCollaborationArc()
 }
 
 function currentAzimuth() {
@@ -958,16 +880,16 @@ function currentAzimuth() {
 }
 
 function cameraPresetForMode(mode: StageCameraMode) {
+  const aspect = camera?.aspect || 0.5
+  const fov = 46
+  const halfWidth = mode === 'student-third-person' ? 1.1 : 1.58
+  const radius = Math.max(3.5, halfWidth / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect) + 0.25)
   if (mode === 'student-third-person') {
-    return { azimuth: 0.14, radius: 5.9, y: 2.85, targetY: 0.96, fov: 42 }
+    const studentIndex = props.roles.findIndex(role => role.type === 'student')
+    const seatAngle = (Math.max(0, studentIndex) + 1) * Math.PI * 2 / (props.roles.length + 1)
+    return { azimuth: seatAngle + 0.58, radius, y: 1.68, targetY: 1.02, fov }
   }
-  if (mode === 'setup-invite') {
-    return { azimuth: 0.34, radius: 6.6, y: 3.35, targetY: 1.05, fov: 44 }
-  }
-  const az = props.sceneKey === 'setup'
-    ? TABLE_AZIMUTHS[0]
-    : TABLE_AZIMUTHS[1 + (hashKey(props.sceneKey) % (TABLE_AZIMUTHS.length - 1))]
-  return { azimuth: az, radius: 6.45, y: 3.2, targetY: 1.02, fov: 43 }
+  return { azimuth: 0, radius, y: 1.65, targetY: 1.02, fov }
 }
 
 function startCameraTransition(duration = 1050, isIntro = false) {
@@ -1066,8 +988,7 @@ function updateLabels() {
   for (const role of props.roles) {
     const rig = people.get(role.id)
     if (!rig) continue
-    anchor.copy(rig.group.position)
-    anchor.y = 1.66
+    rig.head.localToWorld(anchor.set(0, 0.17, 0))
     anchor.project(camera)
     const headX = (anchor.x * 0.5 + 0.5) * width
     const headY = (-anchor.y * 0.5 + 0.5) * height
@@ -1107,7 +1028,8 @@ function updateLabels() {
       const preferRight = speaker.headX < width * 0.56
       const rawLeft = preferRight ? speaker.headX + 18 : speaker.headX - bubbleWidth - 18
       const clampedLeft = Math.min(width - bubbleWidth - 14, Math.max(14, rawLeft))
-      const clampedTop = Math.min(height - 230, Math.max(66, speaker.headY - 46))
+      const highestHead = Math.min(...placed.filter(person => !person.hidden).map(person => person.headY))
+      const clampedTop = Math.max(66, highestHead - bubbleEl.value.offsetHeight - 56)
       bubbleEl.value.style.left = `${clampedLeft}px`
       bubbleEl.value.style.top = `${clampedTop}px`
       bubbleEl.value.style.visibility = 'visible'
@@ -1130,50 +1052,6 @@ function updateLabels() {
       thinkingEl.value.style.visibility = 'hidden'
     }
   }
-}
-
-function rebuildCollaborationArc() {
-  if (!tableGroup) return
-  if (arcMesh) {
-    tableGroup.remove(arcMesh)
-    arcMesh.geometry.dispose()
-    arcMesh = null
-  }
-  if (arcOrb) {
-    tableGroup.remove(arcOrb)
-    arcOrb.geometry.dispose()
-    arcOrb = null
-  }
-  arcCurve = null
-  if (!props.linkFromRoleId || !props.linkToRoleId || props.linkFromRoleId === props.linkToRoleId) return
-  const fromEntry = people.get(props.linkFromRoleId)
-  const toEntry = people.get(props.linkToRoleId)
-  if (!fromEntry || !toEntry) return
-
-  const start = fromEntry.seatPos.clone().setY(1.32)
-  const end = toEntry.seatPos.clone().setY(1.32)
-  const mid = start.clone().add(end).multiplyScalar(0.5)
-  mid.y = 1.92
-
-  arcCurve = new THREE.QuadraticBezierCurve3(start, mid, end)
-  const geom = new THREE.TubeGeometry(arcCurve, 32, 0.014, 8, false)
-  if (!arcMaterial) {
-    arcMaterial = new THREE.MeshBasicMaterial({
-      color: '#4ea3f8',
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    })
-  }
-  arcMesh = new THREE.Mesh(geom, arcMaterial)
-  tableGroup.add(arcMesh)
-
-  arcOrb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.042, 12, 10),
-    new THREE.MeshBasicMaterial({ color: '#9ed6ff', transparent: true, opacity: 0.85 }),
-  )
-  tableGroup.add(arcOrb)
-  arcTriggerTime = performance.now()
 }
 
 function resolveAction(roleId: string, rig: CharacterRig, now: number): CharacterAction {
@@ -1226,30 +1104,8 @@ function animate(time: number) {
     controls.update()
   }
 
-  if (centerRingMat) {
-    const targetEmissive = props.activeRoleId ? 0.48 + Math.sin(time * 0.005) * 0.14 : 0.22
-    centerRingMat.emissiveIntensity += (targetEmissive - centerRingMat.emissiveIntensity) * 0.08
-  }
-
-  if (arcMesh && arcMaterial && arcOrb && arcCurve) {
-    const age = (time - arcTriggerTime) / 1000
-    if (age < 0.25) arcMaterial.opacity = (age / 0.25) * 0.55
-    else if (age < 2.2) arcMaterial.opacity = Math.max(0, 0.55 * (1 - (age - 0.25) / 1.95))
-    else arcMaterial.opacity = 0
-
-    const orbT = Math.min(1, age / 1.35)
-    arcCurve.getPoint(orbT, arcOrb.position)
-    arcOrb.visible = age < 1.5
-  }
-
   const tSec = time * 0.001
   for (const [roleId, rig] of people) {
-    if (rig.enterProgress < 1) {
-      rig.enterProgress = Math.min(1, rig.enterProgress + 0.065)
-      const s = 1 - Math.pow(1 - rig.enterProgress, 3)
-      rig.group.scale.setScalar(0.01 + s * 0.99)
-    }
-
     const action = resolveAction(roleId, rig, time)
     const emotion = props.roleEmotions[roleId] ?? 'neutral'
     const p = tSec + rig.phase
@@ -1344,15 +1200,10 @@ function animate(time: number) {
     rig.leftArm.rotation.z += (lArmZ - rig.leftArm.rotation.z) * 0.14
     rig.rightArm.rotation.z += (rArmZ - rig.rightArm.rotation.z) * 0.14
     rig.mouth.scale.y += (mouthScaleY - rig.mouth.scale.y) * 0.24
+    if (emotion === 'curious' || emotion === 'inspired') browLift += 0.003
     rig.leftBrow.position.y = 0.048 + browLift
     rig.rightBrow.position.y = 0.048 + browLift
 
-    const isActive = props.activeRoleId === roleId || props.thinkingRoleId === roleId
-    const targetRing = isActive ? 0.52 + Math.sin(p * 4.2) * 0.16 : 0.1
-    rig.ringMaterial.opacity += (targetRing - rig.ringMaterial.opacity) * 0.12
-
-    const targetAura = emotion === 'inspired' ? 0.26 + Math.sin(p * 3.5) * 0.1 : emotion === 'warm' ? 0.15 : 0
-    rig.auraMaterial.opacity += (targetAura - rig.auraMaterial.opacity) * 0.1
   }
 
   renderer.render(scene, camera)
@@ -1408,7 +1259,7 @@ onMounted(() => {
   scene.fog = new THREE.FogExp2('#e9edf2', 0.024)
   scene.add(createSkyDome())
 
-  camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60)
+  camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 60)
   const preset = cameraPresetForMode(props.cameraMode)
   camera.position.set(Math.sin(preset.azimuth) * preset.radius, preset.y, Math.cos(preset.azimuth) * preset.radius)
 
@@ -1465,8 +1316,7 @@ onMounted(() => {
   scene.add(tableBounce)
 
   scene.add(createRealisticStudio())
-  tableGroup = createRealisticTable()
-  scene.add(tableGroup)
+  scene.add(createRealisticTable())
 
   peopleGroup = new THREE.Group()
   scene.add(peopleGroup)
@@ -1497,10 +1347,6 @@ watch(() => props.flyInToken, (val, prev) => {
   if (val && val !== prev) {
     startCinematicFlyIn()
   }
-})
-
-watch(() => [props.linkFromRoleId, props.linkToRoleId], () => {
-  rebuildCollaborationArc()
 })
 
 onUnmounted(() => {
