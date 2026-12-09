@@ -48,6 +48,7 @@ export const stageState = reactive({
   roleActions: {} as Record<string, CharacterAction>,
   roleEmotions: {} as Record<string, CharacterEmotion>,
   flyInToken: 0,
+  flyInInProgress: false,
   speechBubble: null as StageSpeechBubble | null,
   editable: false,
   roleStripOpen: false,
@@ -111,5 +112,10 @@ export function setCharacterEmotion(roleId: string, emotion: CharacterEmotion) {
 }
 
 export function triggerCinematicFlyIn() {
+  stageState.flyInInProgress = true
   stageState.flyInToken++
+}
+
+export function finishCinematicFlyIn() {
+  stageState.flyInInProgress = false
 }

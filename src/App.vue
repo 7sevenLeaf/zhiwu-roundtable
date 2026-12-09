@@ -11,7 +11,7 @@ import { clearExpiredExports } from './services/exportInterview'
 import { headerState, triggerHeaderContextToggle } from './services/headerState'
 import { completeIntro, onboardingState } from './services/onboarding'
 import { closeDetail, observePlatform } from './services/platform'
-import { triggerCinematicFlyIn } from './services/stageState'
+import { stageState, triggerCinematicFlyIn } from './services/stageState'
 
 const route = useRoute()
 const router = useRouter()
@@ -118,11 +118,21 @@ watch(
 
       <div id="stage-top-slot" class="stage-top-slot" />
 
-      <main ref="mainContent" class="workspace-content" tabindex="-1">
+      <main
+        ref="mainContent"
+        class="workspace-content"
+        :class="{ 'is-flyin-hidden': stageState.flyInInProgress }"
+        tabindex="-1"
+      >
         <RouterView />
       </main>
 
-      <nav v-if="showBottomNav" class="mobile-bottom-nav liquid-glass-dock" aria-label="主导航">
+      <nav
+        v-if="showBottomNav"
+        class="mobile-bottom-nav liquid-glass-dock"
+        :class="{ 'is-flyin-hidden': stageState.flyInInProgress }"
+        aria-label="主导航"
+      >
         <button
           type="button"
           class="bottom-nav-icon-btn"

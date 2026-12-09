@@ -5,11 +5,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
-import type {
-  CharacterAction,
-  CharacterEmotion,
-  StageCameraMode,
-  StageSpeechBubble,
+import {
+  finishCinematicFlyIn,
+  type CharacterAction,
+  type CharacterEmotion,
+  type StageCameraMode,
+  type StageSpeechBubble,
 } from '../services/stageState'
 import HighlightText from './HighlightText.vue'
 
@@ -67,8 +68,7 @@ interface CharacterRig {
   leftForearm: THREE.Group
   rightForearm: THREE.Group
   ringMaterial: THREE.MeshBasicMaterial
-  emotionGroup: THREE.Group
-  steamPuffs: THREE.Mesh[]
+  auraMaterial: THREE.MeshBasicMaterial
   phase: number
   enterProgress: number
   enteredAt: number
@@ -120,66 +120,60 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
 const TABLE_AZIMUTHS = [0.68, 1.32, 2.02, -0.66, -1.28]
 
-// Warm animated-film character wardrobe palettes (Pixar/Ghibli-inspired soft natural tones)
+// Realistic architectural studio wardrobe palettes (muted modern tailoring)
 const STUDENT_WARDROBE = {
-  skin: '#f6d2b8',
-  blush: '#ee9b8a',
-  hair: '#2b2523',
-  shirt: '#5b8fd9',
-  collar: '#f8fafc',
-  pants: '#3a4b63',
+  skin: '#e6bfa3',
+  hair: '#1f1c1b',
+  outer: '#3f5978',
+  inner: '#eceff3',
+  pants: '#2c333d',
   glasses: false,
   hairStyle: 'short' as const,
 }
 
 const TEACHER_WARDROBES = [
   {
-    skin: '#f4cfb4',
-    blush: '#ea9888',
-    hair: '#3a3432',
-    shirt: '#465e7e',
-    collar: '#fdfbf7',
-    pants: '#2e3a4a',
+    skin: '#e2baa0',
+    hair: '#2a2828',
+    outer: '#2d3540',
+    inner: '#f2f3f5',
+    pants: '#20252d',
     glasses: true,
     hairStyle: 'parted' as const,
   },
   {
-    skin: '#f5d4bc',
-    blush: '#ec9c8e',
-    hair: '#262120',
-    shirt: '#5e8677',
-    collar: '#f7f5f0',
-    pants: '#36413d',
+    skin: '#e4be9f',
+    hair: '#1d1b1a',
+    outer: '#4a5552',
+    inner: '#eeeae4',
+    pants: '#2b302e',
     glasses: false,
     hairStyle: 'short' as const,
   },
   {
-    skin: '#f7d8c2',
-    blush: '#f0a092',
-    hair: '#3e2c24',
-    shirt: '#c48d69',
-    collar: '#fffaf4',
-    pants: '#4c3e35',
+    skin: '#e9c5ac',
+    hair: '#2d221d',
+    outer: '#7d6c5d',
+    inner: '#f5f2ed',
+    pants: '#342e2a',
     glasses: false,
     hairStyle: 'bob' as const,
   },
   {
-    skin: '#f3ccb0',
-    blush: '#e89686',
-    hair: '#2f2b2a',
-    shirt: '#6e658f',
-    collar: '#f9f8fc',
-    pants: '#383448',
+    skin: '#dfb79c',
+    hair: '#282626',
+    outer: '#3b4252',
+    inner: '#eff1f5',
+    pants: '#252932',
     glasses: true,
     hairStyle: 'parted' as const,
   },
   {
-    skin: '#f6d6bf',
-    blush: '#ef9e90',
-    hair: '#352620',
-    shirt: '#4c7c9b',
-    collar: '#f6fafd',
-    pants: '#2f404d',
+    skin: '#e7c1a7',
+    hair: '#261e1a',
+    outer: '#4e5d6c',
+    inner: '#f3f5f8',
+    pants: '#293038',
     glasses: false,
     hairStyle: 'bob' as const,
   },
@@ -205,65 +199,96 @@ function setLineElement(id: string, element: unknown) {
   else lineElements.delete(id)
 }
 
-function createWoodTexture(): THREE.CanvasTexture {
+// High-detail procedural American walnut wood texture for realistic tabletop
+function createWalnutTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 512
+  c.width = 1024
+  c.height = 1024
   const ctx = c.getContext('2d')!
-  const grad = ctx.createRadialGradient(256, 256, 18, 256, 256, 260)
-  grad.addColorStop(0, '#e3c7a2')
-  grad.addColorStop(0.55, '#d5b287')
-  grad.addColorStop(1, '#c39c6f')
+  const grad = ctx.createLinearGradient(0, 0, 1024, 1024)
+  grad.addColorStop(0, '#7c5d43')
+  grad.addColorStop(0.5, '#6b4e37')
+  grad.addColorStop(1, '#5a402c')
   ctx.fillStyle = grad
-  ctx.fillRect(0, 0, 512, 512)
+  ctx.fillRect(0, 0, 1024, 1024)
 
-  // Subtle organic wood grain streaks
-  ctx.strokeStyle = 'rgba(138, 96, 52, 0.08)'
-  for (let i = 0; i < 64; i++) {
-    const y = (i / 64) * 512
-    ctx.lineWidth = 1 + (i % 3)
+  // Realistic fine wood fibers & darker pores
+  for (let i = 0; i < 180; i++) {
+    const y = (i / 180) * 1024
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(38, 24, 14, 0.14)' : 'rgba(165, 130, 95, 0.08)'
+    ctx.lineWidth = 1 + (i % 4) * 0.6
     ctx.beginPath()
     ctx.moveTo(0, y)
-    for (let x = 0; x <= 512; x += 32) {
-      ctx.lineTo(x, y + Math.sin(x * 0.018 + i * 0.45) * 4.5)
+    for (let x = 0; x <= 1024; x += 48) {
+      const wave = Math.sin(x * 0.008 + i * 0.35) * 6 + Math.cos(x * 0.022 - i * 0.12) * 2
+      ctx.lineTo(x, y + wave)
     }
     ctx.stroke()
   }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = THREE.RepeatWrapping
-  tex.wrapT = THREE.RepeatWrapping
+  tex.anisotropy = 8
   return tex
 }
 
-function createRugTexture(): THREE.CanvasTexture {
+// Procedural woven linen rug texture
+function createLinenRugTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 256
+  c.width = 512
+  c.height = 512
   const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#efeae1'
-  ctx.fillRect(0, 0, 256, 256)
-  ctx.strokeStyle = 'rgba(180, 165, 145, 0.16)'
-  ctx.lineWidth = 2
-  for (let r = 18; r < 126; r += 14) {
-    ctx.beginPath()
-    ctx.arc(128, 128, r, 0, Math.PI * 2)
-    ctx.stroke()
+  ctx.fillStyle = '#d7d4ce'
+  ctx.fillRect(0, 0, 512, 512)
+  ctx.fillStyle = 'rgba(90, 86, 80, 0.07)'
+  for (let y = 0; y < 512; y += 4) {
+    ctx.fillRect(0, y, 512, 1)
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'
+  for (let x = 0; x < 512; x += 4) {
+    ctx.fillRect(x, 0, 1, 512)
   }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(3, 3)
+  return tex
+}
+
+// Procedural subtle micro-cement architectural floor texture
+function createMicrocementTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 512
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#e4e6e8'
+  ctx.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 900; i++) {
+    const x = (i * 73) % 512
+    const y = (i * 197) % 512
+    const r = 12 + (i % 34)
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(200, 204, 208, 0.14)' : 'rgba(250, 251, 252, 0.16)'
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(4, 4)
   return tex
 }
 
 function createSkyDome(): THREE.Mesh {
-  const geom = new THREE.SphereGeometry(26, 32, 20)
+  const geom = new THREE.SphereGeometry(28, 32, 20)
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color('#d2e4f8') },
-      midColor: { value: new THREE.Color('#edf3fa') },
-      bottomColor: { value: new THREE.Color('#f7efe5') },
+      topColor: { value: new THREE.Color('#c8d9ec') },
+      midColor: { value: new THREE.Color('#e6ebf1') },
+      bottomColor: { value: new THREE.Color('#ecebe7') },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -280,8 +305,8 @@ function createSkyDome(): THREE.Mesh {
       varying vec3 vWorldPos;
       void main() {
         float h = normalize(vWorldPos).y;
-        vec3 col = mix(bottomColor, midColor, smoothstep(-0.25, 0.2, h));
-        col = mix(col, topColor, smoothstep(0.18, 0.78, h));
+        vec3 col = mix(bottomColor, midColor, smoothstep(-0.2, 0.22, h));
+        col = mix(col, topColor, smoothstep(0.2, 0.82, h));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -289,141 +314,151 @@ function createSkyDome(): THREE.Mesh {
   return new THREE.Mesh(geom, mat)
 }
 
-function createStudioEnvironment(): THREE.Group {
+function createRealisticStudio(): THREE.Group {
   const env = new THREE.Group()
 
-  // Warm wood floor disc
+  // Micro-cement architectural floor
   const floor = new THREE.Mesh(
-    new THREE.CylinderGeometry(11.5, 11.5, 0.12, 64),
-    new THREE.MeshStandardMaterial({ color: '#ede6dc', roughness: 0.88, metalness: 0.02 }),
+    new THREE.CylinderGeometry(12, 12, 0.1, 64),
+    new THREE.MeshStandardMaterial({
+      map: createMicrocementTexture(),
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
   )
-  floor.position.y = -0.06
+  floor.position.y = -0.05
   floor.receiveShadow = true
   env.add(floor)
 
-  // Soft woven rug under the roundtable
+  // Woven architectural linen rug
   const rug = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.55, 3.6, 0.024, 64),
-    new THREE.MeshStandardMaterial({ map: createRugTexture(), roughness: 0.96, metalness: 0 }),
+    new THREE.CylinderGeometry(3.25, 3.28, 0.018, 64),
+    new THREE.MeshStandardMaterial({ map: createLinenRugTexture(), roughness: 0.95, metalness: 0 }),
   )
-  rug.position.y = 0.012
+  rug.position.y = 0.009
   rug.receiveShadow = true
   env.add(rug)
 
-  // Gentle curved studio backdrop wall (cozy sunlit salon enclosing the roundtable)
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: '#f6f1e9',
-    roughness: 0.92,
-    metalness: 0,
-    side: THREE.BackSide,
-  })
+  // Matte architectural plaster curved wall
   const wall = new THREE.Mesh(
-    new THREE.CylinderGeometry(6.1, 6.1, 5.2, 48, 1, true, Math.PI * 0.45, Math.PI * 1.25),
-    wallMat,
+    new THREE.CylinderGeometry(6.2, 6.2, 5.4, 48, 1, true, Math.PI * 0.45, Math.PI * 1.25),
+    new THREE.MeshStandardMaterial({
+      color: '#ecebe8',
+      roughness: 0.9,
+      metalness: 0.02,
+      side: THREE.BackSide,
+    }),
   )
-  wall.position.y = 2.5
+  wall.position.y = 2.6
   wall.receiveShadow = true
   env.add(wall)
 
-  // Soft arched window frames + sunbeams on the back-left wall
-  const windowLightMat = new THREE.MeshBasicMaterial({ color: '#fffbf2', transparent: true, opacity: 0.92 })
-  const frameMat = new THREE.MeshStandardMaterial({ color: '#cfa980', roughness: 0.65 })
+  // Architectural floor-to-ceiling black steel-framed windows with daylight
+  const daylightMat = new THREE.MeshBasicMaterial({ color: '#f8fbff', transparent: true, opacity: 0.94 })
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#2b2e33', roughness: 0.35, metalness: 0.72 })
   const beamMat = new THREE.MeshBasicMaterial({
-    color: '#fff4dc',
+    color: '#ffffff',
     transparent: true,
-    opacity: 0.09,
+    opacity: 0.055,
     depthWrite: false,
     side: THREE.DoubleSide,
   })
 
-  for (const ang of [-2.75, -2.18]) {
+  for (const ang of [-2.76, -2.2]) {
     const winGroup = new THREE.Group()
-    const r = 5.95
-    winGroup.position.set(Math.sin(ang) * r, 2.25, Math.cos(ang) * r)
-    winGroup.lookAt(0, 2.25, 0)
+    const r = 6.06
+    winGroup.position.set(Math.sin(ang) * r, 2.35, Math.cos(ang) * r)
+    winGroup.lookAt(0, 2.35, 0)
 
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 2.35), windowLightMat)
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.5), daylightMat)
     winGroup.add(pane)
-    const arch = new THREE.Mesh(new THREE.CircleGeometry(0.69, 24, 0, Math.PI), windowLightMat)
-    arch.position.y = 1.17
-    winGroup.add(arch)
 
-    const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.95, 0.08), frameMat)
-    mullionV.position.y = 0.32
-    winGroup.add(mullionV)
-    const mullionH = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.06, 0.08), frameMat)
-    mullionH.position.y = 0.16
-    winGroup.add(mullionH)
+    // Slim architectural steel frame & mullions
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.54, 0.07), steelMat)
+    leftBar.position.x = -0.71
+    winGroup.add(leftBar)
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.54, 0.07), steelMat)
+    rightBar.position.x = 0.71
+    winGroup.add(rightBar)
+    const centerBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 3.5, 0.05), steelMat)
+    winGroup.add(centerBar)
+    for (const ty of [-0.55, 0.65, 1.75]) {
+      const hBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.035, 0.06), steelMat)
+      hBar.position.y = ty
+      winGroup.add(hBar)
+    }
 
-    // Subtle volumetric sunbeam cone slanting into the room
-    const beam = new THREE.Mesh(new THREE.ConeGeometry(1.75, 5.6, 16, 1, true), beamMat)
-    beam.position.set(0.2, -0.95, 2.35)
-    beam.rotation.x = Math.PI * 0.38
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5.2), beamMat)
+    beam.position.set(0.15, -0.7, 2.4)
+    beam.rotation.x = -Math.PI * 0.34
     winGroup.add(beam)
 
     env.add(winGroup)
   }
 
-  // Stylized warm wooden bookshelf on back-right
+  // Modern walnut & matte-black steel bookshelf
   const shelfGroup = new THREE.Group()
-  const shelfAng = 2.68
-  shelfGroup.position.set(Math.sin(shelfAng) * 5.4, 0, Math.cos(shelfAng) * 5.4)
+  const shelfAng = 2.66
+  shelfGroup.position.set(Math.sin(shelfAng) * 5.45, 0, Math.cos(shelfAng) * 5.45)
   shelfGroup.lookAt(0, 0, 0)
-  const shelfWood = new THREE.MeshStandardMaterial({ color: '#c49b70', roughness: 0.65 })
-  const shelfBack = new THREE.Mesh(new RoundedBoxGeometry(2.05, 2.65, 0.36, 3, 0.05), shelfWood)
-  shelfBack.position.y = 1.32
-  shelfBack.castShadow = true
-  shelfGroup.add(shelfBack)
-
-  const bookColors = ['#5b8fd9', '#d98a6c', '#6e9c88', '#e5c07b', '#8e7cc3', '#d4a373']
+  const shelfWalnut = new THREE.MeshStandardMaterial({ color: '#6b4f3a', roughness: 0.56 })
+  for (const sx of [-0.96, 0, 0.96]) {
+    const upright = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.55, 0.34), steelMat)
+    upright.position.set(sx, 1.28, 0)
+    shelfGroup.add(upright)
+  }
+  const bookTones = ['#394859', '#6e5c4f', '#4b5c55', '#8c867e', '#2c333d', '#a59d91']
   for (let row = 0; row < 4; row++) {
-    const y = 0.5 + row * 0.58
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.055, 0.4), shelfWood)
-    plank.position.set(0, y, 0.05)
+    const y = 0.48 + row * 0.56
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.036, 0.36), shelfWalnut)
+    plank.position.set(0, y, 0)
+    plank.castShadow = true
     shelfGroup.add(plank)
-    for (let b = 0; b < 7; b++) {
-      const bh = 0.3 + ((row * 5 + b * 3) % 4) * 0.04
+    for (let b = 0; b < 8; b++) {
+      if ((row + b) % 5 === 0) continue
+      const bh = 0.24 + ((row * 3 + b * 2) % 4) * 0.032
       const book = new THREE.Mesh(
-        new RoundedBoxGeometry(0.16, bh, 0.22, 2, 0.02),
-        new THREE.MeshStandardMaterial({
-          color: bookColors[(row * 3 + b) % bookColors.length],
-          roughness: 0.72,
-        }),
+        new THREE.BoxGeometry(0.045 + (b % 2) * 0.02, bh, 0.21),
+        new THREE.MeshStandardMaterial({ color: bookTones[(row * 5 + b) % bookTones.length], roughness: 0.78 }),
       )
-      book.position.set(-0.72 + b * 0.23, y + 0.03 + bh / 2, 0.08)
+      book.position.set(-0.78 + b * 0.21, y + 0.018 + bh / 2, 0.03)
       shelfGroup.add(book)
     }
   }
   env.add(shelfGroup)
 
-  // Two cute stylized indoor potted plants (Pixar-style rounded foliage)
-  const potMat = new THREE.MeshStandardMaterial({ color: '#e6dfd5', roughness: 0.78 })
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#5f9678', roughness: 0.62 })
-  const leafLightMat = new THREE.MeshStandardMaterial({ color: '#79b08f', roughness: 0.6 })
-  for (const [px, pz, s] of [[-3.85, -3.55, 1.05], [3.65, -3.45, 0.94]] as const) {
+  // Realistic minimalist architectural planter (ceramic cylinder + slender stems + angled flat leaves, no cartoon balls)
+  const planterMat = new THREE.MeshStandardMaterial({ color: '#dcd9d2', roughness: 0.72 })
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#4d4136', roughness: 0.85 })
+  const foliageMat = new THREE.MeshStandardMaterial({ color: '#3f5e4d', roughness: 0.58, side: THREE.DoubleSide })
+  for (const [px, pz, s] of [[-3.75, -3.55, 1.0], [3.65, -3.5, 0.9]] as const) {
     const plant = new THREE.Group()
     plant.position.set(px, 0, pz)
     plant.scale.setScalar(s)
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.25, 0.52, 20), potMat)
-    pot.position.y = 0.26
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.23, 0.46, 28), planterMat)
+    pot.position.y = 0.23
     pot.castShadow = true
     plant.add(pot)
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.9, 10), new THREE.MeshStandardMaterial({ color: '#7e6550', roughness: 0.8 }))
-    stem.position.y = 0.85
-    plant.add(stem)
-    const leafCoords: [number, number, number, number][] = [
-      [0, 1.48, 0, 0.34],
-      [-0.24, 1.26, 0.14, 0.26],
-      [0.24, 1.22, -0.1, 0.27],
-      [0.06, 1.12, 0.24, 0.23],
-      [-0.16, 1.38, -0.18, 0.24],
+
+    const branches: [number, number, number, number][] = [
+      [0, 1.28, 0.02, 0.1],
+      [-0.12, 1.05, 0.08, -0.35],
+      [0.14, 1.12, -0.06, 0.32],
     ]
-    leafCoords.forEach(([lx, ly, lz, lr], idx) => {
-      const foliage = new THREE.Mesh(new THREE.SphereGeometry(lr, 16, 14), idx % 2 === 0 ? leafMat : leafLightMat)
-      foliage.scale.set(1.1, 0.82, 1.1)
-      foliage.position.set(lx, ly, lz)
-      foliage.castShadow = true
-      plant.add(foliage)
+    branches.forEach(([bx, bh, bz, tilt], idx) => {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, bh - 0.35, 8), stemMat)
+      stem.position.set(bx * 0.5, 0.38 + (bh - 0.35) / 2, bz * 0.5)
+      stem.rotation.z = tilt * 0.45
+      plant.add(stem)
+      for (let l = 0; l < 4; l++) {
+        const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.14, 10), foliageMat)
+        leaf.scale.set(0.68, 1.35, 1)
+        const a = idx * 2.1 + l * 1.55
+        leaf.position.set(bx + Math.cos(a) * 0.14, bh - 0.14 + (l % 2) * 0.14, bz + Math.sin(a) * 0.14)
+        leaf.rotation.set(-0.65 + (l % 3) * 0.2, a, 0.25)
+        leaf.castShadow = true
+        plant.add(leaf)
+      }
     })
     env.add(plant)
   }
@@ -431,125 +466,66 @@ function createStudioEnvironment(): THREE.Group {
   return env
 }
 
-function createTable(): THREE.Group {
+function createRealisticTable(): THREE.Group {
   const group = new THREE.Group()
-  const woodTex = createWoodTexture()
+  const walnutTex = createWalnutTexture()
   const topMat = new THREE.MeshPhysicalMaterial({
-    map: woodTex,
-    roughness: 0.38,
-    metalness: 0.02,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.32,
+    map: walnutTex,
+    roughness: 0.34,
+    metalness: 0.04,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.28,
   })
-  const edgeMat = new THREE.MeshStandardMaterial({ color: '#b78c5d', roughness: 0.48 })
-  const baseMat = new THREE.MeshStandardMaterial({ color: '#b58d63', roughness: 0.56 })
+  const metalBaseMat = new THREE.MeshStandardMaterial({
+    color: '#2f333a',
+    roughness: 0.38,
+    metalness: 0.72,
+  })
 
-  // Warm beveled round tabletop (balanced proportion so seated characters sit proudly visible above tabletop)
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.45, 0.1, 64), topMat)
-  top.position.y = 0.74
+  // Walnut round conference table (refined chamfered edge)
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.44, 0.065, 72), topMat)
+  top.position.y = 0.75
   top.castShadow = true
   top.receiveShadow = true
   group.add(top)
 
-  // Soft chamfered rim ring
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.46, 0.048, 14, 64), edgeMat)
-  rim.rotation.x = Math.PI / 2
-  rim.position.y = 0.74
-  group.add(rim)
-
-  // Sculpted warm wooden pedestal
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 0.66, 36), baseMat)
-  column.position.y = 0.36
+  // Architectural brushed gunmetal tapered pedestal
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.32, 0.69, 40), metalBaseMat)
+  column.position.y = 0.37
   column.castShadow = true
   group.add(column)
 
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.08, 40), baseMat)
-  foot.position.y = 0.04
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.66, 0.045, 48), metalBaseMat)
+  foot.position.y = 0.022
   foot.receiveShadow = true
   group.add(foot)
 
-  // Center luminous frosted-glass roundtable hub
+  // Recessed frosted-glass table hub with subtle sapphire indicator ring
   const hubBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.3, 0.026, 36),
-    new THREE.MeshStandardMaterial({ color: '#f4f7fb', roughness: 0.25, metalness: 0.12 }),
+    new THREE.CylinderGeometry(0.24, 0.26, 0.014, 40),
+    new THREE.MeshStandardMaterial({ color: '#dde3eb', roughness: 0.22, metalness: 0.35 }),
   )
-  hubBase.position.y = 0.804
+  hubBase.position.y = 0.788
   group.add(hubBase)
 
   centerRingMat = new THREE.MeshStandardMaterial({
     color: '#0071e3',
     emissive: '#0071e3',
-    emissiveIntensity: 0.32,
-    roughness: 0.22,
+    emissiveIntensity: 0.26,
+    roughness: 0.2,
   })
-  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.02, 14, 36), centerRingMat)
+  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.012, 12, 40), centerRingMat)
   hubRing.rotation.x = Math.PI / 2
-  hubRing.position.y = 0.82
+  hubRing.position.y = 0.796
   group.add(hubRing)
-
-  const hubCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.095, 0.095, 0.024, 28),
-    new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
-      roughness: 0.15,
-      transmission: 0.45,
-      thickness: 0.2,
-    }),
-  )
-  hubCore.position.y = 0.818
-  group.add(hubCore)
 
   return group
 }
 
-function createEmotionAccessory(emotion: CharacterEmotion): THREE.Group {
-  const g = new THREE.Group()
-  if (emotion === 'inspired') {
-    const starMat = new THREE.MeshStandardMaterial({
-      color: '#ffd166',
-      emissive: '#ffbe3b',
-      emissiveIntensity: 0.65,
-      roughness: 0.2,
-    })
-    const sparkMat = new THREE.MeshStandardMaterial({
-      color: '#5fb2f2',
-      emissive: '#0071e3',
-      emissiveIntensity: 0.55,
-      roughness: 0.2,
-    })
-    for (let i = 0; i < 4; i++) {
-      const oct = new THREE.Mesh(new THREE.OctahedronGeometry(i === 0 ? 0.068 : 0.044, 0), i % 2 === 0 ? starMat : sparkMat)
-      const a = (i / 4) * Math.PI * 2
-      oct.position.set(Math.cos(a) * 0.22, 0.16 + (i % 2) * 0.12, Math.sin(a) * 0.14)
-      g.add(oct)
-    }
-  } else if (emotion === 'curious') {
-    const orbMat = new THREE.MeshStandardMaterial({
-      color: '#7cc4fa',
-      emissive: '#0071e3',
-      emissiveIntensity: 0.4,
-      roughness: 0.2,
-    })
-    for (let i = 0; i < 3; i++) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.028 + i * 0.012, 12, 10), orbMat)
-      orb.position.set(0.18 + i * 0.05, 0.06 + i * 0.1, 0)
-      g.add(orb)
-    }
-  } else if (emotion === 'warm') {
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.24, 0.015, 10, 28),
-      new THREE.MeshBasicMaterial({ color: '#ffd89b', transparent: true, opacity: 0.65 }),
-    )
-    halo.rotation.x = Math.PI / 2
-    halo.position.y = 0.24
-    g.add(halo)
-  }
-  return g
-}
-
-function createStylizedCharacter(role: RoleSnapshot, index: number, total: number): CharacterRig {
+// Realistic adult human proportions (non-cartoon: natural head-to-shoulder ratio, tailored silhouette, ergonomic chair)
+function createRealisticPerson(role: RoleSnapshot, index: number, total: number): CharacterRig {
   const angle = (index / Math.max(total, 1)) * Math.PI * 2
-  const seatRadius = 1.98
+  const seatRadius = 1.88
   const seatPos = new THREE.Vector3(Math.sin(angle) * seatRadius, 0, Math.cos(angle) * seatRadius)
   const baseRotY = Math.atan2(-seatPos.x, -seatPos.z)
 
@@ -562,230 +538,206 @@ function createStylizedCharacter(role: RoleSnapshot, index: number, total: numbe
     ? STUDENT_WARDROBE
     : TEACHER_WARDROBES[hashKey(role.id) % TEACHER_WARDROBES.length]
 
-  // --- Cozy Rounded Wooden + Upholstered Chair ---
-  const chairWood = new THREE.MeshStandardMaterial({ color: '#c49d73', roughness: 0.58 })
-  const cushionMat = new THREE.MeshStandardMaterial({ color: '#f3efe9', roughness: 0.85 })
+  // --- Modern Ergonomic Leather & Brushed Steel Conference Chair ---
+  const metalMat = new THREE.MeshStandardMaterial({ color: '#32363d', roughness: 0.32, metalness: 0.78 })
+  const leatherMat = new THREE.MeshStandardMaterial({ color: '#d8d5cf', roughness: 0.62, metalness: 0.04 })
   const chair = new THREE.Group()
   chair.position.z = -0.14
-  const seat = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.1, 0.58, 4, 0.045), cushionMat)
-  seat.position.y = 0.44
+
+  const seat = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.075, 0.52, 4, 0.03), leatherMat)
+  seat.position.y = 0.47
   seat.castShadow = true
   chair.add(seat)
 
-  const backRest = new THREE.Mesh(new RoundedBoxGeometry(0.6, 0.54, 0.1, 4, 0.045), cushionMat)
-  backRest.position.set(0, 0.74, -0.25)
-  backRest.rotation.x = -0.08
+  const backRest = new THREE.Mesh(new RoundedBoxGeometry(0.52, 0.56, 0.065, 4, 0.025), leatherMat)
+  backRest.position.set(0, 0.78, -0.23)
+  backRest.rotation.x = -0.09
   backRest.castShadow = true
   chair.add(backRest)
 
-  for (const [lx, lz] of [[-0.23, -0.21], [0.23, -0.21], [-0.23, 0.21], [0.23, 0.21]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.02, 0.44, 10), chairWood)
-    leg.position.set(lx, 0.22, lz)
+  for (const [lx, lz] of [[-0.22, -0.2], [0.22, -0.2], [-0.22, 0.2], [0.22, 0.2]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.012, 0.46, 10), metalMat)
+    leg.position.set(lx, 0.23, lz)
     leg.castShadow = true
     chair.add(leg)
   }
   group.add(chair)
 
-  // --- Seated Lower Body ---
-  const pantsMat = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.78 })
-  const shoeMat = new THREE.MeshStandardMaterial({ color: '#e9edf2', roughness: 0.65 })
+  // --- Seated Lower Body (Realistic Adult Proportions) ---
+  const pantsMat = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.82 })
+  const shoeMat = new THREE.MeshStandardMaterial({ color: '#272a30', roughness: 0.45 })
   for (const side of [-1, 1]) {
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 8, 12), pantsMat)
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.34, 8, 14), pantsMat)
     thigh.rotation.x = Math.PI / 2
-    thigh.position.set(side * 0.125, 0.54, 0.06)
+    thigh.position.set(side * 0.115, 0.55, 0.06)
     group.add(thigh)
 
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.3, 8, 12), pantsMat)
-    shin.position.set(side * 0.125, 0.28, 0.22)
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 8, 14), pantsMat)
+    shin.position.set(side * 0.115, 0.28, 0.25)
     group.add(shin)
 
-    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.075, 0.18, 3, 0.03), shoeMat)
-    shoe.position.set(side * 0.125, 0.06, 0.27)
+    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.095, 0.062, 0.2, 3, 0.022), shoeMat)
+    shoe.position.set(side * 0.115, 0.04, 0.31)
     group.add(shoe)
   }
 
-  // --- Articulated Torso (Breathing, Leaning, Turning) ---
+  // --- Realistic Tailored Upper Torso ---
   const torso = new THREE.Group()
-  torso.position.set(0, 0.7, -0.02)
-  torso.scale.setScalar(1.22)
+  torso.position.set(0, 0.72, -0.02)
+  torso.scale.setScalar(1.24)
   group.add(torso)
 
-  const shirtMat = new THREE.MeshPhysicalMaterial({
-    color: palette.shirt,
-    roughness: 0.62,
-    sheen: 0.35,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color('#ffffff'),
-  })
-  const collarMat = new THREE.MeshStandardMaterial({ color: palette.collar, roughness: 0.7 })
-  const skinMat = new THREE.MeshPhysicalMaterial({
-    color: palette.skin,
-    roughness: 0.46,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.55,
-  })
+  const outerMat = new THREE.MeshStandardMaterial({ color: palette.outer, roughness: 0.72, metalness: 0.03 })
+  const innerMat = new THREE.MeshStandardMaterial({ color: palette.inner, roughness: 0.78 })
+  const skinMat = new THREE.MeshStandardMaterial({ color: palette.skin, roughness: 0.56, metalness: 0.01 })
 
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.26, 12, 20), shirtMat)
-  body.scale.set(1.06, 1.0, 0.84)
-  body.position.y = 0.24
-  body.castShadow = true
-  torso.add(body)
+  // Natural structured chest & shoulders
+  const chest = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.52, 0.23, 5, 0.09), outerMat)
+  chest.position.y = 0.29
+  chest.castShadow = true
+  torso.add(chest)
 
-  // Soft collar / scarf detail
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.036, 10, 22), collarMat)
-  collar.rotation.x = Math.PI / 2 + 0.12
-  collar.position.set(0, 0.46, 0.02)
-  torso.add(collar)
+  // Subtle shirt V-neck insert
+  const shirtPanel = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.24, 4), innerMat)
+  shirtPanel.rotation.x = Math.PI
+  shirtPanel.rotation.y = Math.PI / 4
+  shirtPanel.position.set(0, 0.44, 0.088)
+  torso.add(shirtPanel)
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.076, 0.11, 14), skinMat)
-  neck.position.y = 0.5
+  // Realistic slender neck
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.14, 16), skinMat)
+  neck.position.y = 0.6
   torso.add(neck)
 
-  // --- Expressive Animated-Film Head ---
+  // --- Realistic Adult Head (Natural 1:3 Head-to-Shoulder Proportion, Subtle Features) ---
   const head = new THREE.Group()
-  head.position.set(0, 0.68, 0.02)
+  head.position.set(0, 0.78, 0.01)
   torso.add(head)
 
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.225, 28, 24), skinMat)
-  cranium.scale.set(0.96, 1.04, 0.94)
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.142, 28, 24), skinMat)
+  cranium.scale.set(0.86, 1.08, 0.94)
   cranium.castShadow = true
   head.add(cranium)
 
-  // Cute ears
+  // Defined subtle jawline
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.102, 18, 14), skinMat)
+  jaw.scale.set(0.84, 0.78, 0.85)
+  jaw.position.set(0, -0.075, 0.028)
+  head.add(jaw)
+
+  // Realistic ears
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), skinMat)
-    ear.position.set(side * 0.21, -0.01, -0.01)
-    ear.scale.set(0.65, 1.0, 0.8)
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), skinMat)
+    ear.scale.set(0.45, 1.15, 0.72)
+    ear.position.set(side * 0.122, -0.008, -0.01)
     head.add(ear)
   }
 
-  // Soft warm cheeks (blush)
-  const blushMat = new THREE.MeshBasicMaterial({ color: palette.blush, transparent: true, opacity: 0.34 })
-  for (const side of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), blushMat)
-    cheek.position.set(side * 0.115, -0.038, 0.19)
-    cheek.rotation.y = side * 0.42
-    head.add(cheek)
-  }
-
-  // Small cute nose
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), skinMat)
-  nose.position.set(0, -0.012, 0.214)
+  // Sculpted nose bridge
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.052, 8), skinMat)
+  nose.rotation.x = Math.PI * 0.16
+  nose.position.set(0, -0.014, 0.132)
   head.add(nose)
 
-  // Luminous Pixar-style eyes with white sclera, dark iris, and bright catchlight
-  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.15 })
-  const irisMat = new THREE.MeshStandardMaterial({ color: '#241c1a', roughness: 0.12 })
-  const catchlightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-
-  function buildEye(side: number): THREE.Mesh {
-    const eyePivot = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), eyeWhiteMat)
-    eyePivot.scale.set(1.0, 1.12, 0.55)
-    eyePivot.position.set(side * 0.075, 0.026, 0.192)
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.023, 12, 10), irisMat)
-    iris.position.set(0, -0.002, 0.022)
-    eyePivot.add(iris)
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 8, 8), catchlightMat)
-    glint.position.set(0.009, 0.01, 0.038)
-    eyePivot.add(glint)
-    head.add(eyePivot)
-    return eyePivot
+  // Natural understated realistic eyes (no oversized cartoon sclera)
+  const eyeMat = new THREE.MeshStandardMaterial({ color: '#1f1a18', roughness: 0.18 })
+  function buildRealisticEye(side: number): THREE.Mesh {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), eyeMat)
+    eye.scale.set(1.15, 0.88, 0.55)
+    eye.position.set(side * 0.046, 0.016, 0.124)
+    head.add(eye)
+    return eye
   }
-  const leftEye = buildEye(-1)
-  const rightEye = buildEye(1)
+  const leftEye = buildRealisticEye(-1)
+  const rightEye = buildRealisticEye(1)
 
-  // Expressive eyebrows
-  const browMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.7 })
-  const leftBrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 6, 8), browMat)
-  leftBrow.rotation.z = Math.PI / 2 - 0.06
-  leftBrow.position.set(-0.075, 0.088, 0.196)
+  // Natural eyebrows
+  const browMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.8 })
+  const leftBrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0055, 0.032, 4, 8), browMat)
+  leftBrow.rotation.z = Math.PI / 2 - 0.05
+  leftBrow.position.set(-0.046, 0.048, 0.124)
   head.add(leftBrow)
 
-  const rightBrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 6, 8), browMat)
-  rightBrow.rotation.z = Math.PI / 2 + 0.06
-  rightBrow.position.set(0.075, 0.088, 0.196)
+  const rightBrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0055, 0.032, 4, 8), browMat)
+  rightBrow.rotation.z = Math.PI / 2 + 0.05
+  rightBrow.position.set(0.046, 0.048, 0.124)
   head.add(rightBrow)
 
-  // Animated smile / speaking mouth
+  // Subtle realistic mouth
   const mouth = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.014, 0.036, 6, 8),
-    new THREE.MeshStandardMaterial({ color: '#c46c64', roughness: 0.55 }),
+    new THREE.CapsuleGeometry(0.0075, 0.028, 4, 8),
+    new THREE.MeshStandardMaterial({ color: '#a86b60', roughness: 0.65 }),
   )
   mouth.rotation.z = Math.PI / 2
-  mouth.position.set(0, -0.078, 0.196)
+  mouth.position.set(0, -0.068, 0.118)
   head.add(mouth)
 
-  // Stylized sculpted hair (varied per role, tilted back cleanly so forehead, brows & eyes stay expressive)
-  const hairMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.62 })
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.44), hairMat)
-  hairCap.position.set(0, 0.03, -0.025)
-  hairCap.rotation.x = -0.26
-  hairCap.castShadow = true
-  head.add(hairCap)
+  // Clean natural sculpted hairstyle
+  const hairMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.68 })
+  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat)
+  hairTop.scale.set(0.88, 1.06, 0.96)
+  hairTop.position.set(0, 0.016, -0.014)
+  hairTop.rotation.x = -0.24
+  hairTop.castShadow = true
+  head.add(hairTop)
+
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.138, 18, 14), hairMat)
+  hairBack.scale.set(0.88, 0.92, 0.65)
+  hairBack.position.set(0, -0.01, -0.06)
+  head.add(hairBack)
 
   if (palette.hairStyle === 'bob') {
     for (const side of [-1, 1]) {
-      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.22, 8, 12), hairMat)
-      lock.position.set(side * 0.2, -0.06, -0.06)
-      lock.rotation.z = side * 0.14
+      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.18, 8, 12), hairMat)
+      lock.position.set(side * 0.118, -0.05, -0.032)
+      lock.rotation.z = side * 0.1
       head.add(lock)
     }
-    const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 14), hairMat)
-    backHair.scale.set(1.02, 1.12, 0.72)
-    backHair.position.set(0, -0.04, -0.115)
-    head.add(backHair)
   } else if (palette.hairStyle === 'parted') {
-    const wave = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), hairMat)
-    wave.scale.set(1.45, 0.48, 0.85)
-    wave.position.set(-0.05, 0.195, 0.08)
-    wave.rotation.z = 0.22
-    head.add(wave)
-  } else {
-    // Youthful bangs / tuft above eyebrows
-    for (let i = -1; i <= 1; i++) {
-      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), hairMat)
-      tuft.scale.set(1.1, 0.52, 0.82)
-      tuft.position.set(i * 0.072, 0.175, 0.12)
-      head.add(tuft)
-    }
+    const sweep = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), hairMat)
+    sweep.scale.set(1.4, 0.42, 0.85)
+    sweep.position.set(-0.032, 0.128, 0.056)
+    sweep.rotation.z = 0.2
+    head.add(sweep)
   }
 
-  // Optional scholarly glasses
+  // Thin realistic metal eyeglasses
   if (palette.glasses) {
-    const rimMat = new THREE.MeshStandardMaterial({ color: '#3b3b42', metalness: 0.65, roughness: 0.25 })
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#2b2d32', metalness: 0.78, roughness: 0.22 })
     for (const side of [-1, 1]) {
-      const lensRim = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.006, 8, 22), rimMat)
-      lensRim.position.set(side * 0.075, 0.025, 0.218)
+      const lensRim = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0035, 8, 24), rimMat)
+      lensRim.position.set(side * 0.046, 0.015, 0.138)
       head.add(lensRim)
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.008, 0.008), rimMat)
-    bridge.position.set(0, 0.032, 0.22)
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.004, 0.004), rimMat)
+    bridge.position.set(0, 0.02, 0.14)
     head.add(bridge)
   }
 
-  // --- Articulated Arms + Forearms + Hands ---
+  // --- Articulated Realistic Arms + Forearms ---
   function buildArm(side: number) {
     const shoulder = new THREE.Group()
-    shoulder.position.set(side * 0.245, 0.4, 0.01)
+    shoulder.position.set(side * 0.25, 0.49, 0.01)
     torso.add(shoulder)
 
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.2, 8, 12), shirtMat)
-    upper.position.y = -0.11
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.24, 8, 12), outerMat)
+    upper.position.y = -0.13
     upper.castShadow = true
     shoulder.add(upper)
 
     const forearm = new THREE.Group()
-    forearm.position.set(0, -0.22, 0)
+    forearm.position.set(0, -0.26, 0)
     shoulder.add(forearm)
 
-    const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.19, 8, 12), shirtMat)
-    lower.position.set(0, -0.095, 0.04)
-    lower.rotation.x = -0.62
+    const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.23, 8, 12), outerMat)
+    lower.position.set(0, -0.11, 0.05)
+    lower.rotation.x = -0.68
     lower.castShadow = true
     forearm.add(lower)
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 10), skinMat)
-    hand.position.set(0, -0.17, 0.14)
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), skinMat)
+    hand.scale.set(0.85, 0.65, 1.25)
+    hand.position.set(0, -0.19, 0.18)
     forearm.add(hand)
 
     return { shoulder, forearm }
@@ -794,60 +746,53 @@ function createStylizedCharacter(role: RoleSnapshot, index: number, total: numbe
   const leftLimb = buildArm(-1)
   const rightLimb = buildArm(1)
 
-  // --- Cozy Tabletop Props per Participant (Open Notebook + Ceramic Coffee Mug + Steam, placed cleanly on tabletop) ---
+  // --- Realistic Tabletop Props (Positioned securely inside tabletop radius) ---
   const notebook = new THREE.Mesh(
-    new RoundedBoxGeometry(0.3, 0.022, 0.21, 2, 0.006),
-    new THREE.MeshStandardMaterial({ color: '#fffdf8', roughness: 0.72 }),
+    new RoundedBoxGeometry(0.28, 0.016, 0.2, 2, 0.004),
+    new THREE.MeshStandardMaterial({ color: '#f5f4f0', roughness: 0.78 }),
   )
-  notebook.position.set(-0.04, 0.805, 0.96)
-  notebook.rotation.y = 0.08
+  notebook.position.set(-0.04, 0.792, 0.98)
+  notebook.rotation.y = 0.06
   notebook.receiveShadow = true
   group.add(notebook)
 
   const pen = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.009, 0.009, 0.18, 8),
-    new THREE.MeshStandardMaterial({ color: role.type === 'student' ? '#0071e3' : '#3a4a5e', roughness: 0.32 }),
+    new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8),
+    new THREE.MeshStandardMaterial({ color: '#2b2f36', metalness: 0.65, roughness: 0.25 }),
   )
   pen.rotation.z = Math.PI / 2
-  pen.rotation.y = 0.35
-  pen.position.set(0.09, 0.822, 0.96)
+  pen.rotation.y = 0.32
+  pen.position.set(0.08, 0.805, 0.98)
   group.add(pen)
 
   const mug = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.046, 0.04, 0.095, 16),
-    new THREE.MeshStandardMaterial({
-      color: role.type === 'student' ? '#dbeafe' : '#f4e7d8',
-      roughness: 0.3,
-    }),
+    new THREE.CylinderGeometry(0.038, 0.034, 0.085, 20),
+    new THREE.MeshStandardMaterial({ color: '#e6e4df', roughness: 0.28 }),
   )
-  mug.position.set(0.22, 0.84, 0.91)
+  mug.position.set(0.22, 0.825, 0.94)
   mug.castShadow = true
   group.add(mug)
 
-  const steamPuffs: THREE.Mesh[] = []
-  const steamMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.32, depthWrite: false })
-  for (let i = 0; i < 2; i++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.018 + i * 0.008, 8, 8), steamMat)
-    puff.position.set(0.22, 0.91 + i * 0.06, 0.91)
-    group.add(puff)
-    steamPuffs.push(puff)
-  }
-
-  // Floor focus ring (soft Apple blue glow when active)
+  // Subtle floor focus ring & understated emotion aura
   const ringMaterial = new THREE.MeshBasicMaterial({
     color: '#0071e3',
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.14,
   })
-  const floorRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.49, 32), ringMaterial)
+  const floorRing = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.45, 36), ringMaterial)
   floorRing.rotation.x = -Math.PI / 2
-  floorRing.position.set(0, 0.032, -0.05)
+  floorRing.position.set(0, 0.025, -0.05)
   group.add(floorRing)
 
-  // Floating 3D Emotion Container
-  const emotionGroup = new THREE.Group()
-  emotionGroup.position.set(0, 1.92, 0)
-  group.add(emotionGroup)
+  const auraMaterial = new THREE.MeshBasicMaterial({
+    color: '#5fb2f2',
+    transparent: true,
+    opacity: 0,
+  })
+  const emotionAura = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.56, 36), auraMaterial)
+  emotionAura.rotation.x = -Math.PI / 2
+  emotionAura.position.set(0, 0.024, -0.05)
+  group.add(emotionAura)
 
   return {
     group,
@@ -865,8 +810,7 @@ function createStylizedCharacter(role: RoleSnapshot, index: number, total: numbe
     leftForearm: leftLimb.forearm,
     rightForearm: rightLimb.forearm,
     ringMaterial,
-    emotionGroup,
-    steamPuffs,
+    auraMaterial,
     phase: index * 1.45,
     enterProgress: 0,
     enteredAt: performance.now(),
@@ -885,20 +829,6 @@ function disposeObject(root: THREE.Object3D) {
   })
 }
 
-function syncEmotions() {
-  for (const [roleId, rig] of people) {
-    while (rig.emotionGroup.children.length > 0) {
-      const child = rig.emotionGroup.children[0]
-      disposeObject(child)
-      rig.emotionGroup.remove(child)
-    }
-    const emo = props.roleEmotions[roleId] ?? (props.activeRoleId === roleId ? 'warm' : 'neutral')
-    if (emo !== 'neutral') {
-      rig.emotionGroup.add(createEmotionAccessory(emo))
-    }
-  }
-}
-
 function rebuildPeople() {
   if (!peopleGroup) return
   for (const entry of people.values()) {
@@ -908,12 +838,11 @@ function rebuildPeople() {
   people.clear()
 
   props.roles.forEach((role, index) => {
-    const rig = createStylizedCharacter(role, index, props.roles.length)
+    const rig = createRealisticPerson(role, index, props.roles.length)
     rig.group.scale.setScalar(0.01)
     peopleGroup.add(rig.group)
     people.set(role.id, rig)
   })
-  syncEmotions()
   rebuildCollaborationArc()
 }
 
@@ -923,18 +852,18 @@ function currentAzimuth() {
 
 function cameraPresetForMode(mode: StageCameraMode) {
   if (mode === 'student-third-person') {
-    return { azimuth: 0.14, radius: 6.2, y: 3.05, targetY: 0.9, fov: 44 }
+    return { azimuth: 0.14, radius: 5.9, y: 2.85, targetY: 0.96, fov: 42 }
   }
   if (mode === 'setup-invite') {
-    return { azimuth: 0.34, radius: 6.8, y: 3.45, targetY: 1.04, fov: 45 }
+    return { azimuth: 0.34, radius: 6.6, y: 3.35, targetY: 1.05, fov: 44 }
   }
   const az = props.sceneKey === 'setup'
     ? TABLE_AZIMUTHS[0]
     : TABLE_AZIMUTHS[1 + (hashKey(props.sceneKey) % (TABLE_AZIMUTHS.length - 1))]
-  return { azimuth: az, radius: 6.7, y: 3.35, targetY: 1.02, fov: 45 }
+  return { azimuth: az, radius: 6.45, y: 3.2, targetY: 1.02, fov: 43 }
 }
 
-function startCameraTransition(duration = 1100, isIntro = false) {
+function startCameraTransition(duration = 1050, isIntro = false) {
   if (!camera || !controls) return
   const target = cameraPresetForMode(props.cameraMode)
   if (reducedMotion.matches) {
@@ -944,6 +873,7 @@ function startCameraTransition(duration = 1100, isIntro = false) {
     camera.updateProjectionMatrix()
     controls.update()
     introSettled.value = true
+    finishCinematicFlyIn()
     return
   }
 
@@ -962,7 +892,7 @@ function startCameraTransition(duration = 1100, isIntro = false) {
     toRadius: target.radius,
     fromY: camera.position.y,
     toY: target.y,
-    arcLift: isIntro ? 0.45 : 0.16,
+    arcLift: isIntro ? 0.45 : 0.14,
     fromTargetY: controls.target.y,
     toTargetY: target.targetY,
     fromFov: camera.fov,
@@ -972,36 +902,37 @@ function startCameraTransition(duration = 1100, isIntro = false) {
   controls.enabled = false
 }
 
-// Bold immersive spiral dive fly-in from high wide-angle into the roundtable!
+// Bold immersive spiral dive fly-in; UI cards & bottom nav reveal smoothly once camera arrives
 function startCinematicFlyIn() {
   if (!camera || !controls) return
   const target = cameraPresetForMode(props.cameraMode)
   if (reducedMotion.matches) {
-    startCameraTransition(300, false)
+    startCameraTransition(240, false)
+    finishCinematicFlyIn()
     return
   }
   introSettled.value = false
   flyInActive.value = true
   const startAz = target.azimuth - 2.05
-  camera.position.set(Math.sin(startAz) * 14.2, 8.1, Math.cos(startAz) * 14.2)
-  controls.target.set(0, 1.45, 0)
-  camera.fov = 74
+  camera.position.set(Math.sin(startAz) * 14.2, 7.8, Math.cos(startAz) * 14.2)
+  controls.target.set(0, 1.5, 0)
+  camera.fov = 72
   camera.updateProjectionMatrix()
   camera.lookAt(controls.target)
 
   cameraTween = {
     startTime: performance.now(),
-    duration: 2150,
+    duration: 2100,
     fromAzimuth: startAz,
     toAzimuth: target.azimuth,
     fromRadius: 14.2,
     toRadius: target.radius,
-    fromY: 8.1,
+    fromY: 7.8,
     toY: target.y,
-    arcLift: -1.15, // Swoops low across the warm table before settling behind student
-    fromTargetY: 1.45,
+    arcLift: -1.1,
+    fromTargetY: 1.5,
     toTargetY: target.targetY,
-    fromFov: 74,
+    fromFov: 72,
     toFov: target.fov,
     isIntro: true,
     isCinematicDive: true,
@@ -1029,12 +960,12 @@ function updateLabels() {
     const rig = people.get(role.id)
     if (!rig) continue
     anchor.copy(rig.group.position)
-    anchor.y = 1.92
+    anchor.y = 1.66
     anchor.project(camera)
     const headX = (anchor.x * 0.5 + 0.5) * width
     const headY = (-anchor.y * 0.5 + 0.5) * height
     const hidden = anchor.z > 1 || anchor.z < -1
-    const y = Math.max(46, Math.min(height - 96, headY - 34))
+    const y = Math.max(46, Math.min(height - 96, headY - 32))
     const x = Math.max(66, Math.min(width - 66, headX))
     placed.push({ roleId: role.id, headX, headY, x, y, hidden })
   }
@@ -1112,13 +1043,13 @@ function rebuildCollaborationArc() {
   const toEntry = people.get(props.linkToRoleId)
   if (!fromEntry || !toEntry) return
 
-  const start = fromEntry.seatPos.clone().setY(1.36)
-  const end = toEntry.seatPos.clone().setY(1.36)
+  const start = fromEntry.seatPos.clone().setY(1.32)
+  const end = toEntry.seatPos.clone().setY(1.32)
   const mid = start.clone().add(end).multiplyScalar(0.5)
-  mid.y = 2.02
+  mid.y = 1.92
 
   arcCurve = new THREE.QuadraticBezierCurve3(start, mid, end)
-  const geom = new THREE.TubeGeometry(arcCurve, 32, 0.018, 8, false)
+  const geom = new THREE.TubeGeometry(arcCurve, 32, 0.014, 8, false)
   if (!arcMaterial) {
     arcMaterial = new THREE.MeshBasicMaterial({
       color: '#4ea3f8',
@@ -1131,8 +1062,8 @@ function rebuildCollaborationArc() {
   tableGroup.add(arcMesh)
 
   arcOrb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 12, 10),
-    new THREE.MeshBasicMaterial({ color: '#8fd0ff', transparent: true, opacity: 0.9 }),
+    new THREE.SphereGeometry(0.042, 12, 10),
+    new THREE.MeshBasicMaterial({ color: '#9ed6ff', transparent: true, opacity: 0.85 }),
   )
   tableGroup.add(arcOrb)
   arcTriggerTime = performance.now()
@@ -1144,7 +1075,7 @@ function resolveAction(roleId: string, rig: CharacterRig, now: number): Characte
   if (props.thinkingRoleId === roleId) return 'thinking'
   if (props.activeRoleId === roleId) return 'speaking'
   if (props.linkToRoleId === roleId && props.activeRoleId && props.activeRoleId !== roleId) return 'nodding'
-  if (now - rig.enteredAt < 1850) return 'greeting'
+  if (now - rig.enteredAt < 1700) return 'greeting'
   return 'idle'
 }
 
@@ -1170,12 +1101,16 @@ function animate(time: number) {
     }
     camera.lookAt(controls.target)
 
-    if (cameraTween.isIntro && raw >= 0.7 && !introSettled.value) {
+    if (cameraTween.isIntro && raw >= 0.86 && !introSettled.value) {
       introSettled.value = true
+    }
+    if (cameraTween.isCinematicDive && raw >= 0.94) {
+      finishCinematicFlyIn()
     }
     if (raw >= 1) {
       introSettled.value = true
       flyInActive.value = false
+      finishCinematicFlyIn()
       cameraTween = null
       controls.enabled = true
       controls.update()
@@ -1184,17 +1119,15 @@ function animate(time: number) {
     controls.update()
   }
 
-  // Pulse center roundtable hub subtly when someone speaks
   if (centerRingMat) {
-    const targetEmissive = props.activeRoleId ? 0.52 + Math.sin(time * 0.005) * 0.16 : 0.25
+    const targetEmissive = props.activeRoleId ? 0.48 + Math.sin(time * 0.005) * 0.14 : 0.22
     centerRingMat.emissiveIntensity += (targetEmissive - centerRingMat.emissiveIntensity) * 0.08
   }
 
-  // Two-person interactive light arc + gliding orb
   if (arcMesh && arcMaterial && arcOrb && arcCurve) {
     const age = (time - arcTriggerTime) / 1000
-    if (age < 0.25) arcMaterial.opacity = (age / 0.25) * 0.65
-    else if (age < 2.2) arcMaterial.opacity = Math.max(0, 0.65 * (1 - (age - 0.25) / 1.95))
+    if (age < 0.25) arcMaterial.opacity = (age / 0.25) * 0.55
+    else if (age < 2.2) arcMaterial.opacity = Math.max(0, 0.55 * (1 - (age - 0.25) / 1.95))
     else arcMaterial.opacity = 0
 
     const orbT = Math.min(1, age / 1.35)
@@ -1202,7 +1135,6 @@ function animate(time: number) {
     arcOrb.visible = age < 1.5
   }
 
-  // Animate each character's preset action, facial expressions, eye blinks, & eye-contact
   const tSec = time * 0.001
   for (const [roleId, rig] of people) {
     if (rig.enterProgress < 1) {
@@ -1212,23 +1144,15 @@ function animate(time: number) {
     }
 
     const action = resolveAction(roleId, rig, time)
+    const emotion = props.roleEmotions[roleId] ?? 'neutral'
     const p = tSec + rig.phase
 
-    // Gentle coffee steam rising
-    rig.steamPuffs.forEach((puff, idx) => {
-      const cycle = (tSec * 0.45 + idx * 0.5 + rig.phase * 0.1) % 1
-      puff.position.y = 0.95 + cycle * 0.18
-      puff.scale.setScalar(0.7 + cycle * 0.7)
-      ;(puff.material as THREE.MeshBasicMaterial).opacity = Math.sin(cycle * Math.PI) * 0.28
-    })
-
-    // Natural eye blink every ~3.5-5 seconds
-    const blinkCycle = (tSec + rig.blinkTimer) % 4.2
-    const blinkScale = blinkCycle > 4.02 ? Math.max(0.12, Math.abs(Math.cos((blinkCycle - 4.02) * 17))) : 1.12
+    const blinkCycle = (tSec + rig.blinkTimer) % 4.3
+    const blinkScale = blinkCycle > 4.12 ? Math.max(0.12, Math.abs(Math.cos((blinkCycle - 4.12) * 17))) : 0.88
     rig.leftEye.scale.y = blinkScale
     rig.rightEye.scale.y = blinkScale
 
-    // Compute two-person eye-contact yaw target
+    // Two-person natural eye contact
     let targetYaw = 0
     const partnerId = props.activeRoleId && props.activeRoleId !== roleId
       ? props.activeRoleId
@@ -1240,73 +1164,67 @@ function animate(time: number) {
         let rel = worldAngle - rig.baseRotY
         while (rel > Math.PI) rel -= Math.PI * 2
         while (rel < -Math.PI) rel += Math.PI * 2
-        targetYaw = Math.max(-0.52, Math.min(0.52, rel))
+        targetYaw = Math.max(-0.48, Math.min(0.48, rel))
       }
     }
     rig.lookYaw += (targetYaw - rig.lookYaw) * 0.08
 
-    // Reset baseline poses smoothly
-    let torsoPitch = 0.02 + Math.sin(p * 1.4) * 0.018
-    let headPitch = Math.sin(p * 1.1) * 0.03
-    let headRoll = Math.sin(p * 0.7) * 0.025
-    let lArmX = -0.35
-    let rArmX = -0.35
-    let lArmZ = 0.12
-    let rArmZ = -0.12
-    let mouthScaleY = 0.6
+    let torsoPitch = 0.02 + Math.sin(p * 1.3) * 0.012
+    let headPitch = Math.sin(p * 1.0) * 0.022
+    let headRoll = Math.sin(p * 0.65) * 0.018
+    let lArmX = -0.42
+    let rArmX = -0.42
+    let lArmZ = 0.08
+    let rArmZ = -0.08
+    let mouthScaleY = 0.55
     let browLift = 0
 
     if (action === 'speaking') {
-      torsoPitch = 0.12 + Math.sin(p * 3.4) * 0.03
-      headPitch = Math.sin(p * 5.2) * 0.065
-      headRoll = Math.sin(p * 2.6) * 0.055
-      lArmX = -0.78 + Math.sin(p * 4.2) * 0.22
-      rArmX = -0.82 + Math.cos(p * 3.8) * 0.24
-      lArmZ = 0.28 + Math.sin(p * 2.4) * 0.1
-      rArmZ = -0.28 - Math.cos(p * 2.4) * 0.1
-      mouthScaleY = 0.75 + Math.abs(Math.sin(p * 9.5)) * 1.45
-      browLift = 0.012
+      torsoPitch = 0.09 + Math.sin(p * 3.1) * 0.022
+      headPitch = Math.sin(p * 4.8) * 0.05
+      headRoll = Math.sin(p * 2.4) * 0.038
+      lArmX = -0.78 + Math.sin(p * 3.8) * 0.16
+      rArmX = -0.82 + Math.cos(p * 3.4) * 0.18
+      lArmZ = 0.18 + Math.sin(p * 2.1) * 0.08
+      rArmZ = -0.18 - Math.cos(p * 2.1) * 0.08
+      mouthScaleY = 0.7 + Math.abs(Math.sin(p * 8.8)) * 1.2
+      browLift = 0.008
     } else if (action === 'thinking') {
       torsoPitch = 0.05
-      headPitch = -0.09 + Math.sin(p * 1.2) * 0.03
-      headRoll = 0.16
-      rArmX = -1.32
-      rArmZ = 0.24
-      lArmX = -0.45
-      browLift = -0.012
-      mouthScaleY = 0.45
+      headPitch = -0.07 + Math.sin(p * 1.1) * 0.022
+      headRoll = 0.12
+      rArmX = -1.28
+      rArmZ = 0.2
+      lArmX = -0.48
+      browLift = -0.008
+      mouthScaleY = 0.42
     } else if (action === 'nodding') {
-      torsoPitch = 0.07
-      headPitch = 0.06 + Math.sin(p * 4.4) * 0.11
-      lArmX = -0.46
-      rArmX = -0.46
-      browLift = 0.006
+      torsoPitch = 0.05
+      headPitch = 0.05 + Math.sin(p * 4.0) * 0.09
+      browLift = 0.004
     } else if (action === 'raising_hand') {
-      torsoPitch = 0.09
-      rArmX = -2.35 + Math.sin(p * 3.2) * 0.08
-      rArmZ = -0.18
-      browLift = 0.014
+      torsoPitch = 0.07
+      rArmX = -2.15 + Math.sin(p * 2.8) * 0.06
+      rArmZ = -0.14
+      browLift = 0.01
     } else if (action === 'writing') {
-      torsoPitch = 0.18
-      headPitch = 0.24
-      rArmX = -0.72 + Math.sin(p * 7.5) * 0.08
-      rArmZ = 0.15 + Math.cos(p * 7.5) * 0.06
+      torsoPitch = 0.14
+      headPitch = 0.2
+      rArmX = -0.7 + Math.sin(p * 7.0) * 0.06
+      rArmZ = 0.12 + Math.cos(p * 7.0) * 0.05
     } else if (action === 'greeting') {
-      torsoPitch = 0.06
-      headRoll = -0.08
-      rArmX = -2.15
-      rArmZ = -0.45 + Math.sin(p * 9.0) * 0.28
-      mouthScaleY = 1.15
-      browLift = 0.015
+      torsoPitch = 0.04
+      headRoll = -0.06
+      rArmX = -1.95
+      rArmZ = -0.35 + Math.sin(p * 8.2) * 0.2
+      mouthScaleY = 1.0
     } else if (action === 'celebrating') {
-      torsoPitch = -0.04
-      headPitch = -0.08
-      lArmX = -1.9 + Math.sin(p * 5) * 0.14
-      rArmX = -1.9 + Math.cos(p * 5) * 0.14
-      lArmZ = 0.38
-      rArmZ = -0.38
-      mouthScaleY = 1.35
-      browLift = 0.018
+      torsoPitch = -0.02
+      headPitch = -0.05
+      lArmX = -1.55 + Math.sin(p * 4.2) * 0.1
+      rArmX = -1.55 + Math.cos(p * 4.2) * 0.1
+      mouthScaleY = 1.1
+      browLift = 0.012
     }
 
     rig.torso.rotation.x += (torsoPitch - rig.torso.rotation.x) * 0.12
@@ -1319,19 +1237,15 @@ function animate(time: number) {
     rig.leftArm.rotation.z += (lArmZ - rig.leftArm.rotation.z) * 0.14
     rig.rightArm.rotation.z += (rArmZ - rig.rightArm.rotation.z) * 0.14
     rig.mouth.scale.y += (mouthScaleY - rig.mouth.scale.y) * 0.24
-    rig.leftBrow.position.y = 0.088 + browLift
-    rig.rightBrow.position.y = 0.088 + browLift
+    rig.leftBrow.position.y = 0.048 + browLift
+    rig.rightBrow.position.y = 0.048 + browLift
 
-    // Subtle floating emotion accessory animation
-    if (rig.emotionGroup.children.length > 0) {
-      rig.emotionGroup.rotation.y = tSec * 1.1
-      rig.emotionGroup.position.y = 1.92 + Math.sin(p * 2.4) * 0.045
-    }
-
-    // Active floor ring glow
     const isActive = props.activeRoleId === roleId || props.thinkingRoleId === roleId
-    const targetRing = isActive ? 0.56 + Math.sin(p * 4.5) * 0.18 : 0.12
+    const targetRing = isActive ? 0.52 + Math.sin(p * 4.2) * 0.16 : 0.1
     rig.ringMaterial.opacity += (targetRing - rig.ringMaterial.opacity) * 0.12
+
+    const targetAura = emotion === 'inspired' ? 0.26 + Math.sin(p * 3.5) * 0.1 : emotion === 'warm' ? 0.15 : 0
+    rig.auraMaterial.opacity += (targetAura - rig.auraMaterial.opacity) * 0.1
   }
 
   renderer.render(scene, camera)
@@ -1384,7 +1298,7 @@ onMounted(() => {
   const height = host.value.clientHeight || 844
 
   scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2('#edf3fa', 0.028)
+  scene.fog = new THREE.FogExp2('#e9edf2', 0.024)
   scene.add(createSkyDome())
 
   camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60)
@@ -1397,7 +1311,7 @@ onMounted(() => {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.04
   host.value.appendChild(renderer.domElement)
 
   controls = new OrbitControls(camera, renderer.domElement)
@@ -1411,33 +1325,33 @@ onMounted(() => {
   controls.target.set(0, preset.targetY, 0)
   controls.update()
 
-  // Cinema 3-Point Warm Lighting Rig
-  const hemi = new THREE.HemisphereLight('#e5f1ff', '#ebd8c3', 1.15)
+  // Natural Architectural Daylight Studio Lighting
+  const hemi = new THREE.HemisphereLight('#eef4fc', '#d9d3c9', 1.12)
   scene.add(hemi)
 
-  const sunKey = new THREE.DirectionalLight('#fff5e4', 1.85)
-  sunKey.position.set(-5.2, 8.8, 4.6)
-  sunKey.castShadow = true
-  sunKey.shadow.mapSize.set(2048, 2048)
-  sunKey.shadow.camera.near = 1
-  sunKey.shadow.camera.far = 24
-  sunKey.shadow.camera.left = -6
-  sunKey.shadow.camera.right = 6
-  sunKey.shadow.camera.top = 6
-  sunKey.shadow.camera.bottom = -6
-  sunKey.shadow.bias = -0.0005
-  scene.add(sunKey)
+  const windowSun = new THREE.DirectionalLight('#fffaf2', 1.75)
+  windowSun.position.set(-5.4, 8.2, 4.4)
+  windowSun.castShadow = true
+  windowSun.shadow.mapSize.set(2048, 2048)
+  windowSun.shadow.camera.near = 1
+  windowSun.shadow.camera.far = 24
+  windowSun.shadow.camera.left = -6
+  windowSun.shadow.camera.right = 6
+  windowSun.shadow.camera.top = 6
+  windowSun.shadow.camera.bottom = -6
+  windowSun.shadow.bias = -0.0005
+  scene.add(windowSun)
 
-  const rimBlue = new THREE.DirectionalLight('#cce3ff', 0.72)
-  rimBlue.position.set(5.4, 5.2, -5.2)
-  scene.add(rimBlue)
+  const coolFill = new THREE.DirectionalLight('#d7e6f7', 0.62)
+  coolFill.position.set(5.2, 4.8, -5.0)
+  scene.add(coolFill)
 
-  const tableFill = new THREE.PointLight('#fff1da', 0.55, 7.5)
-  tableFill.position.set(0, 1.85, 0)
-  scene.add(tableFill)
+  const tableBounce = new THREE.PointLight('#fff8ee', 0.42, 7.0)
+  tableBounce.position.set(0, 1.8, 0)
+  scene.add(tableBounce)
 
-  scene.add(createStudioEnvironment())
-  tableGroup = createTable()
+  scene.add(createRealisticStudio())
+  tableGroup = createRealisticTable()
   scene.add(tableGroup)
 
   peopleGroup = new THREE.Group()
@@ -1475,14 +1389,11 @@ watch(() => [props.linkFromRoleId, props.linkToRoleId], () => {
   rebuildCollaborationArc()
 })
 
-watch(() => [props.roleEmotions, props.activeRoleId], () => {
-  syncEmotions()
-}, { deep: true })
-
 onUnmounted(() => {
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
   controls?.dispose()
+  finishCinematicFlyIn()
   if (renderer) {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
@@ -1498,7 +1409,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="host" class="roundtable-scene" :class="{ 'is-flyin-active': flyInActive }" role="region" aria-label="动画电影级三维师生圆桌">
+  <div ref="host" class="roundtable-scene" :class="{ 'is-flyin-active': flyInActive }" role="region" aria-label="写实三维师生圆桌">
     <div v-if="flyInActive" class="cinematic-flyin-vignette" aria-hidden="true" />
     <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />

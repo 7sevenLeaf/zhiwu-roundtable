@@ -25,14 +25,14 @@ const ITEMS: ShowcaseItem[] = [
     num: '01',
     line1: '你的任何',
     line2: '困惑',
-    clipId: 'intro-clip-original',
+    clipId: 'intro-clip-vortex',
     image: introConfusionImg,
   },
   {
     num: '02',
     line1: '都可以通过',
     line2: '智晤圆桌',
-    clipId: 'intro-clip-blocks',
+    clipId: 'intro-clip-roundtable',
     image: introRoundtableImg,
   },
   {
@@ -168,23 +168,28 @@ onUnmounted(() => {
         <div class="intro-showcase-visual">
           <svg viewBox="0 0 500 500" class="intro-clip-svg" role="img" :aria-label="`${ITEMS[activeIndex].line1}${ITEMS[activeIndex].line2}`">
             <defs>
-              <clipPath id="intro-clip-original">
-                <path class="intro-clip-path" d="M480.6,235H19.4c-6,0-10.8-4.9-10.8-10.8v-9.5c0-6,4.9-10.8,10.8-10.8h461.1c6,0,10.8,4.9,10.8,10.8v9.5C491.4,230.2,486.6,235,480.6,235z" />
-                <path class="intro-clip-path" d="M483.1,362.4H16.9c-4.6,0-8.3-3.7-8.3-8.3v-1.8c0-4.6,3.7-8.3,8.3-8.3h466.1c4.6,0,8.3,3.7,8.3,8.3v1.8C491.4,358.7,487.7,362.4,483.1,362.4z" />
-                <path class="intro-clip-path" d="M460.3,336.3H39.7c-17.2,0-31.1-13.9-31.1-31.1v-31.5c0-17.2,13.9-31.1,31.1-31.1h420.7c17.2,0,31.1,13.9,31.1,31.1v31.5C491.4,322.4,477.5,336.3,460.3,336.3z" />
-                <path class="intro-clip-path" d="M459.2,196.2H40.8v-35c0-47.5,38.5-86,86-86h246.5c47.5,0,86,38.5,86,86V196.2z" />
-                <path class="intro-clip-path" d="M441.9,424.9H58.1c-9.6,0-17.3-7.8-17.3-17.3v-37.4h418.5v37.4C459.2,417.1,451.5,424.9,441.9,424.9z" />
+              <!-- 01 困惑：错落思绪条纹与中心透镜（替代原汉堡形切片） -->
+              <clipPath id="intro-clip-vortex">
+                <rect class="intro-clip-path" x="34" y="28" width="206" height="92" rx="46" />
+                <rect class="intro-clip-path" x="260" y="28" width="206" height="92" rx="46" />
+                <rect class="intro-clip-path" x="24" y="140" width="136" height="220" rx="28" />
+                <circle class="intro-clip-path" cx="250" cy="250" r="78" />
+                <rect class="intro-clip-path" x="340" y="140" width="136" height="220" rx="28" />
+                <rect class="intro-clip-path" x="34" y="380" width="432" height="92" rx="46" />
               </clipPath>
 
-              <clipPath id="intro-clip-blocks">
-                <rect class="intro-clip-path" x="20" y="20" width="200" height="280" rx="14" />
-                <rect class="intro-clip-path" x="20" y="320" width="200" height="160" rx="14" />
-                <rect class="intro-clip-path" x="240" y="20" width="240" height="140" rx="14" />
-                <rect class="intro-clip-path" x="240" y="180" width="110" height="160" rx="14" />
-                <rect class="intro-clip-path" x="370" y="180" width="110" height="160" rx="14" />
-                <rect class="intro-clip-path" x="240" y="360" width="240" height="120" rx="14" />
+              <!-- 02 智晤圆桌：中心圆桌与环绕席位拼图 -->
+              <clipPath id="intro-clip-roundtable">
+                <circle class="intro-clip-path" cx="250" cy="250" r="118" />
+                <rect class="intro-clip-path" x="180" y="18" width="140" height="92" rx="28" />
+                <rect class="intro-clip-path" x="180" y="390" width="140" height="92" rx="28" />
+                <rect class="intro-clip-path" x="18" y="116" width="98" height="122" rx="26" />
+                <rect class="intro-clip-path" x="384" y="116" width="98" height="122" rx="26" />
+                <rect class="intro-clip-path" x="18" y="262" width="98" height="122" rx="26" />
+                <rect class="intro-clip-path" x="384" y="262" width="98" height="122" rx="26" />
               </clipPath>
 
+              <!-- 03 答案：3×3 利落拼图方格阵 -->
               <clipPath id="intro-clip-pixels">
                 <rect
                   v-for="(cell, idx) in PIXEL_CELLS"

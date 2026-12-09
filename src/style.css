@@ -5549,13 +5549,35 @@ select:focus-visible {
    ========================================================================== */
 
 .intro-experience {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 60;
+  width: 100%;
+  height: 100%;
   background: #eef3fa;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* Smooth delayed reveal of bottom nav & cards after cinematic fly-in settles */
+.workspace-content,
+.mobile-bottom-nav {
+  transition:
+    opacity 680ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.workspace-content.is-flyin-hidden {
+  opacity: 0;
+  transform: translateY(28px);
+  pointer-events: none;
+}
+
+.mobile-bottom-nav.is-flyin-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(34px);
+  pointer-events: none;
 }
 
 .intro-warp-leave-active {
@@ -5721,18 +5743,23 @@ select:focus-visible {
   gap: 0 4px;
   font-size: 29px;
   font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  color: rgba(24, 24, 24, 0.32);
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  color: transparent;
+  -webkit-text-stroke: 1.25px rgba(18, 18, 18, 0.48);
+  text-stroke: 1.25px rgba(18, 18, 18, 0.48);
   transform: translateX(0);
   transition:
-    color 420ms ease,
+    color 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    -webkit-text-stroke-color 460ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 420ms ease,
-    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .intro-stack-item.is-active .intro-stack-title {
-  color: #141414;
+  color: #111111;
+  -webkit-text-stroke: 1.25px transparent;
+  text-stroke: 1.25px transparent;
   transform: translateX(10px);
 }
 
