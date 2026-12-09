@@ -27,7 +27,12 @@ import {
   updateLocalRoles,
 } from '../../services/projects'
 import { advanceReplay, findReplayCase, replayFrame, resetReplay } from '../../services/replay'
-import { configureStage, type StageSpeechBubble } from '../../services/stageState'
+import {
+  configureStage,
+  type CharacterAction,
+  type CharacterEmotion,
+  type StageSpeechBubble,
+} from '../../services/stageState'
 import { useLiveInterview } from './useLiveInterview'
 
 const props = defineProps<{
@@ -273,6 +278,33 @@ function syncHeaderAndStage() {
     setHeaderContextToggle(undefined)
   }
 
+  const roleActions: Record<string, CharacterAction> = {}
+  const roleEmotions: Record<string, CharacterEmotion> = {}
+  const activeRoles = sceneRoles.value.length ? sceneRoles.value : defaultLocalCatalog.roles.slice(0, 3)
+
+  if (completed.value) {
+    activeRoles.forEach((r) => {
+      roleActions[r.id] = r.type === 'student' ? 'celebrating' : 'nodding'
+      roleEmotions[r.id] = r.type === 'student' ? 'inspired' : 'warm'
+    })
+  } else if (latestTurn.value) {
+    const speaker = roles.value.get(latestTurn.value.roleId)
+    if (speaker) {
+      roleActions[speaker.id] = latestTurn.value.decision.action === 'ask' ? 'raising_hand' : 'speaking'
+      roleEmotions[speaker.id] = latestTurn.value.decision.evidenceIds.length
+        ? 'inspired'
+        : (speaker.type === 'student' ? 'curious' : 'warm')
+    }
+    activeRoles.forEach((r) => {
+      if (r.id === thinkingRoleId.value) {
+        roleActions[r.id] = 'thinking'
+        roleEmotions[r.id] = 'curious'
+      } else if (r.id !== latestTurn.value?.roleId) {
+        roleActions[r.id] = r.type === 'student' && latestTurn.value?.decision.evidenceIds.length ? 'writing' : 'nodding'
+      }
+    })
+  }
+
   recordLastRoundtable(`/interviews/${props.mode}/${props.id}`)
   configureStage(
     {
@@ -280,12 +312,14 @@ function syncHeaderAndStage() {
       sceneKey: `${props.mode}:${props.id}`,
       cameraMode: 'overview',
       studentCallout: false,
-      roles: sceneRoles.value.length ? sceneRoles.value : defaultLocalCatalog.roles.slice(0, 3),
+      roles: activeRoles,
       catalogRoles: defaultLocalCatalog.roles,
       activeRoleId: inspectedRoleId.value ?? latestTurn.value?.roleId,
       thinkingRoleId: thinkingRoleId.value,
       linkFromRoleId: previousTurn.value?.roleId,
       linkToRoleId: latestTurn.value?.roleId,
+      roleActions,
+      roleEmotions,
       speechBubble: activeSpeechBubble.value,
       editable: roleEditing.value,
       condensedProgress: fullLogOpen.value ? 0.72 : 0,

@@ -5,12 +5,13 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Folder, Plus, Sliders } from 'reicon-vue'
 import AppIcon from './components/AppIcon.vue'
 import GlassFilter from './components/GlassFilter.vue'
-import IntroParticles from './components/IntroParticles.vue'
+import IntroExperience from './components/IntroExperience.vue'
 import PersistentRoundtable from './components/PersistentRoundtable.vue'
 import { clearExpiredExports } from './services/exportInterview'
 import { headerState, triggerHeaderContextToggle } from './services/headerState'
 import { completeIntro, onboardingState } from './services/onboarding'
 import { closeDetail, observePlatform } from './services/platform'
+import { triggerCinematicFlyIn } from './services/stageState'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +34,7 @@ const showBottomNav = computed(() => {
 
 function handleEnterFromIntro() {
   completeIntro()
+  triggerCinematicFlyIn()
   if (route.name !== 'setup') {
     void router.replace({ name: 'setup' })
   }
@@ -73,11 +75,11 @@ watch(
     <div class="mobile-app-shell" :class="{ 'has-bottom-nav': showBottomNav }">
       <GlassFilter />
 
-      <Transition name="intro-fade">
-        <IntroParticles v-if="onboardingState.introActive" @enter="handleEnterFromIntro" />
-      </Transition>
+      <PersistentRoundtable />
 
-      <PersistentRoundtable v-if="!onboardingState.introActive" />
+      <Transition name="intro-warp">
+        <IntroExperience v-if="onboardingState.introActive" @enter="handleEnterFromIntro" />
+      </Transition>
 
       <header v-if="showTopbar" class="workspace-topbar liquid-glass-bar">
         <div class="topbar-left">

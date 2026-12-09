@@ -4,6 +4,18 @@ import { defaultLocalCatalog } from './projects'
 
 export type StageCameraMode = 'student-third-person' | 'setup-invite' | 'overview'
 
+export type CharacterAction =
+  | 'idle'
+  | 'speaking'
+  | 'thinking'
+  | 'nodding'
+  | 'raising_hand'
+  | 'writing'
+  | 'greeting'
+  | 'celebrating'
+
+export type CharacterEmotion = 'neutral' | 'curious' | 'inspired' | 'warm' | 'focused'
+
 export interface StageSpeechBubble {
   roleId: string
   roleName: string
@@ -33,6 +45,9 @@ export const stageState = reactive({
   thinkingRoleId: undefined as string | undefined,
   linkFromRoleId: undefined as string | undefined,
   linkToRoleId: undefined as string | undefined,
+  roleActions: {} as Record<string, CharacterAction>,
+  roleEmotions: {} as Record<string, CharacterEmotion>,
+  flyInToken: 0,
   speechBubble: null as StageSpeechBubble | null,
   editable: false,
   roleStripOpen: false,
@@ -54,6 +69,8 @@ export function configureStage(
   stageState.thinkingRoleId = options.thinkingRoleId
   stageState.linkFromRoleId = options.linkFromRoleId
   stageState.linkToRoleId = options.linkToRoleId
+  stageState.roleActions = options.roleActions ?? {}
+  stageState.roleEmotions = options.roleEmotions ?? {}
   stageState.speechBubble = options.speechBubble ?? null
   if (options.editable !== undefined) {
     stageState.editable = options.editable
@@ -83,4 +100,16 @@ export function triggerStageSelectRole(role: RoleSnapshot): boolean {
 
 export function triggerStageBubbleClick(bubble: StageSpeechBubble) {
   handlers.onBubbleClick?.(bubble)
+}
+
+export function setCharacterAction(roleId: string, action: CharacterAction) {
+  stageState.roleActions = { ...stageState.roleActions, [roleId]: action }
+}
+
+export function setCharacterEmotion(roleId: string, emotion: CharacterEmotion) {
+  stageState.roleEmotions = { ...stageState.roleEmotions, [roleId]: emotion }
+}
+
+export function triggerCinematicFlyIn() {
+  stageState.flyInToken++
 }
