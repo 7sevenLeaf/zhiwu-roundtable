@@ -26,7 +26,9 @@ const emit = defineEmits<{
 
 const wrapRef = ref<HTMLDivElement | null>(null)
 const fallback = ref(false)
-const showBrandTitle = ref(false)
+const brandOpacity = ref(0)
+const brandBlur = ref(6)
+const brandLift = ref(10)
 
 // Bold geometric Zhiwu Roundtable emblem (crisp open arcs + center table + 3 seats, strong SDF refraction)
 const ZHIWU_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
@@ -666,11 +668,15 @@ onMounted(() => {
     if (holdLeft > 0) {
       holdLeft -= dt
       const outroVal = clamp01(1 - holdLeft / OUTRO)
+      brandOpacity.value = 1 - outroVal
+      brandBlur.value = outroVal * 5
+      brandLift.value = -outroVal * 4
       renderFrame(outroVal)
       if (holdLeft <= 0) {
         if (props.loop) {
           t = 0
           holdLeft = 0
+          brandOpacity.value = 0
         } else {
           finished = true
           emit('complete')
@@ -679,9 +685,11 @@ onMounted(() => {
       }
     } else {
       t += dt * props.speed
-      if (t >= settings.present - 0.1 && !showBrandTitle.value) {
-        showBrandTitle.value = true
-      }
+      // Fade in right as the glass cover retracts (t from present to present + 0.55)
+      const revealP = smooth(settings.present - 0.05, settings.present + 0.55, t)
+      brandOpacity.value = revealP
+      brandBlur.value = (1 - revealP) * 6
+      brandLift.value = (1 - revealP) * 10
       if (t >= end) {
         t = end
         holdLeft = settings.hold + OUTRO
@@ -753,6 +761,15 @@ onUnmounted(() => {
         <circle cx="206" cy="120" r="16" :fill="logoColor" />
       </svg>
     </div>
-    <span class="glass-logo-brand" :class="{ 'is-visible': showBrandTitle }">智晤圆桌</span>
+    <span
+      class="glass-logo-brand"
+      :style="{
+        opacity: brandOpacity,
+        transform: `translateY(${brandLift}px)`,
+        filter: `blur(${brandBlur}px)`,
+      }"
+    >
+      智晤圆桌
+    </span>
   </div>
 </template>

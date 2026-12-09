@@ -63,17 +63,18 @@ function setMorphFraction(fraction: number) {
   const elB = morphBRef.value
   if (!elA || !elB) return
 
-  const f = Math.max(0.0001, Math.min(0.9999, fraction))
-  const inv = Math.max(0.0001, 1 - f)
+  const f = Math.max(0.001, Math.min(0.999, fraction))
+  const inv = Math.max(0.001, 1 - f)
 
-  const blurB = Math.min(8 / f - 8, 90)
-  const blurA = Math.min(8 / inv - 8, 90)
+  // Refined lighter blur curve tuned for Chinese character strokes (crisp coalescence without muddy clumping)
+  const blurB = Math.min(4.2 / f - 4.2, 22)
+  const blurA = Math.min(4.2 / inv - 4.2, 22)
 
   elB.style.filter = `blur(${blurB}px)`
-  elB.style.opacity = `${Math.pow(f, 0.4)}`
+  elB.style.opacity = `${Math.pow(f, 0.55)}`
 
   elA.style.filter = `blur(${blurA}px)`
-  elA.style.opacity = `${Math.pow(inv, 0.4)}`
+  elA.style.opacity = `${Math.pow(inv, 0.55)}`
 }
 
 function showStaticText(index: number) {
@@ -92,7 +93,7 @@ function showStaticText(index: number) {
   elB.style.opacity = '0'
 }
 
-function runGooeyMorph(fromIndex: number, toIndex: number, durationMs = 820) {
+function runGooeyMorph(fromIndex: number, toIndex: number, durationMs = 520) {
   if (morphRaf) cancelAnimationFrame(morphRaf)
   const elA = morphARef.value
   const elB = morphBRef.value
@@ -134,33 +135,31 @@ function playClipLoop(index: number) {
     onComplete: () => {
       if (stage.value !== 'showcase' || exiting.value) return
       const nextIdx = (index + 1) % ITEMS.length
-      runGooeyMorph(index, nextIdx, 820)
+      runGooeyMorph(index, nextIdx, 520)
       activeIndex.value = nextIdx
       playClipLoop(nextIdx)
     },
   })
 
-  // 1. IN (Expo Out)
+  // Crisp 2.3s rhythm: 1. IN -> 2. Brief Breath -> 3. OUT
   tl.to(selector, {
     scale: 1,
-    duration: 0.78,
-    stagger: { amount: 0.36, from: 'random' },
+    duration: 0.56,
+    stagger: { amount: 0.22, from: 'random' },
     ease: 'expo.out',
   })
-    // 2. IDLE (Sine Breath)
     .to(selector, {
-      scale: 1.04,
-      duration: 1.35,
+      scale: 1.035,
+      duration: 0.62,
       yoyo: true,
       repeat: 1,
       ease: 'sine.inOut',
-      stagger: { amount: 0.18, from: 'center' },
+      stagger: { amount: 0.12, from: 'center' },
     })
-    // 3. OUT (Expo In)
     .to(selector, {
       scale: 0,
-      duration: 0.55,
-      stagger: { amount: 0.28, from: 'edges' },
+      duration: 0.42,
+      stagger: { amount: 0.18, from: 'edges' },
       ease: 'expo.in',
     })
 
@@ -171,7 +170,7 @@ function selectItem(index: number) {
   if (index === activeIndex.value) return
   const prev = activeIndex.value
   activeIndex.value = index
-  runGooeyMorph(prev, index, 680)
+  runGooeyMorph(prev, index, 480)
   playClipLoop(index)
 }
 
@@ -225,7 +224,7 @@ onUnmounted(() => {
       >
         <div class="intro-showcase-glow" aria-hidden="true" />
 
-        <!-- Hidden SVG Gooey Threshold Filter for Liquid Morphing Text -->
+        <!-- Hidden SVG Gooey Threshold Filter tuned cleanly for Chinese typography -->
         <svg class="intro-gooey-defs" aria-hidden="true" focusable="false">
           <defs>
             <filter id="intro-gooey-threshold">
@@ -235,35 +234,13 @@ onUnmounted(() => {
                 values="1 0 0 0 0
                         0 1 0 0 0
                         0 0 1 0 0
-                        0 0 0 255 -135"
+                        0 0 0 220 -138"
               />
             </filter>
           </defs>
         </svg>
 
-        <!-- Upper Section: Large Liquid-Morphing Phrase (One at a Time) -->
-        <div class="intro-morph-stage">
-          <span class="intro-morph-num">{{ ITEMS[activeIndex].num }}</span>
-          <div class="intro-morph-box" aria-live="polite">
-            <span ref="morphARef" class="intro-morph-text">{{ ITEMS[0].text }}</span>
-            <span ref="morphBRef" class="intro-morph-text" style="opacity: 0">{{ ITEMS[1].text }}</span>
-          </div>
-          <div class="intro-morph-dots" role="tablist" aria-label="切换开场引导">
-            <button
-              v-for="(item, idx) in ITEMS"
-              :key="item.num"
-              type="button"
-              role="tab"
-              class="intro-morph-dot"
-              :class="{ 'is-active': activeIndex === idx }"
-              :aria-selected="activeIndex === idx"
-              :aria-label="item.text"
-              @click="selectItem(idx)"
-            />
-          </div>
-        </div>
-
-        <!-- Lower-Middle Balanced Visual: GSAP SVG ClipPath Image -->
+        <!-- Upper Section: GSAP SVG ClipPath Image -->
         <div class="intro-showcase-visual">
           <svg viewBox="0 0 500 500" class="intro-clip-svg" role="img" :aria-label="ITEMS[activeIndex].text">
             <defs>
@@ -310,6 +287,28 @@ onUnmounted(() => {
               />
             </g>
           </svg>
+        </div>
+
+        <!-- Lower Section: Crisp Liquid-Morphing Phrase (One at a Time) -->
+        <div class="intro-morph-stage">
+          <span class="intro-morph-num">{{ ITEMS[activeIndex].num }}</span>
+          <div class="intro-morph-box" aria-live="polite">
+            <span ref="morphARef" class="intro-morph-text">{{ ITEMS[0].text }}</span>
+            <span ref="morphBRef" class="intro-morph-text" style="opacity: 0">{{ ITEMS[1].text }}</span>
+          </div>
+          <div class="intro-morph-dots" role="tablist" aria-label="切换开场引导">
+            <button
+              v-for="(item, idx) in ITEMS"
+              :key="item.num"
+              type="button"
+              role="tab"
+              class="intro-morph-dot"
+              :class="{ 'is-active': activeIndex === idx }"
+              :aria-selected="activeIndex === idx"
+              :aria-label="item.text"
+              @click="selectItem(idx)"
+            />
+          </div>
         </div>
 
         <!-- Bottom CTA -->

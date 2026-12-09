@@ -5642,26 +5642,14 @@ select:focus-visible {
 
 .glass-logo-brand {
   position: absolute;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.28em;
   padding-left: 0.28em;
   color: #141414;
   pointer-events: none;
-  opacity: 0;
-  transform: translateY(10px);
-  filter: blur(6px);
-  transition:
-    opacity 720ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 760ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 680ms ease;
-}
-
-.glass-logo-brand.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-  filter: blur(0px);
+  will-change: opacity, transform, filter;
 }
 
 .intro-showcase {
@@ -5692,8 +5680,8 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding-top: 8px;
+  gap: 10px;
+  padding-bottom: 10px;
 }
 
 .intro-morph-num {
@@ -5707,11 +5695,11 @@ select:focus-visible {
 .intro-morph-box {
   position: relative;
   width: 100%;
-  min-height: 108px;
+  min-height: 98px;
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: url(#intro-gooey-threshold) blur(0.45px);
+  filter: url(#intro-gooey-threshold);
 }
 
 .intro-morph-text {
@@ -5774,7 +5762,7 @@ select:focus-visible {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding-top: 10px;
+  padding-top: 28px;
 }
 
 .intro-clip-svg {
