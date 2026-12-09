@@ -14,8 +14,7 @@ const emit = defineEmits<{
 
 interface ShowcaseItem {
   num: string
-  line1: string
-  line2: string
+  text: string
   clipId: string
   image: string
 }
@@ -23,22 +22,19 @@ interface ShowcaseItem {
 const ITEMS: ShowcaseItem[] = [
   {
     num: '01',
-    line1: '你的任何',
-    line2: '困惑',
+    text: '你的任何困惑',
     clipId: 'intro-clip-vortex',
     image: introConfusionImg,
   },
   {
     num: '02',
-    line1: '都可以通过',
-    line2: '智晤圆桌',
+    text: '都可以通过智晤圆桌',
     clipId: 'intro-clip-roundtable',
     image: introRoundtableImg,
   },
   {
     num: '03',
-    line1: '得到想要的',
-    line2: '答案',
+    text: '得到想要的答案',
     clipId: 'intro-clip-pixels',
     image: introAnswerImg,
   },
@@ -50,14 +46,76 @@ const exiting = ref(false)
 const showcaseRef = ref<HTMLElement | null>(null)
 const imageRef = ref<SVGImageElement | null>(null)
 const mainGroupRef = ref<SVGGElement | null>(null)
+const morphARef = ref<HTMLSpanElement | null>(null)
+const morphBRef = ref<HTMLSpanElement | null>(null)
 
 let masterTl: gsap.core.Timeline | null = null
 let gsapCtx: gsap.Context | null = null
+let morphRaf = 0
 
 const PIXEL_CELLS = Array.from({ length: 9 }, (_, i) => ({
   x: (i % 3) * 160 + 20,
   y: Math.floor(i / 3) * 160 + 20,
 }))
+
+function setMorphFraction(fraction: number) {
+  const elA = morphARef.value
+  const elB = morphBRef.value
+  if (!elA || !elB) return
+
+  const f = Math.max(0.0001, Math.min(0.9999, fraction))
+  const inv = Math.max(0.0001, 1 - f)
+
+  const blurB = Math.min(8 / f - 8, 90)
+  const blurA = Math.min(8 / inv - 8, 90)
+
+  elB.style.filter = `blur(${blurB}px)`
+  elB.style.opacity = `${Math.pow(f, 0.4)}`
+
+  elA.style.filter = `blur(${blurA}px)`
+  elA.style.opacity = `${Math.pow(inv, 0.4)}`
+}
+
+function showStaticText(index: number) {
+  if (morphRaf) {
+    cancelAnimationFrame(morphRaf)
+    morphRaf = 0
+  }
+  const elA = morphARef.value
+  const elB = morphBRef.value
+  if (!elA || !elB) return
+  elA.textContent = ITEMS[index].text
+  elA.style.filter = 'blur(0px)'
+  elA.style.opacity = '1'
+  elB.textContent = ITEMS[(index + 1) % ITEMS.length].text
+  elB.style.filter = 'blur(0px)'
+  elB.style.opacity = '0'
+}
+
+function runGooeyMorph(fromIndex: number, toIndex: number, durationMs = 820) {
+  if (morphRaf) cancelAnimationFrame(morphRaf)
+  const elA = morphARef.value
+  const elB = morphBRef.value
+  if (!elA || !elB) return
+
+  elA.textContent = ITEMS[fromIndex].text
+  elB.textContent = ITEMS[toIndex].text
+  const start = performance.now()
+
+  const tick = (now: number) => {
+    const raw = Math.min(1, (now - start) / durationMs)
+    // Smooth easeInOutSine for liquid ink coalescence
+    const eased = -(Math.cos(Math.PI * raw) - 1) / 2
+    if (raw < 1) {
+      setMorphFraction(eased)
+      morphRaf = requestAnimationFrame(tick)
+    } else {
+      morphRaf = 0
+      showStaticText(toIndex)
+    }
+  }
+  morphRaf = requestAnimationFrame(tick)
+}
 
 function playClipLoop(index: number) {
   const item = ITEMS[index]
@@ -76,6 +134,7 @@ function playClipLoop(index: number) {
     onComplete: () => {
       if (stage.value !== 'showcase' || exiting.value) return
       const nextIdx = (index + 1) % ITEMS.length
+      runGooeyMorph(index, nextIdx, 820)
       activeIndex.value = nextIdx
       playClipLoop(nextIdx)
     },
@@ -85,13 +144,13 @@ function playClipLoop(index: number) {
   tl.to(selector, {
     scale: 1,
     duration: 0.78,
-    stagger: { amount: 0.38, from: 'random' },
+    stagger: { amount: 0.36, from: 'random' },
     ease: 'expo.out',
   })
     // 2. IDLE (Sine Breath)
     .to(selector, {
-      scale: 1.045,
-      duration: 1.25,
+      scale: 1.04,
+      duration: 1.35,
       yoyo: true,
       repeat: 1,
       ease: 'sine.inOut',
@@ -110,7 +169,9 @@ function playClipLoop(index: number) {
 
 function selectItem(index: number) {
   if (index === activeIndex.value) return
+  const prev = activeIndex.value
   activeIndex.value = index
+  runGooeyMorph(prev, index, 680)
   playClipLoop(index)
 }
 
@@ -122,6 +183,7 @@ function handleLogoComplete() {
 function handleEnterClick() {
   if (exiting.value) return
   exiting.value = true
+  if (morphRaf) cancelAnimationFrame(morphRaf)
   masterTl?.kill()
   emit('enter')
 }
@@ -130,6 +192,7 @@ watch(stage, async (next) => {
   if (next === 'showcase') {
     await nextTick()
     if (!showcaseRef.value) return
+    showStaticText(0)
     gsapCtx?.revert()
     gsapCtx = gsap.context(() => {
       playClipLoop(0)
@@ -138,6 +201,7 @@ watch(stage, async (next) => {
 })
 
 onUnmounted(() => {
+  if (morphRaf) cancelAnimationFrame(morphRaf)
   masterTl?.kill()
   gsapCtx?.revert()
 })
@@ -164,11 +228,48 @@ onUnmounted(() => {
       >
         <div class="intro-showcase-glow" aria-hidden="true" />
 
-        <!-- Top Visual: GSAP SVG ClipPath Image Interactor -->
+        <!-- Hidden SVG Gooey Threshold Filter for Liquid Morphing Text -->
+        <svg class="intro-gooey-defs" aria-hidden="true" focusable="false">
+          <defs>
+            <filter id="intro-gooey-threshold">
+              <feColorMatrix
+                in="SourceGraphic"
+                type="matrix"
+                values="1 0 0 0 0
+                        0 1 0 0 0
+                        0 0 1 0 0
+                        0 0 0 255 -135"
+              />
+            </filter>
+          </defs>
+        </svg>
+
+        <!-- Upper Section: Large Liquid-Morphing Phrase (One at a Time) -->
+        <div class="intro-morph-stage">
+          <span class="intro-morph-num">{{ ITEMS[activeIndex].num }}</span>
+          <div class="intro-morph-box" aria-live="polite">
+            <span ref="morphARef" class="intro-morph-text" />
+            <span ref="morphBRef" class="intro-morph-text" />
+          </div>
+          <div class="intro-morph-dots" role="tablist" aria-label="切换开场引导">
+            <button
+              v-for="(item, idx) in ITEMS"
+              :key="item.num"
+              type="button"
+              role="tab"
+              class="intro-morph-dot"
+              :class="{ 'is-active': activeIndex === idx }"
+              :aria-selected="activeIndex === idx"
+              :aria-label="item.text"
+              @click="selectItem(idx)"
+            />
+          </div>
+        </div>
+
+        <!-- Lower-Middle Balanced Visual: GSAP SVG ClipPath Image -->
         <div class="intro-showcase-visual">
-          <svg viewBox="0 0 500 500" class="intro-clip-svg" role="img" :aria-label="`${ITEMS[activeIndex].line1}${ITEMS[activeIndex].line2}`">
+          <svg viewBox="0 0 500 500" class="intro-clip-svg" role="img" :aria-label="ITEMS[activeIndex].text">
             <defs>
-              <!-- 01 困惑：错落思绪条纹与中心透镜（替代原汉堡形切片） -->
               <clipPath id="intro-clip-vortex">
                 <rect class="intro-clip-path" x="34" y="28" width="206" height="92" rx="46" />
                 <rect class="intro-clip-path" x="260" y="28" width="206" height="92" rx="46" />
@@ -178,7 +279,6 @@ onUnmounted(() => {
                 <rect class="intro-clip-path" x="34" y="380" width="432" height="92" rx="46" />
               </clipPath>
 
-              <!-- 02 智晤圆桌：中心圆桌与环绕席位拼图 -->
               <clipPath id="intro-clip-roundtable">
                 <circle class="intro-clip-path" cx="250" cy="250" r="118" />
                 <rect class="intro-clip-path" x="180" y="18" width="140" height="92" rx="28" />
@@ -189,7 +289,6 @@ onUnmounted(() => {
                 <rect class="intro-clip-path" x="384" y="262" width="98" height="122" rx="26" />
               </clipPath>
 
-              <!-- 03 答案：3×3 利落拼图方格阵 -->
               <clipPath id="intro-clip-pixels">
                 <rect
                   v-for="(cell, idx) in PIXEL_CELLS"
@@ -216,27 +315,7 @@ onUnmounted(() => {
           </svg>
         </div>
 
-        <!-- Middle High-Contrast 3-Phrase Interactive Stack -->
-        <nav class="intro-stack-nav" aria-label="核心理念">
-          <ul class="intro-stack-list">
-            <li
-              v-for="(item, index) in ITEMS"
-              :key="item.num"
-              class="intro-stack-item"
-              :class="{ 'is-active': activeIndex === index }"
-              @mouseenter="selectItem(index)"
-              @click="selectItem(index)"
-            >
-              <span class="intro-stack-num">{{ item.num }}</span>
-              <h2 class="intro-stack-title">
-                <span>{{ item.line1 }}</span>
-                <span>{{ item.line2 }}</span>
-              </h2>
-            </li>
-          </ul>
-        </nav>
-
-        <!-- Bottom CTA: Triggers Bold Immersive Fly-In into the 3D Roundtable -->
+        <!-- Bottom CTA -->
         <div class="intro-showcase-foot">
           <button type="button" class="intro-enter-btn liquid-glass-pill" @click="handleEnterClick">
             <span>进入圆桌</span>

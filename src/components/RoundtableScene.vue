@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
@@ -199,36 +200,68 @@ function setLineElement(id: string, element: unknown) {
   else lineElements.delete(id)
 }
 
-// High-detail procedural American walnut wood texture for realistic tabletop
-function createWalnutTexture(): THREE.CanvasTexture {
+// High-detail procedural American walnut PBR maps (albedo + bump + roughness) for photorealistic tabletop
+function createWalnutPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
   const c = document.createElement('canvas')
   c.width = 1024
   c.height = 1024
   const ctx = c.getContext('2d')!
   const grad = ctx.createLinearGradient(0, 0, 1024, 1024)
-  grad.addColorStop(0, '#7c5d43')
-  grad.addColorStop(0.5, '#6b4e37')
-  grad.addColorStop(1, '#5a402c')
+  grad.addColorStop(0, '#6e4e35')
+  grad.addColorStop(0.48, '#5c3f29')
+  grad.addColorStop(1, '#4a3220')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 1024, 1024)
 
-  // Realistic fine wood fibers & darker pores
-  for (let i = 0; i < 180; i++) {
-    const y = (i / 180) * 1024
-    ctx.strokeStyle = i % 3 === 0 ? 'rgba(38, 24, 14, 0.14)' : 'rgba(165, 130, 95, 0.08)'
+  const b = document.createElement('canvas')
+  b.width = 1024
+  b.height = 1024
+  const bCtx = b.getContext('2d')!
+  bCtx.fillStyle = '#808080'
+  bCtx.fillRect(0, 0, 1024, 1024)
+
+  const r = document.createElement('canvas')
+  r.width = 1024
+  r.height = 1024
+  const rCtx = r.getContext('2d')!
+  rCtx.fillStyle = '#5a5a5a'
+  rCtx.fillRect(0, 0, 1024, 1024)
+
+  for (let i = 0; i < 240; i++) {
+    const y = (i / 240) * 1024
+    const dark = i % 3 === 0
+    ctx.strokeStyle = dark ? 'rgba(28, 16, 8, 0.2)' : 'rgba(168, 128, 92, 0.1)'
     ctx.lineWidth = 1 + (i % 4) * 0.6
+    bCtx.strokeStyle = dark ? 'rgba(40, 40, 40, 0.28)' : 'rgba(185, 185, 185, 0.15)'
+    bCtx.lineWidth = ctx.lineWidth
+    rCtx.strokeStyle = dark ? 'rgba(130, 130, 130, 0.35)' : 'rgba(65, 65, 65, 0.2)'
+    rCtx.lineWidth = ctx.lineWidth
+
     ctx.beginPath()
+    bCtx.beginPath()
+    rCtx.beginPath()
     ctx.moveTo(0, y)
-    for (let x = 0; x <= 1024; x += 48) {
-      const wave = Math.sin(x * 0.008 + i * 0.35) * 6 + Math.cos(x * 0.022 - i * 0.12) * 2
+    bCtx.moveTo(0, y)
+    rCtx.moveTo(0, y)
+    for (let x = 0; x <= 1024; x += 40) {
+      const wave = Math.sin(x * 0.0075 + i * 0.31) * 7 + Math.cos(x * 0.024 - i * 0.11) * 2.2
       ctx.lineTo(x, y + wave)
+      bCtx.lineTo(x, y + wave)
+      rCtx.lineTo(x, y + wave)
     }
     ctx.stroke()
+    bCtx.stroke()
+    rCtx.stroke()
   }
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 8
-  return tex
+
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8
+  const bumpMap = new THREE.CanvasTexture(b)
+  bumpMap.anisotropy = 8
+  const roughnessMap = new THREE.CanvasTexture(r)
+  roughnessMap.anisotropy = 8
+  return { map, bumpMap, roughnessMap }
 }
 
 // Procedural woven linen rug texture
@@ -468,18 +501,24 @@ function createRealisticStudio(): THREE.Group {
 
 function createRealisticTable(): THREE.Group {
   const group = new THREE.Group()
-  const walnutTex = createWalnutTexture()
+  const walnut = createWalnutPBR()
   const topMat = new THREE.MeshPhysicalMaterial({
-    map: walnutTex,
-    roughness: 0.34,
+    map: walnut.map,
+    bumpMap: walnut.bumpMap,
+    bumpScale: 0.006,
+    roughnessMap: walnut.roughnessMap,
+    roughness: 0.42,
     metalness: 0.04,
-    clearcoat: 0.38,
-    clearcoatRoughness: 0.28,
+    clearcoat: 0.52,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.15,
   })
-  const metalBaseMat = new THREE.MeshStandardMaterial({
-    color: '#2f333a',
-    roughness: 0.38,
-    metalness: 0.72,
+  const metalBaseMat = new THREE.MeshPhysicalMaterial({
+    color: '#282c33',
+    roughness: 0.28,
+    metalness: 0.88,
+    clearcoat: 0.2,
+    envMapIntensity: 1.3,
   })
 
   // Walnut round conference table (refined chamfered edge)
@@ -500,10 +539,10 @@ function createRealisticTable(): THREE.Group {
   foot.receiveShadow = true
   group.add(foot)
 
-  // Recessed frosted-glass table hub with subtle sapphire indicator ring
+  // Recessed brushed-aluminum & physical-glass center roundtable hub
   const hubBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.26, 0.014, 40),
-    new THREE.MeshStandardMaterial({ color: '#dde3eb', roughness: 0.22, metalness: 0.35 }),
+    new THREE.CylinderGeometry(0.24, 0.26, 0.014, 48),
+    new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.2, metalness: 0.78 }),
   )
   hubBase.position.y = 0.788
   group.add(hubBase)
@@ -511,13 +550,34 @@ function createRealisticTable(): THREE.Group {
   centerRingMat = new THREE.MeshStandardMaterial({
     color: '#0071e3',
     emissive: '#0071e3',
-    emissiveIntensity: 0.26,
-    roughness: 0.2,
+    emissiveIntensity: 0.32,
+    roughness: 0.16,
   })
-  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.012, 12, 40), centerRingMat)
+  const hubRing = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.011, 14, 48), centerRingMat)
   hubRing.rotation.x = Math.PI / 2
   hubRing.position.y = 0.796
   group.add(hubRing)
+
+  // Suspended modern architectural ring pendant lamp above the table
+  const pendantMat = new THREE.MeshStandardMaterial({ color: '#26292f', roughness: 0.3, metalness: 0.85 })
+  const pendantRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.022, 16, 64), pendantMat)
+  pendantRing.rotation.x = Math.PI / 2
+  pendantRing.position.y = 3.15
+  group.add(pendantRing)
+
+  const pendantGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(0.92, 0.014, 12, 64),
+    new THREE.MeshBasicMaterial({ color: '#fff8ec' }),
+  )
+  pendantGlow.rotation.x = Math.PI / 2
+  pendantGlow.position.y = 3.132
+  group.add(pendantGlow)
+
+  for (const ang of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 2.2, 6), pendantMat)
+    wire.position.set(Math.cos(ang) * 0.92, 4.25, Math.sin(ang) * 0.92)
+    group.add(wire)
+  }
 
   return group
 }
@@ -587,9 +647,24 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   torso.scale.setScalar(1.24)
   group.add(torso)
 
-  const outerMat = new THREE.MeshStandardMaterial({ color: palette.outer, roughness: 0.72, metalness: 0.03 })
-  const innerMat = new THREE.MeshStandardMaterial({ color: palette.inner, roughness: 0.78 })
-  const skinMat = new THREE.MeshStandardMaterial({ color: palette.skin, roughness: 0.56, metalness: 0.01 })
+  const outerMat = new THREE.MeshPhysicalMaterial({
+    color: palette.outer,
+    roughness: 0.78,
+    metalness: 0.02,
+    sheen: 0.45,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color('#e6ebf2'),
+  })
+  const innerMat = new THREE.MeshStandardMaterial({ color: palette.inner, roughness: 0.82 })
+  const skinMat = new THREE.MeshPhysicalMaterial({
+    color: palette.skin,
+    roughness: 0.48,
+    metalness: 0.0,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.48,
+    sheen: 0.18,
+    sheenColor: new THREE.Color('#ffdcc8'),
+  })
 
   // Natural structured chest & shoulders
   const chest = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.52, 0.23, 5, 0.09), outerMat)
@@ -639,8 +714,13 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   nose.position.set(0, -0.014, 0.132)
   head.add(nose)
 
-  // Natural understated realistic eyes (no oversized cartoon sclera)
-  const eyeMat = new THREE.MeshStandardMaterial({ color: '#1f1a18', roughness: 0.18 })
+  // Natural understated realistic eyes with physical corneal gloss
+  const eyeMat = new THREE.MeshPhysicalMaterial({
+    color: '#1b1614',
+    roughness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+  })
   function buildRealisticEye(side: number): THREE.Mesh {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), eyeMat)
     eye.scale.set(1.15, 0.88, 0.55)
@@ -746,32 +826,59 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   const leftLimb = buildArm(-1)
   const rightLimb = buildArm(1)
 
-  // --- Realistic Tabletop Props (Positioned securely inside tabletop radius) ---
-  const notebook = new THREE.Mesh(
-    new RoundedBoxGeometry(0.28, 0.016, 0.2, 2, 0.004),
-    new THREE.MeshStandardMaterial({ color: '#f5f4f0', roughness: 0.78 }),
-  )
-  notebook.position.set(-0.04, 0.792, 0.98)
-  notebook.rotation.y = 0.06
-  notebook.receiveShadow = true
-  group.add(notebook)
+  // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
+  if (role.type === 'student' || index % 2 === 0) {
+    const laptopBase = new THREE.Mesh(
+      new RoundedBoxGeometry(0.32, 0.01, 0.22, 2, 0.003),
+      new THREE.MeshStandardMaterial({ color: '#c8cdd4', metalness: 0.84, roughness: 0.24 }),
+    )
+    laptopBase.position.set(-0.04, 0.788, 0.92)
+    laptopBase.castShadow = true
+    group.add(laptopBase)
 
-  const pen = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8),
-    new THREE.MeshStandardMaterial({ color: '#2b2f36', metalness: 0.65, roughness: 0.25 }),
-  )
-  pen.rotation.z = Math.PI / 2
-  pen.rotation.y = 0.32
-  pen.position.set(0.08, 0.805, 0.98)
-  group.add(pen)
+    const laptopLid = new THREE.Mesh(
+      new RoundedBoxGeometry(0.32, 0.21, 0.008, 2, 0.003),
+      new THREE.MeshStandardMaterial({ color: '#bfc5cd', metalness: 0.86, roughness: 0.22 }),
+    )
+    laptopLid.position.set(-0.04, 0.885, 1.04)
+    laptopLid.rotation.x = -0.22
+    laptopLid.castShadow = true
+    group.add(laptopLid)
+  } else {
+    const notebook = new THREE.Mesh(
+      new RoundedBoxGeometry(0.28, 0.016, 0.2, 2, 0.004),
+      new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.78 }),
+    )
+    notebook.position.set(-0.04, 0.792, 0.94)
+    notebook.rotation.y = 0.06
+    notebook.receiveShadow = true
+    group.add(notebook)
 
-  const mug = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.038, 0.034, 0.085, 20),
-    new THREE.MeshStandardMaterial({ color: '#e6e4df', roughness: 0.28 }),
+    const pen = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8),
+      new THREE.MeshStandardMaterial({ color: '#2b2f36', metalness: 0.78, roughness: 0.2 }),
+    )
+    pen.rotation.z = Math.PI / 2
+    pen.rotation.y = 0.32
+    pen.position.set(0.08, 0.805, 0.94)
+    group.add(pen)
+  }
+
+  // Physical refractive water glass + ceramic cup
+  const glassCup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.031, 0.092, 24),
+    new THREE.MeshPhysicalMaterial({
+      color: '#f4f9ff',
+      roughness: 0.06,
+      metalness: 0.0,
+      transmission: 0.88,
+      ior: 1.48,
+      thickness: 0.04,
+      envMapIntensity: 1.4,
+    }),
   )
-  mug.position.set(0.22, 0.825, 0.94)
-  mug.castShadow = true
-  group.add(mug)
+  glassCup.position.set(0.22, 0.828, 0.9)
+  group.add(glassCup)
 
   // Subtle floor focus ring & understated emotion aura
   const ringMaterial = new THREE.MeshBasicMaterial({
@@ -1311,8 +1418,15 @@ onMounted(() => {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.04
+  renderer.toneMappingExposure = 1.06
   host.value.appendChild(renderer.domElement)
+
+  // Photorealistic studio environment reflections (IBL via PMREMGenerator + RoomEnvironment)
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const roomEnv = new RoomEnvironment()
+  scene.environment = pmrem.fromScene(roomEnv, 0.04).texture
+  roomEnv.dispose()
+  pmrem.dispose()
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true

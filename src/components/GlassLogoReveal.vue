@@ -26,6 +26,7 @@ const emit = defineEmits<{
 
 const wrapRef = ref<HTMLDivElement | null>(null)
 const fallback = ref(false)
+const showBrandTitle = ref(false)
 
 // Bold geometric Zhiwu Roundtable emblem (crisp open arcs + center table + 3 seats, strong SDF refraction)
 const ZHIWU_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
@@ -678,6 +679,9 @@ onMounted(() => {
       }
     } else {
       t += dt * props.speed
+      if (t >= settings.present - 0.1 && !showBrandTitle.value) {
+        showBrandTitle.value = true
+      }
       if (t >= end) {
         t = end
         holdLeft = settings.hold + OUTRO
@@ -749,6 +753,6 @@ onUnmounted(() => {
         <circle cx="206" cy="120" r="16" :fill="logoColor" />
       </svg>
     </div>
-    <span class="glass-logo-brand">智晤圆桌</span>
+    <span class="glass-logo-brand" :class="{ 'is-visible': showBrandTitle }">智晤圆桌</span>
   </div>
 </template>
