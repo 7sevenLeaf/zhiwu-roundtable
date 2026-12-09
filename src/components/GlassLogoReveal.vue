@@ -570,8 +570,8 @@ onMounted(() => {
 
   const canvas = document.createElement('canvas')
   canvas.setAttribute('aria-hidden', 'true')
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'
-  wrap.appendChild(canvas)
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0'
+  wrap.prepend(canvas)
 
   const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false })
   if (!gl) {
@@ -765,7 +765,7 @@ onUnmounted(() => {
       class="glass-logo-brand"
       :style="{
         opacity: brandOpacity,
-        transform: `translateY(${brandLift}px)`,
+        transform: `translate(-50%, ${brandLift}px)`,
         filter: `blur(${brandBlur}px)`,
       }"
     >

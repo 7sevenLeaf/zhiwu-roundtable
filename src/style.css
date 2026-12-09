@@ -5642,13 +5642,16 @@ select:focus-visible {
 
 .glass-logo-brand {
   position: absolute;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
-  font-size: 20px;
+  z-index: 4;
+  top: calc(50% + 124px);
+  left: 50%;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: 0.28em;
   padding-left: 0.28em;
   color: #141414;
   pointer-events: none;
+  white-space: nowrap;
   will-change: opacity, transform, filter;
 }
 
@@ -5656,12 +5659,12 @@ select:focus-visible {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: calc(env(safe-area-inset-top, 0px) + 46px) 22px calc(env(safe-area-inset-bottom, 0px) + 32px);
+  padding: calc(env(safe-area-inset-top, 0px) + 48px) 22px calc(env(safe-area-inset-bottom, 0px) + 34px);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   background: linear-gradient(180deg, #f4f8fe 0%, #eaf1fa 100%);
   overflow: hidden;
 }
@@ -5680,8 +5683,8 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .intro-morph-num {
@@ -5758,11 +5761,11 @@ select:focus-visible {
   position: relative;
   z-index: 2;
   width: 100%;
-  flex: 1;
+  flex: 0 0 auto;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding-top: 28px;
+  padding-top: 14px;
 }
 
 .intro-clip-svg {
@@ -5844,9 +5847,10 @@ select:focus-visible {
 .intro-showcase-foot {
   position: relative;
   z-index: 4;
+  margin-top: auto;
   display: flex;
   justify-content: center;
-  padding-top: 4px;
+  padding-top: 8px;
 }
 
 .intro-enter-btn {
