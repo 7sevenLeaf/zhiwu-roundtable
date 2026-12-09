@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import gsap from 'gsap'
 import { ArrowRight } from 'reicon-vue'
 import introAnswerImg from '../assets/intro/intro-answer.jpg'
@@ -188,16 +188,13 @@ function handleEnterClick() {
   emit('enter')
 }
 
-watch(stage, async (next) => {
-  if (next === 'showcase') {
-    await nextTick()
-    if (!showcaseRef.value) return
-    showStaticText(0)
-    gsapCtx?.revert()
-    gsapCtx = gsap.context(() => {
-      playClipLoop(0)
-    }, showcaseRef.value)
-  }
+watch(showcaseRef, (el) => {
+  if (!el) return
+  showStaticText(activeIndex.value)
+  gsapCtx?.revert()
+  gsapCtx = gsap.context(() => {
+    playClipLoop(activeIndex.value)
+  }, el)
 })
 
 onUnmounted(() => {
@@ -248,8 +245,8 @@ onUnmounted(() => {
         <div class="intro-morph-stage">
           <span class="intro-morph-num">{{ ITEMS[activeIndex].num }}</span>
           <div class="intro-morph-box" aria-live="polite">
-            <span ref="morphARef" class="intro-morph-text" />
-            <span ref="morphBRef" class="intro-morph-text" />
+            <span ref="morphARef" class="intro-morph-text">{{ ITEMS[0].text }}</span>
+            <span ref="morphBRef" class="intro-morph-text" style="opacity: 0">{{ ITEMS[1].text }}</span>
           </div>
           <div class="intro-morph-dots" role="tablist" aria-label="切换开场引导">
             <button
