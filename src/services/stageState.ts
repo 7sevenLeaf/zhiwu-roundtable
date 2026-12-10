@@ -2,7 +2,12 @@ import { reactive } from 'vue'
 import type { RoleSnapshot } from '../domain/interview'
 import { defaultLocalCatalog } from './projects'
 
-export type StageCameraMode = 'student-third-person' | 'setup-invite' | 'overview'
+export type StageCameraMode =
+  | 'student-third-person'
+  | 'setup-invite'
+  | 'overview'
+  | 'meeting-focus'
+  | 'role-inspect'
 
 export type CharacterAction =
   | 'idle'

@@ -182,8 +182,27 @@ function handleLogoComplete() {
 function handleEnterClick() {
   if (exiting.value) return
   exiting.value = true
-  if (morphRaf) cancelAnimationFrame(morphRaf)
+  if (morphRaf) {
+    cancelAnimationFrame(morphRaf)
+    morphRaf = 0
+  }
   masterTl?.kill()
+  if (showcaseRef.value) {
+    gsap.to(showcaseRef.value.querySelector('.intro-showcase-visual'), {
+      scale: 1.26,
+      y: -14,
+      opacity: 0,
+      duration: 0.52,
+      ease: 'power3.in',
+    })
+    gsap.to(showcaseRef.value.querySelectorAll('.intro-morph-stage, .intro-showcase-foot'), {
+      y: 26,
+      opacity: 0,
+      duration: 0.36,
+      stagger: 0.04,
+      ease: 'power2.in',
+    })
+  }
   emit('enter')
 }
 

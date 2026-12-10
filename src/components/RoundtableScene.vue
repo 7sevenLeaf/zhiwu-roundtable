@@ -73,6 +73,16 @@ interface CharacterRig {
 
 const people = new Map<string, CharacterRig>()
 
+interface CameraPreset {
+  azimuth: number
+  radius: number
+  y: number
+  targetX: number
+  targetY: number
+  targetZ: number
+  fov: number
+}
+
 interface CameraTween {
   startTime: number
   duration: number
@@ -83,12 +93,17 @@ interface CameraTween {
   fromY: number
   toY: number
   arcLift: number
+  fromTargetX: number
+  toTargetX: number
   fromTargetY: number
   toTargetY: number
+  fromTargetZ: number
+  toTargetZ: number
   fromFov: number
   toFov: number
   isIntro: boolean
   isCinematicDive?: boolean
+  shuttleCurve?: THREE.CatmullRomCurve3
 }
 
 let scene: THREE.Scene
@@ -101,6 +116,34 @@ let frameId = 0
 let lastFrameTime = performance.now()
 let cameraTween: CameraTween | null = null
 let pointerStart = { x: 0, y: 0 }
+let isUserDragging = false
+let userOrbitCooldownUntil = 0
+let settledTarget = new THREE.Vector3(0, 1.02, 0)
+let hasSettledTarget = false
+
+// 3D Shuttle Depth Motes & Inter-Character Dialogue Visuals
+let softGlowTexture: THREE.CanvasTexture | null = null
+let haloTexture: THREE.CanvasTexture | null = null
+let shuttleMotes: THREE.Points | null = null
+let shuttleMotePositions: Float32Array | null = null
+let speakerHalo: THREE.Mesh | null = null
+let speakerHaloMat: THREE.MeshBasicMaterial | null = null
+let speakerHaloPos = new THREE.Vector3(0, 0.785, -0.42)
+let speakerHaloOpacity = 0
+
+let dialogueArcMesh: THREE.Mesh | null = null
+let dialogueArcMat: THREE.MeshBasicMaterial | null = null
+let dialogueArcBead: THREE.Sprite | null = null
+let dialogueArcBeadMat: THREE.SpriteMaterial | null = null
+let dialogueArcCurve: THREE.QuadraticBezierCurve3 | null = null
+let dialogueArcStartTime = 0
+let activeDialogueKey = ''
+
+// Smooth screen-space bubble tracking
+let bubbleScreenX: number | null = null
+let bubbleScreenY: number | null = null
+const shuttleSamplePos = new THREE.Vector3()
+const arcBeadPos = new THREE.Vector3()
 
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
@@ -384,42 +427,259 @@ function disposeObject(root: THREE.Object3D, preserveSharedPerson = true) {
   })
 }
 
+function createRadialGlowTexture(inner: string, mid: string, outer: string) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')!
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62)
+  grad.addColorStop(0, inner)
+  grad.addColorStop(0.45, mid)
+  grad.addColorStop(1, outer)
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 128, 128)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function initSceneEffects() {
+  softGlowTexture = createRadialGlowTexture(
+    'rgba(255, 255, 255, 0.95)',
+    'rgba(126, 200, 255, 0.55)',
+    'rgba(126, 200, 255, 0)',
+  )
+  haloTexture = createRadialGlowTexture(
+    'rgba(0, 113, 227, 0.58)',
+    'rgba(74, 168, 255, 0.30)',
+    'rgba(74, 168, 255, 0)',
+  )
+
+  // Subtle luminous depth motes floating along the open corridor during intro shuttle
+  const moteCount = 48
+  shuttleMotePositions = new Float32Array(moteCount * 3)
+  for (let i = 0; i < moteCount; i++) {
+    shuttleMotePositions[i * 3] = (Math.random() - 0.5) * 6.4
+    shuttleMotePositions[i * 3 + 1] = 0.65 + Math.random() * 1.95
+    shuttleMotePositions[i * 3 + 2] = 0.6 + Math.random() * 8.2
+  }
+  const moteGeo = new THREE.BufferGeometry()
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(shuttleMotePositions, 3))
+  const moteMat = new THREE.PointsMaterial({
+    map: softGlowTexture,
+    size: 0.14,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  })
+  shuttleMotes = new THREE.Points(moteGeo, moteMat)
+  shuttleMotes.visible = false
+  scene.add(shuttleMotes)
+
+  // Soft tabletop speaker focus halo resting cleanly above the oak top (y = 0.786)
+  speakerHaloMat = new THREE.MeshBasicMaterial({
+    map: haloTexture,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  })
+  speakerHalo = new THREE.Mesh(new THREE.CircleGeometry(0.32, 36), speakerHaloMat)
+  speakerHalo.rotation.x = -Math.PI / 2
+  speakerHalo.position.copy(speakerHaloPos)
+  speakerHalo.visible = false
+  scene.add(speakerHalo)
+
+  // Traveling luminous bead for inter-character conversational handoff arc
+  dialogueArcBeadMat = new THREE.SpriteMaterial({
+    map: softGlowTexture,
+    color: '#6ec0ff',
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+  dialogueArcBead = new THREE.Sprite(dialogueArcBeadMat)
+  dialogueArcBead.scale.set(0.14, 0.14, 1)
+  dialogueArcBead.visible = false
+  scene.add(dialogueArcBead)
+}
+
+function clearDialogueArc() {
+  if (dialogueArcMesh) {
+    scene.remove(dialogueArcMesh)
+    dialogueArcMesh.geometry.dispose()
+    dialogueArcMesh = null
+  }
+  if (dialogueArcMat) {
+    dialogueArcMat.dispose()
+    dialogueArcMat = null
+  }
+  if (dialogueArcBead) {
+    dialogueArcBead.visible = false
+  }
+  dialogueArcCurve = null
+  activeDialogueKey = ''
+}
+
+function syncDialogueArc() {
+  if (!scene) return
+  const fromId = props.linkFromRoleId
+  const toId = props.linkToRoleId
+  if (!fromId || !toId || fromId === toId || props.cameraMode === 'student-third-person' || props.cameraMode === 'setup-invite') {
+    clearDialogueArc()
+    return
+  }
+  const fromRig = people.get(fromId)
+  const toRig = people.get(toId)
+  if (!fromRig || !toRig) {
+    clearDialogueArc()
+    return
+  }
+  const key = `${fromId}->${toId}:${props.speechBubble?.turnId ?? ''}`
+  if (key === activeDialogueKey && dialogueArcMesh) return
+
+  clearDialogueArc()
+  activeDialogueKey = key
+
+  const start = new THREE.Vector3(fromRig.seatPos.x * 0.64, 0.90, fromRig.seatPos.z * 0.64)
+  const end = new THREE.Vector3(toRig.seatPos.x * 0.64, 0.90, toRig.seatPos.z * 0.64)
+  const mid = start.clone().add(end).multiplyScalar(0.36)
+  mid.y = 1.15
+
+  dialogueArcCurve = new THREE.QuadraticBezierCurve3(start, mid, end)
+  const tubeGeo = new THREE.TubeGeometry(dialogueArcCurve, 32, 0.0042, 6, false)
+  dialogueArcMat = new THREE.MeshBasicMaterial({
+    color: '#48a4ff',
+    transparent: true,
+    opacity: reducedMotion.matches ? 0.2 : 0.42,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+  dialogueArcMesh = new THREE.Mesh(tubeGeo, dialogueArcMat)
+  scene.add(dialogueArcMesh)
+  dialogueArcStartTime = performance.now()
+  if (dialogueArcBead && !reducedMotion.matches) {
+    dialogueArcBead.visible = true
+    dialogueArcBead.position.copy(start)
+  }
+}
+
 function rebuildPeople() {
   if (!peopleGroup || !whitePersonTemplate) return
-  for (const entry of people.values()) {
+  const prevState = new Map<string, { enteredAt: number; lookYaw: number }>()
+  for (const [id, entry] of people) {
+    prevState.set(id, { enteredAt: entry.enteredAt, lookYaw: entry.lookYaw })
     disposeObject(entry.group)
     peopleGroup.remove(entry.group)
   }
   people.clear()
 
+  const now = performance.now()
   props.roles.forEach((role, index) => {
     const rig = createPersonAtSeat(role, index, props.roles.length)
+    const prev = prevState.get(role.id)
+    if (prev) {
+      rig.enteredAt = prev.enteredAt
+      rig.lookYaw = prev.lookYaw
+    } else {
+      rig.enteredAt = now
+    }
     peopleGroup.add(rig.group)
     people.set(role.id, rig)
   })
+  syncDialogueArc()
 }
 
 function currentAzimuth() {
-  return Math.atan2(camera.position.x, camera.position.z)
+  return Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z)
 }
 
-function cameraPresetForMode(mode: StageCameraMode) {
+function cameraPresetForMode(mode: StageCameraMode): CameraPreset {
   const aspect = camera?.aspect || 0.5
-  const fov = 46
-  const halfWidth = mode === 'student-third-person' ? .78 : 1.10
-  const radius = Math.max(3.25, halfWidth / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect) + 0.25)
+  const baseFov = 46
+  const halfWidth = mode === 'student-third-person' ? 0.78 : 1.10
+  const baseRadius = Math.max(3.25, halfWidth / (Math.tan(THREE.MathUtils.degToRad(baseFov / 2)) * aspect) + 0.25)
+
   if (mode === 'student-third-person') {
-    return { azimuth: -0.28, radius, y: 1.49, targetY: 1.04, fov }
+    return { azimuth: -0.28, radius: baseRadius, y: 1.49, targetX: 0, targetY: 1.04, targetZ: 0, fov: baseFov }
   }
-  return { azimuth: 0, radius, y: 1.49, targetY: 1.02, fov }
+
+  if (mode === 'role-inspect') {
+    const focal = props.activeRoleId ? people.get(props.activeRoleId) : undefined
+    if (focal) {
+      const azimuth = THREE.MathUtils.clamp(-focal.seatPos.x * 0.48, -0.60, 0.60)
+      return {
+        azimuth,
+        radius: Math.max(3.25, baseRadius * 0.87),
+        y: 1.43,
+        targetX: focal.seatPos.x * 0.36,
+        targetY: 0.78,
+        targetZ: focal.seatPos.z * 0.22,
+        fov: 42.8,
+      }
+    }
+  }
+
+  if (mode === 'meeting-focus') {
+    const focalId = props.activeRoleId ?? props.thinkingRoleId
+    const focal = focalId ? people.get(focalId) : undefined
+    if (focal) {
+      const partnerId = props.linkFromRoleId && props.linkFromRoleId !== focalId
+        ? props.linkFromRoleId
+        : (props.thinkingRoleId && props.thinkingRoleId !== focalId ? props.thinkingRoleId : undefined)
+      const partner = partnerId ? people.get(partnerId) : undefined
+
+      let azimuth = 0
+      if (Math.abs(focal.seatPos.x) > 0.18) {
+        azimuth = THREE.MathUtils.clamp(-focal.seatPos.x * 0.30, -0.36, 0.36)
+      } else if (partner && Math.abs(partner.seatPos.x) > 0.18) {
+        azimuth = THREE.MathUtils.clamp(-partner.seatPos.x * 0.18, -0.22, 0.22)
+      }
+
+      const isThinkingOnly = !props.activeRoleId && Boolean(props.thinkingRoleId)
+      return {
+        azimuth,
+        radius: Math.max(3.25, baseRadius * (isThinkingOnly ? 0.98 : 0.96)),
+        y: isThinkingOnly ? 1.48 : 1.46,
+        targetX: focal.seatPos.x * 0.18 + (partner ? partner.seatPos.x * 0.06 : 0),
+        targetY: 1.05,
+        targetZ: focal.seatPos.z * 0.12,
+        fov: isThinkingOnly ? 45.6 : 45.0,
+      }
+    }
+  }
+
+  return { azimuth: 0, radius: baseRadius, y: 1.49, targetX: 0, targetY: 1.02, targetZ: 0, fov: baseFov }
+}
+
+function buildShuttleCurve(target: CameraPreset) {
+  const endPos = new THREE.Vector3(
+    target.targetX + Math.sin(target.azimuth) * target.radius,
+    target.y,
+    target.targetZ + Math.cos(target.azimuth) * target.radius,
+  )
+  return new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-2.15, 2.48, 8.6),
+    new THREE.Vector3(-0.88, 2.02, 5.75),
+    new THREE.Vector3(0.34, 1.65, 4.15),
+    endPos,
+  ], false, 'catmullrom', 0.45)
 }
 
 function startCameraTransition(duration = 1050, isIntro = false) {
   if (!camera || !controls) return
   const target = cameraPresetForMode(props.cameraMode)
   if (reducedMotion.matches) {
-    camera.position.set(Math.sin(target.azimuth) * target.radius, target.y, Math.cos(target.azimuth) * target.radius)
-    controls.target.set(0, target.targetY, 0)
+    camera.position.set(
+      target.targetX + Math.sin(target.azimuth) * target.radius,
+      target.y,
+      target.targetZ + Math.cos(target.azimuth) * target.radius,
+    )
+    controls.target.set(target.targetX, target.targetY, target.targetZ)
+    settledTarget.copy(controls.target)
+    hasSettledTarget = true
     camera.fov = target.fov
     camera.updateProjectionMatrix()
     controls.update()
@@ -429,7 +689,7 @@ function startCameraTransition(duration = 1050, isIntro = false) {
   }
 
   const fromAz = currentAzimuth()
-  const fromRad = Math.hypot(camera.position.x, camera.position.z)
+  const fromRad = Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z)
   let deltaAz = target.azimuth - fromAz
   while (deltaAz > Math.PI) deltaAz -= Math.PI * 2
   while (deltaAz < -Math.PI) deltaAz += Math.PI * 2
@@ -443,17 +703,21 @@ function startCameraTransition(duration = 1050, isIntro = false) {
     toRadius: target.radius,
     fromY: camera.position.y,
     toY: target.y,
-    arcLift: isIntro ? 0.45 : 0.14,
+    arcLift: isIntro ? 0.32 : 0.08,
+    fromTargetX: controls.target.x,
+    toTargetX: target.targetX,
     fromTargetY: controls.target.y,
     toTargetY: target.targetY,
+    fromTargetZ: controls.target.z,
+    toTargetZ: target.targetZ,
     fromFov: camera.fov,
     toFov: target.fov,
     isIntro,
   }
-  controls.enabled = false
+  controls.enabled = !isIntro
 }
 
-// Bold immersive spiral dive fly-in; UI cards & bottom nav reveal smoothly once camera arrives
+// Smooth architectural corridor shuttle fly-in: glass partition & ceiling stay visible with zero pop-in
 function startCinematicFlyIn() {
   if (!camera || !controls) return
   const target = cameraPresetForMode(props.cameraMode)
@@ -464,29 +728,39 @@ function startCinematicFlyIn() {
   }
   introSettled.value = false
   flyInActive.value = true
-  const startAz = target.azimuth - 2.05
-  camera.position.set(Math.sin(startAz) * 14.2, 7.8, Math.cos(startAz) * 14.2)
-  controls.target.set(0, 1.5, 0)
-  camera.fov = 72
+  const shuttleCurve = buildShuttleCurve(target)
+  const startPos = shuttleCurve.getPoint(0)
+  camera.position.copy(startPos)
+  controls.target.set(0.32, 1.24, -0.85)
+  camera.fov = 68
   camera.updateProjectionMatrix()
   camera.lookAt(controls.target)
 
+  if (shuttleMotes) {
+    shuttleMotes.visible = true
+  }
+
   cameraTween = {
     startTime: performance.now(),
-    duration: 2100,
-    fromAzimuth: startAz,
+    duration: 2250,
+    fromAzimuth: Math.atan2(startPos.x, startPos.z),
     toAzimuth: target.azimuth,
-    fromRadius: 14.2,
+    fromRadius: Math.hypot(startPos.x, startPos.z),
     toRadius: target.radius,
-    fromY: 7.8,
+    fromY: startPos.y,
     toY: target.y,
-    arcLift: -1.1,
-    fromTargetY: 1.5,
+    arcLift: 0,
+    fromTargetX: 0.32,
+    toTargetX: target.targetX,
+    fromTargetY: 1.24,
     toTargetY: target.targetY,
-    fromFov: 72,
+    fromTargetZ: -0.85,
+    toTargetZ: target.targetZ,
+    fromFov: 68,
     toFov: target.fov,
     isIntro: true,
     isCinematicDive: true,
+    shuttleCurve,
   }
   controls.enabled = false
 }
@@ -503,6 +777,7 @@ function updateLabels() {
     headY: number
     x: number
     y: number
+    halfW: number
     hidden: boolean
   }
 
@@ -515,17 +790,25 @@ function updateLabels() {
     const headX = (anchor.x * 0.5 + 0.5) * width
     const headY = (-anchor.y * 0.5 + 0.5) * height
     const hidden = anchor.z > 1 || anchor.z < -1
-    const y = Math.max(46, Math.min(height - 96, headY - 32))
-    const x = Math.max(66, Math.min(width - 66, headX))
-    placed.push({ roleId: role.id, headX, headY, x, y, hidden })
+    const el = labelElements.get(role.id)
+    const halfW = Math.max(46, Math.min(76, (el?.offsetWidth || 104) * 0.5))
+    const y = Math.max(66, Math.min(height - 96, headY - 30))
+    const x = Math.max(halfW + 10, Math.min(width - halfW - 10, headX))
+    placed.push({ roleId: role.id, headX, headY, x, y, halfW, hidden })
   }
 
   placed.sort((a, b) => a.y - b.y)
   for (let i = 1; i < placed.length; i++) {
-    const prev = placed[i - 1]
     const curr = placed[i]
-    if (Math.abs(curr.x - prev.x) < 92 && curr.y - prev.y < 32) {
-      curr.y = Math.min(height - 96, prev.y + 34)
+    for (let j = 0; j < i; j++) {
+      const prev = placed[j]
+      if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6 && Math.abs(curr.y - prev.y) < 38) {
+        if (prev.y - 40 >= 66) {
+          prev.y -= 40
+        } else {
+          curr.y = Math.min(height - 96, prev.y + 40)
+        }
+      }
     }
   }
 
@@ -549,16 +832,31 @@ function updateLabels() {
       const bubbleWidth = Math.min(228, width - 28)
       const preferRight = speaker.headX < width * 0.56
       const rawLeft = preferRight ? speaker.headX + 18 : speaker.headX - bubbleWidth - 18
-      const clampedLeft = Math.min(width - bubbleWidth - 14, Math.max(14, rawLeft))
-      const highestHead = Math.min(...placed.filter(person => !person.hidden).map(person => person.headY))
-      const clampedTop = Math.max(66, highestHead - bubbleEl.value.offsetHeight - 56)
-      bubbleEl.value.style.left = `${clampedLeft}px`
-      bubbleEl.value.style.top = `${clampedTop}px`
+      const targetLeft = Math.min(width - bubbleWidth - 14, Math.max(14, rawLeft))
+      const visibleLabels = placed.filter((person) => !person.hidden)
+      const highestLabelTop = visibleLabels.length
+        ? Math.min(...visibleLabels.map((person) => person.y - 36))
+        : speaker.headY - 64
+      const targetTop = Math.max(66, highestLabelTop - bubbleEl.value.offsetHeight - 14)
+      if (bubbleScreenX === null || bubbleScreenY === null || reducedMotion.matches) {
+        bubbleScreenX = targetLeft
+        bubbleScreenY = targetTop
+      } else {
+        bubbleScreenX += (targetLeft - bubbleScreenX) * 0.24
+        bubbleScreenY += (targetTop - bubbleScreenY) * 0.24
+      }
+      bubbleEl.value.style.left = `${bubbleScreenX}px`
+      bubbleEl.value.style.top = `${bubbleScreenY}px`
       bubbleEl.value.style.visibility = 'visible'
       bubbleEl.value.dataset.side = preferRight ? 'right' : 'left'
     } else {
       bubbleEl.value.style.visibility = 'hidden'
+      bubbleScreenX = null
+      bubbleScreenY = null
     }
+  } else {
+    bubbleScreenX = null
+    bubbleScreenY = null
   }
 
   if (thinkingEl.value && props.thinkingRoleId) {
@@ -589,56 +887,107 @@ function resolveAction(roleId: string, rig: CharacterRig, now: number): Characte
 function animate(time: number) {
   frameId = requestAnimationFrame(animate)
 
+  const tSec = time * 0.001
+  const delta = Math.min(0.05, Math.max(0.001, (time - lastFrameTime) * 0.001))
+  lastFrameTime = time
+
   if (cameraTween) {
-    const raw = Math.min(1, (time - cameraTween.startTime) / cameraTween.duration)
-    const eased = cameraTween.isCinematicDive
-      ? (raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2)
-      : 1 - Math.pow(1 - raw, 4.2)
-    const az = cameraTween.fromAzimuth + (cameraTween.toAzimuth - cameraTween.fromAzimuth) * eased
-    const rad = cameraTween.fromRadius + (cameraTween.toRadius - cameraTween.fromRadius) * eased
-    const y = cameraTween.fromY + (cameraTween.toY - cameraTween.fromY) * eased + Math.sin(raw * Math.PI) * cameraTween.arcLift
+    const raw = Math.max(0, Math.min(1, (time - cameraTween.startTime) / cameraTween.duration))
+    // Brisk rush-in + silky damped settle for shuttle; smooth quartic ease-out for conversational pan
+    const rawEased = cameraTween.isCinematicDive
+      ? (raw < 0.35
+          ? 0.5 * Math.pow(raw / 0.35, 1.75) * 0.72
+          : 0.36 + 0.64 * (1 - Math.pow(1 - (raw - 0.35) / 0.65, 3.2)))
+      : 1 - Math.pow(1 - raw, 3.8)
+    const eased = THREE.MathUtils.clamp(rawEased, 0, 1)
+
+    const targetX = cameraTween.fromTargetX + (cameraTween.toTargetX - cameraTween.fromTargetX) * eased
     const targetY = cameraTween.fromTargetY + (cameraTween.toTargetY - cameraTween.fromTargetY) * eased
+    const targetZ = cameraTween.fromTargetZ + (cameraTween.toTargetZ - cameraTween.fromTargetZ) * eased
     const fov = cameraTween.fromFov + (cameraTween.toFov - cameraTween.fromFov) * eased
 
-    camera.position.set(Math.sin(az) * rad, y, Math.cos(az) * rad)
-    controls.target.set(0, targetY, 0)
+    controls.target.set(targetX, targetY, targetZ)
+
+    if (cameraTween.shuttleCurve) {
+      cameraTween.shuttleCurve.getPoint(eased, shuttleSamplePos)
+      camera.position.copy(shuttleSamplePos)
+      camera.lookAt(controls.target)
+      // Subtle banking roll through the S-curve corridor, leveling smoothly to 0 on arrival
+      const bank = Math.sin(raw * Math.PI) * Math.sin(raw * Math.PI * 2) * 0.026
+      camera.rotateZ(bank)
+
+      if (shuttleMotes && shuttleMotePositions) {
+        const moteMat = shuttleMotes.material as THREE.PointsMaterial
+        const fadeIn = Math.min(1, raw / 0.14)
+        const fadeOut = raw > 0.65 ? Math.max(0, 1 - (raw - 0.65) / 0.28) : 1
+        moteMat.opacity = fadeIn * fadeOut * 0.68
+        const posAttr = shuttleMotes.geometry.getAttribute('position') as THREE.BufferAttribute
+        for (let i = 0; i < posAttr.count; i++) {
+          let z = shuttleMotePositions[i * 3 + 2] + delta * 1.45
+          if (z > 9.0) z = 0.6
+          shuttleMotePositions[i * 3 + 2] = z
+        }
+        posAttr.needsUpdate = true
+      }
+    } else {
+      const az = cameraTween.fromAzimuth + (cameraTween.toAzimuth - cameraTween.fromAzimuth) * eased
+      const rad = cameraTween.fromRadius + (cameraTween.toRadius - cameraTween.fromRadius) * eased
+      const y = cameraTween.fromY + (cameraTween.toY - cameraTween.fromY) * eased + Math.sin(raw * Math.PI) * cameraTween.arcLift
+      camera.position.set(targetX + Math.sin(az) * rad, y, targetZ + Math.cos(az) * rad)
+      camera.lookAt(controls.target)
+    }
+
     if (Math.abs(camera.fov - fov) > 0.02) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
-    camera.lookAt(controls.target)
 
-    if (cameraTween.isIntro && raw >= 0.86 && !introSettled.value) {
+    if (cameraTween.isIntro && raw >= 0.84 && !introSettled.value) {
       introSettled.value = true
     }
-    if (cameraTween.isCinematicDive && raw >= 0.94) {
+    if (cameraTween.isCinematicDive && raw >= 0.92) {
       finishCinematicFlyIn()
     }
     if (raw >= 1) {
       introSettled.value = true
       flyInActive.value = false
+      if (shuttleMotes) shuttleMotes.visible = false
+      settledTarget.copy(controls.target)
+      hasSettledTarget = true
       finishCinematicFlyIn()
       cameraTween = null
       controls.enabled = true
       controls.update()
     }
   } else {
+    if (!isUserDragging && hasSettledTarget && !reducedMotion.matches && time > userOrbitCooldownUntil) {
+      // Subtle living handheld breath while observing the conversation
+      controls.target.x = settledTarget.x + Math.sin(tSec * 0.37) * 0.0055
+      controls.target.y = settledTarget.y + Math.sin(tSec * 0.58) * 0.0035
+    }
     controls.update()
   }
 
-  const tSec = time * 0.001
-  const delta = Math.min(0.05, Math.max(0.001, (time - lastFrameTime) * 0.001))
-  lastFrameTime = time
   for (const [roleId, rig] of people) {
     const action = resolveAction(roleId, rig, time)
     const emotion = props.roleEmotions[roleId] ?? 'neutral'
     const p = tSec + rig.phase
 
-    // restrained conversational eye contact, without twisting the shoulders
+    // Gentle seating entrance animation when a character first joins the table
+    const entryProgress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (time - rig.enteredAt) / 560))
+    const entryEase = 1 - Math.pow(1 - entryProgress, 3)
+    rig.group.position.y = (1 - entryEase) * -0.055
+    const entryScale = 0.955 + entryEase * 0.045
+    rig.group.scale.setScalar(entryScale)
+
+    // Natural two-way conversational eye contact:
+    // Speaker looks at the person they are replying to (linkFromRoleId); listeners look at the speaker.
     let targetYaw = 0
     const partnerId = props.activeRoleId && props.activeRoleId !== roleId
       ? props.activeRoleId
-      : (props.linkFromRoleId === roleId ? props.linkToRoleId : undefined)
+      : (props.activeRoleId === roleId && props.linkFromRoleId && props.linkFromRoleId !== roleId
+          ? props.linkFromRoleId
+          : (props.thinkingRoleId && props.thinkingRoleId !== roleId ? props.thinkingRoleId : undefined))
     if (partnerId) {
       const partner = people.get(partnerId)
       if (partner) {
@@ -646,54 +995,132 @@ function animate(time: number) {
         let rel = worldAngle - rig.baseRotY
         while (rel > Math.PI) rel -= Math.PI * 2
         while (rel < -Math.PI) rel += Math.PI * 2
-        targetYaw = THREE.MathUtils.clamp(rel, -0.30, 0.30)
+        targetYaw = THREE.MathUtils.clamp(rel, -0.40, 0.40)
       }
+    } else if (action === 'speaking') {
+      // Addressing the whole table when no specific prior speaker is targeted
+      targetYaw = Math.sin(tSec * 0.55 + rig.phase) * 0.16
     }
-    rig.lookYaw = THREE.MathUtils.damp(rig.lookYaw, targetYaw, 2.4, delta)
+    rig.lookYaw = THREE.MathUtils.damp(rig.lookYaw, targetYaw, 3.0, delta)
 
-    let torsoPitch = 0.002 + Math.sin(p * 1.1) * 0.0015
-    let headPitch = Math.sin(p * 0.8) * 0.006
-    let headRoll = Math.sin(p * 0.55) * 0.003
+    // Restrained yet clearly readable conversational gestures (anatomically clean, zero table clipping)
+    let torsoPitch = 0.004 + Math.sin(p * 1.15) * 0.004
+    let headPitch = Math.sin(p * 0.85) * 0.012
+    let headRoll = Math.sin(p * 0.55) * 0.008
+    let leftArmX = 0
+    let rightArmX = 0
+    let leftArmZ = 0
+    let rightArmZ = 0
     let leftElbow = 0
     let rightElbow = 0
 
     if (action === 'speaking') {
-      torsoPitch = 0.004 + Math.sin(p * 1.4) * 0.002
-      headPitch = 0.006 + Math.sin(p * 2.1) * 0.012
-      headRoll = Math.sin(p * 1.3) * 0.005
-      leftElbow = -0.018 + Math.sin(p * 1.8) * 0.018
-      rightElbow = -0.022 + Math.cos(p * 1.6) * 0.016
+      // Natural multi-harmonic speech cadence (avoids mechanical sine repetition)
+      const cadence = Math.sin(p * 2.3) * 0.6 + Math.sin(p * 3.9 + 0.8) * 0.4
+      const emphasis = Math.max(0, Math.sin(p * 1.35))
+      torsoPitch = 0.028 + Math.sin(p * 1.4) * 0.008
+      headPitch = 0.012 + cadence * 0.038
+      headRoll = Math.sin(p * 1.45) * 0.026
+      leftArmX = -0.02 - emphasis * 0.028
+      rightArmX = -0.025 - (1 - emphasis) * 0.032
+      leftArmZ = 0.018 + Math.sin(p * 1.8) * 0.014
+      rightArmZ = -0.018 + Math.cos(p * 1.6) * 0.014
+      leftElbow = -0.055 + Math.sin(p * 2.1) * 0.048
+      rightElbow = -0.068 + Math.cos(p * 1.85) * 0.052
     } else if (action === 'thinking') {
-      headPitch = 0.065 + Math.sin(p * 0.8) * 0.005
-      headRoll = 0.032
-      rightElbow = -0.025
+      torsoPitch = -0.012 + Math.sin(p * 0.7) * 0.004
+      headPitch = 0.095 + Math.sin(p * 0.85) * 0.012
+      headRoll = 0.068 + Math.sin(p * 0.6) * 0.01
+      rightArmX = -0.04
+      rightElbow = -0.105 + Math.sin(p * 0.9) * 0.012
     } else if (action === 'nodding') {
-      headPitch = 0.015 + Math.sin(p * 2.5) * 0.024
+      // Periodic natural double-nod agreement pulse (~every 3.4s)
+      const cycle = ((p * 0.92) % 3.4) / 3.4
+      const nodPulse = cycle < 0.32 ? Math.sin((cycle / 0.32) * Math.PI * 2) * (1 - cycle / 0.32) : 0
+      torsoPitch = 0.012 + nodPulse * 0.01
+      headPitch = 0.018 + nodPulse * 0.072
+      headRoll = Math.sin(p * 0.75) * 0.016
     } else if (action === 'raising_hand') {
-      headPitch = 0.022
-      rightElbow = -0.045
+      torsoPitch = 0.042 + Math.sin(p * 1.2) * 0.006
+      headPitch = -0.032 + Math.sin(p * 1.5) * 0.014
+      rightArmX = -0.12
+      rightArmZ = -0.035
+      rightElbow = -0.195 + Math.sin(p * 1.9) * 0.018
     } else if (action === 'writing') {
-      headPitch = 0.09
-      rightElbow = -0.018 + Math.sin(p * 3.4) * 0.009
+      torsoPitch = 0.036
+      headPitch = 0.155 + Math.sin(p * 1.4) * 0.01
+      headRoll = -0.025
+      rightArmX = -0.025
+      rightElbow = -0.048 + Math.sin(p * 5.2) * 0.024
     } else if (action === 'greeting') {
-      headPitch = 0.028 + Math.sin(p * 1.4) * 0.008
-      rightElbow = -0.028 + Math.sin(p * 1.8) * 0.012
+      torsoPitch = 0.022
+      headPitch = 0.048 + Math.sin(p * 2.2) * 0.028
+      rightArmX = -0.055
+      rightElbow = -0.095 + Math.sin(p * 2.4) * 0.032
     } else if (action === 'celebrating') {
-      headPitch = 0.012 + Math.sin(p * 1.8) * 0.015
+      torsoPitch = -0.01 + Math.sin(p * 1.8) * 0.01
+      headPitch = -0.012 + Math.sin(p * 2.4) * 0.032
+      headRoll = Math.sin(p * 1.4) * 0.022
+      leftElbow = -0.04 + Math.sin(p * 2.2) * 0.02
+      rightElbow = -0.04 + Math.cos(p * 2.2) * 0.02
     }
 
-    const emotionPitch = emotion === 'curious' ? -0.008 : emotion === 'inspired' ? -0.012 : 0
-    rig.torso.rotation.x = THREE.MathUtils.damp(rig.torso.rotation.x, torsoPitch, 4, delta)
-    rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, rig.lookYaw * 0.12, 3, delta)
-    rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, headPitch + emotionPitch, 4, delta)
-    rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, rig.lookYaw * 0.85, 3.5, delta)
-    rig.head.rotation.z = THREE.MathUtils.damp(rig.head.rotation.z, headRoll, 3.5, delta)
-    rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, leftElbow, 4.5, delta)
-    rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, rightElbow, 4.5, delta)
+    const emotionPitch = emotion === 'curious' ? -0.018 : emotion === 'inspired' ? -0.026 : emotion === 'warm' ? 0.01 : 0
+    rig.torso.rotation.x = THREE.MathUtils.damp(rig.torso.rotation.x, torsoPitch, 4.2, delta)
+    rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, rig.lookYaw * 0.22, 3.2, delta)
+    rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, headPitch + emotionPitch, 4.5, delta)
+    rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, rig.lookYaw * 0.78, 3.8, delta)
+    rig.head.rotation.z = THREE.MathUtils.damp(rig.head.rotation.z, headRoll, 3.8, delta)
+    rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, leftArmX, 4.2, delta)
+    rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, rightArmX, 4.2, delta)
+    rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, leftArmZ, 4.2, delta)
+    rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, rightArmZ, 4.2, delta)
+    rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, leftElbow, 4.8, delta)
+    rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, rightElbow, 4.8, delta)
   }
 
-  architecture.partition.visible = !flyInActive.value
-  architecture.ceiling.visible = !flyInActive.value || camera.position.y < 2.9
+  // Update tabletop speaker focus halo
+  if (speakerHalo && speakerHaloMat) {
+    const showHalo = !flyInActive.value && props.cameraMode !== 'student-third-person' && props.cameraMode !== 'setup-invite'
+    const focalId = showHalo ? (props.activeRoleId ?? props.thinkingRoleId) : undefined
+    const focalRig = focalId ? people.get(focalId) : undefined
+    const targetOpacity = focalRig
+      ? (props.activeRoleId ? 0.76 + Math.sin(tSec * 2.4) * 0.12 : 0.45)
+      : 0
+    if (focalRig) {
+      speakerHaloPos.x = THREE.MathUtils.damp(speakerHaloPos.x, focalRig.seatPos.x * 0.44, 4.5, delta)
+      speakerHaloPos.z = THREE.MathUtils.damp(speakerHaloPos.z, focalRig.seatPos.z * 0.44, 4.5, delta)
+      speakerHalo.position.set(speakerHaloPos.x, 0.786, speakerHaloPos.z)
+      const pulse = 1 + Math.sin(tSec * 2.2) * 0.06
+      speakerHalo.scale.set(pulse, pulse, 1)
+    }
+    speakerHaloOpacity = THREE.MathUtils.damp(speakerHaloOpacity, targetOpacity, 4.2, delta)
+    speakerHaloMat.opacity = speakerHaloOpacity
+    speakerHalo.visible = speakerHaloOpacity > 0.01
+  }
+
+  // Update inter-character conversational handoff arc & traveling bead
+  if (dialogueArcCurve && dialogueArcMat && dialogueArcBead && dialogueArcBeadMat) {
+    const elapsed = time - dialogueArcStartTime
+    const travel = Math.min(1, elapsed / 1250)
+    const travelEase = 1 - Math.pow(1 - travel, 3)
+    if (!reducedMotion.matches && travel < 1) {
+      dialogueArcCurve.getPoint(travelEase, arcBeadPos)
+      dialogueArcBead.position.copy(arcBeadPos)
+      dialogueArcBead.visible = true
+      const beadFade = travel < 0.15 ? travel / 0.15 : (travel > 0.8 ? (1 - travel) / 0.2 : 1)
+      dialogueArcBeadMat.opacity = beadFade * 0.92
+      dialogueArcMat.opacity = 0.22 + Math.sin(travel * Math.PI) * 0.28
+    } else {
+      dialogueArcBead.visible = false
+      const settle = Math.min(1, Math.max(0, (elapsed - 1250) / 1400))
+      dialogueArcMat.opacity = 0.22 * (1 - settle * 0.45) + Math.sin(tSec * 1.8) * 0.025
+    }
+  }
+
+  // Glass partition and ceiling remain visible during shuttle fly-in (camera stays inside open front corridor)
+  architecture.partition.visible = true
+  architecture.ceiling.visible = true
   renderer.render(scene, camera)
   updateLabels()
 }
@@ -738,6 +1165,20 @@ function onPointerUp(event: PointerEvent) {
   if (role) emit('select', role)
 }
 
+function onControlsStart() {
+  isUserDragging = true
+  userOrbitCooldownUntil = performance.now() + 7000
+  if (cameraTween && !cameraTween.isCinematicDive) {
+    cameraTween = null
+  }
+}
+
+function onControlsEnd() {
+  isUserDragging = false
+  settledTarget.copy(controls.target)
+  hasSettledTarget = true
+}
+
 onMounted(async () => {
   if (!host.value) return
   const width = host.value.clientWidth || 390
@@ -778,7 +1219,11 @@ onMounted(async () => {
   controls.maxPolarAngle = Math.PI / 2 - 0.15
   controls.minAzimuthAngle = -1.15
   controls.maxAzimuthAngle = 1.15
-  controls.target.set(0, preset.targetY, 0)
+  controls.target.set(preset.targetX, preset.targetY, preset.targetZ)
+  settledTarget.copy(controls.target)
+  hasSettledTarget = true
+  controls.addEventListener('start', onControlsStart)
+  controls.addEventListener('end', onControlsEnd)
   controls.update()
 
   // Natural Architectural Daylight Studio Lighting
@@ -813,6 +1258,7 @@ onMounted(async () => {
 
   peopleGroup = new THREE.Group()
   scene.add(peopleGroup)
+  initSceneEffects()
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown)
   renderer.domElement.addEventListener('pointerup', onPointerUp)
@@ -833,6 +1279,9 @@ onMounted(async () => {
     whitePersonTemplate = await loadWhitePerson()
     if (disposed) return
     rebuildPeople()
+    if (!flyInActive.value && (props.cameraMode === 'meeting-focus' || props.cameraMode === 'role-inspect')) {
+      startCameraTransition(900, false)
+    }
   } catch (error) {
     if (!disposed) {
       modelLoadError.value = true
@@ -846,17 +1295,37 @@ watch(() => props.roles, () => {
   nextTick(updateLabels)
 }, { deep: true })
 
-watch(() => [props.cameraMode, props.sceneKey], () => {
+watch(() => [props.cameraMode, props.sceneKey], ([nextMode]) => {
   if (flyInActive.value && cameraTween?.isCinematicDive) {
     const target = cameraPresetForMode(props.cameraMode)
     cameraTween.toAzimuth = target.azimuth
     cameraTween.toRadius = target.radius
     cameraTween.toY = target.y
+    cameraTween.toTargetX = target.targetX
     cameraTween.toTargetY = target.targetY
+    cameraTween.toTargetZ = target.targetZ
     cameraTween.toFov = target.fov
+    cameraTween.shuttleCurve = buildShuttleCurve(target)
     return
   }
-  startCameraTransition(920, false)
+  if (nextMode === 'role-inspect') {
+    userOrbitCooldownUntil = 0
+  }
+  startCameraTransition(nextMode === 'role-inspect' ? 860 : 980, false)
+  syncDialogueArc()
+})
+
+watch(() => [props.activeRoleId, props.thinkingRoleId, props.linkFromRoleId, props.linkToRoleId, props.speechBubble?.turnId], () => {
+  syncDialogueArc()
+  if (flyInActive.value || !camera || !controls) return
+  if (props.cameraMode === 'role-inspect') {
+    userOrbitCooldownUntil = 0
+    startCameraTransition(840, false)
+    return
+  }
+  if (props.cameraMode === 'meeting-focus' && performance.now() > userOrbitCooldownUntil) {
+    startCameraTransition(1160, false)
+  }
 })
 
 watch(() => props.flyInToken, (val, prev) => {
@@ -869,8 +1338,24 @@ onUnmounted(() => {
   disposed = true
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
-  controls?.dispose()
+  if (controls) {
+    controls.removeEventListener('start', onControlsStart)
+    controls.removeEventListener('end', onControlsEnd)
+    controls.dispose()
+  }
   finishCinematicFlyIn()
+  clearDialogueArc()
+  softGlowTexture?.dispose()
+  haloTexture?.dispose()
+  if (shuttleMotes) {
+    shuttleMotes.geometry.dispose()
+    ;(shuttleMotes.material as THREE.Material).dispose()
+  }
+  if (speakerHalo) {
+    speakerHalo.geometry.dispose()
+    speakerHaloMat?.dispose()
+  }
+  dialogueArcBeadMat?.dispose()
   if (renderer) {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
@@ -901,13 +1386,21 @@ onUnmounted(() => {
         :ref="(element) => setLabelElement(role.id, element)"
         type="button"
         class="roundtable-person-label"
-        :class="{ 'is-speaking': activeRoleId === role.id }"
+        :class="{
+          'is-speaking': activeRoleId === role.id,
+          'is-addressed': linkFromRoleId === role.id && activeRoleId && activeRoleId !== role.id && linkToRoleId === activeRoleId,
+        }"
         :aria-label="`查看或编辑${role.name}`"
         @click="emit('select', role)"
       >
         <img v-if="avatarImage(role)" class="avatar-img avatar-xs" :src="avatarImage(role)" :alt="role.name" />
         <span v-else class="avatar-circle avatar-xs avatar-teacher-a" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
         <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
+        <span v-if="activeRoleId === role.id && speechBubble" class="rt-speaking-wave" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
       </button>
 
       <div

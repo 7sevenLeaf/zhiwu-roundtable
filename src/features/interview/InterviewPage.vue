@@ -305,12 +305,18 @@ function syncHeaderAndStage() {
     })
   }
 
+  const cameraMode = inspectedRoleId.value && !fullLogOpen.value
+    ? 'role-inspect'
+    : !fullLogOpen.value && !completed.value && (latestTurn.value || thinkingRoleId.value)
+      ? 'meeting-focus'
+      : 'overview'
+
   recordLastRoundtable(`/interviews/${props.mode}/${props.id}`)
   configureStage(
     {
       visible: true,
       sceneKey: `${props.mode}:${props.id}`,
-      cameraMode: 'overview',
+      cameraMode,
       studentCallout: false,
       roles: activeRoles,
       catalogRoles: defaultLocalCatalog.roles,
