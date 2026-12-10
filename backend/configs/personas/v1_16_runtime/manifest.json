@@ -1,0 +1,35 @@
+{
+  "persona_version": "v1.16",
+  "runtime_gate_version": "v1.16_front_citefix_and_modality_gate",
+  "derived_from": "configs/personas/v1_15_runtime/personas_v1_15_canonical.json",
+  "docker_packaged_dir": "configs/personas/v1_16_runtime",
+  "counts": {
+    "canonical_personas": 18,
+    "production_personas": 15,
+    "review_required_personas": 3,
+    "active_production_rules": 21,
+    "annual_verification_production_rules": 11
+  },
+  "files": {
+    "personas_v1_16_canonical.json": {
+      "bytes": 562659,
+      "sha256": "749e2283dc58fb300e35c5ad2ad7b38d25041688657ee57c692192736119bd2c"
+    },
+    "annual_verification_refresh_table.json": {
+      "bytes": 8457,
+      "sha256": "5ff9cd21cb4c8e19f7a69fa5552635c3e1cc530e927a0ddf6a5c77fbf943d457"
+    },
+    "v1_16_whitening_mu.npy": {
+      "bytes": 3200,
+      "sha256": "f16522656d987450c1e29709aea7598dda1ccb61d8c6629fc3f98d0a27593af9"
+    },
+    "v1_16_whitening_W.npy": {
+      "bytes": 393344,
+      "sha256": "dcb60c7081920996a92b62c6dcd67c02b5a9d6a07950c7927c2a92e097b6b030"
+    },
+    "v1_16_persona_centroids_joint.npy": {
+      "bytes": 12080,
+      "sha256": "96d33354be8ec9358e335aad30a91dbdca2183cf557abcedd2e9aabaa9e3df9a"
+    }
+  }
+}

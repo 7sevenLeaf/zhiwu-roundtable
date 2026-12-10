@@ -704,10 +704,10 @@ def export_v4_human_audit_pack(
     cal_s = [s_items[i * len(s_items) // 10] for i in range(min(10, len(s_items)))]
     calibration_20 = cal_t + cal_s
 
-    (out_dir / "v4_full_claims_audit.json").write_text(
+    (out_dir / "v1_3_full_claims_audit.json").write_text(
         json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    (out_dir / "v4_calibration_20.json").write_text(
+    (out_dir / "v1_3_calibration_20.json").write_text(
         json.dumps(calibration_20, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
@@ -718,8 +718,8 @@ def export_v4_human_audit_pack(
         "persona_fit", "boundary_status", "annotator_id", "rationale",
     ]
     for fname, rows in (
-        ("v4_full_claims_template.csv", items),
-        ("v4_calibration_20_template.csv", calibration_20),
+        ("v1_3_full_claims_template.csv", items),
+        ("v1_3_calibration_20_template.csv", calibration_20),
     ):
         with (out_dir / fname).open("w", encoding="utf-8-sig", newline="") as fh:
             writer = csv.DictWriter(fh, fieldnames=csv_cols)
@@ -738,6 +738,6 @@ def export_v4_human_audit_pack(
         "scorer_command": (
             "python scripts/score_human_annotations.py --phase formal "
             "--inputs A01.jsonl A02.jsonl A03.jsonl "
-            "--out-dir deliverables/lepis_persona_v4_release/human_audit_pack_v4/results"
+            "--out-dir deliverables/lepis_persona_v1_3_release/human_audit_pack_v1_3/results"
         ),
     }

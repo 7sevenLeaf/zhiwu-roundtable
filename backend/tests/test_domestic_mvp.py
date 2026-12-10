@@ -16,12 +16,18 @@ from collab_mas.models.openai_compat import OpenAICompatProvider
 from collab_mas.models.registry import ModelRegistry
 from collab_mas.mvp import DomesticMVP
 from collab_mas.retrieval.vector_store import VerifiedVectorStore
-from collab_mas.simulated_student import SimulatedStudent
 from collab_mas.storage import SQLiteSessionStore
 from collab_mas.substrate.causal_graph import SharedCausalGraph
 from collab_mas.substrate.layered_persona import MemoryUnit, StateEvidence, student_persona, teacher_persona
 from collab_mas.substrate.memory_retriever import MemoryRetriever, dedupe_units
-from collab_mas.substrate.world_model import SharedWorldModel, SpeechRecord, StudentProfileState, StudentTwin
+from collab_mas.substrate.world_model import (
+    InterviewScenario,
+    PersonaYearSnapshot,
+    SharedWorldModel,
+    SpeechRecord,
+    StudentProfileState,
+    StudentTwin,
+)
 
 
 def fake_retrieve(query, persona):
@@ -45,6 +51,108 @@ def test_coverage_gate_and_boundary():
                             world.profile, "UTT_fact", {}, service.facts, .99)
     assert segment.verdict == "unverified"
     assert segment.evidence_refs == ["UTT_fact"]
+
+
+def test_boundary_guard_blocks_overreach_even_when_emotion_is_negative():
+    class Provider:
+        cost_per_1k_tokens_usd = 0
+        confidence = .95
+
+        def __init__(self):
+            self.payloads = []
+
+        def generate(self, messages, **_):
+            self.payloads.append(json.loads(messages[1]["content"]))
+            text = json.dumps([{"text": "听我的，就选考研，我保证录取。", "topic": "pathway"}],
+                              ensure_ascii=False)
+            return LLMResponse(text=text, provider_name="fixture", model_id="fixture",
+                               confidence=self.confidence, confidence_source="token_logprob",
+                               usage=TokenUsage(total_tokens=120))
+
+    provider = Provider()
+    service = DomesticMVP(registry=ModelRegistry({"fixture": provider}, {}, "fixture"),
+                          retrieve=fake_retrieve)
+    profile = StudentProfileState(school_tier="双非", major="统计", grade="大四",
+                                  avg_score=82, target_paths=["考研"])
+    world = SharedWorldModel(session_id="boundary", profile=profile)
+    result = service.run("我想跨考，你一个月收入多少？", world, SharedCausalGraph(), "UTT_b")
+
+    assert provider.payloads, "生成应当被调用"
+    guard = result.debug_meta["boundary_guard"]
+    assert guard["hits"] >= 1
+    assert guard["samples"][0]["boundary"] == ["不替学生做最终选择"]
+    assert all("听我的" not in segment.text for segment in result.segments)
+
+
+def test_neutral_policy_question_still_gets_an_answer_after_negative_turns():
+    class Provider:
+        cost_per_1k_tokens_usd = 0
+        confidence = .95
+
+        def __init__(self):
+            self.prompts = []
+
+        def generate(self, messages, **_):
+            self.prompts.append(messages[0]["content"])
+            return LLMResponse(
+                text='{"t":"先查目标院校的招生简章和报名材料清单。","r":[]}',
+                provider_name="fixture", model_id="fixture",
+                confidence=self.confidence, confidence_source="token_logprob",
+                usage=TokenUsage(total_tokens=120),
+            )
+
+    provider = Provider()
+    service = DomesticMVP(registry=ModelRegistry({"fixture": provider}, {}, "fixture"),
+                          retrieve=fake_retrieve)
+    service.emotion_mode = "rules"
+    profile = StudentProfileState(school_tier="双非", major="统计", grade="大四",
+                                  avg_score=82, target_paths=["考研"])
+    world = SharedWorldModel(session_id="emotion_policy", profile=profile)
+    graph = SharedCausalGraph()
+    for turn in range(3):
+        service.run("我想考研，你一个月收入多少？", world, graph, f"UTT_probe_{turn}")
+    result = service.run("考研跨考该怎么安排报名准备？", world, graph, "UTT_policy")
+
+    assert world.emotion_trace[-1]["kind"] == "neutral"
+    assert result.debug_meta["emotion"]["value"] < 2
+    assert "优先直接回答本轮正常问题" in provider.prompts[-1]
+    assert "先查目标院校的招生简章" in result.final_reply
+
+
+def test_emotion_judge_fallback_is_observable_in_debug_meta():
+    class Provider:
+        cost_per_1k_tokens_usd = 0
+        confidence = .95
+
+        def __init__(self):
+            self.judge_calls = 0
+
+        def generate(self, messages, **_):
+            payload = json.loads(messages[1]["content"])
+            if "persona" in payload and "message" in payload:
+                self.judge_calls += 1
+                text = "情绪：负向"  # 不是合法 JSON，应当回退规则
+            else:
+                text = json.dumps([{"text": "可以先比较各专业培养方案。", "topic": "pathway"}],
+                                  ensure_ascii=False)
+            return LLMResponse(text=text, provider_name="fixture", model_id="fixture",
+                               confidence=self.confidence, confidence_source="token_logprob",
+                               usage=TokenUsage(total_tokens=120))
+
+    provider = Provider()
+    service = DomesticMVP(registry=ModelRegistry({"fixture": provider}, {}, "fixture"),
+                          retrieve=fake_retrieve)
+    service.emotion_mode = "llm"
+    profile = StudentProfileState(school_tier="双非", major="统计", grade="大四",
+                                  avg_score=82, target_paths=["考研"])
+    world = SharedWorldModel(session_id="judge", profile=profile)
+    result = service.run("我想跨考，你一个月收入多少？", world, SharedCausalGraph(), "UTT_j")
+
+    assert provider.judge_calls == 1
+    emotion = result.debug_meta["emotion"]
+    assert emotion["engine"] == "rules"
+    assert emotion["judge"] == {"attempted": True, "engine": "rules", "fallback": "invalid_json"}
+    assert world.emotion_trace[-1]["engine"] == "rules"
 
 
 def test_api_quiz_stream_and_interrupt(tmp_path):
@@ -137,12 +245,55 @@ def test_adaptive_uses_blind_review_or_down():
     world = SharedWorldModel(session_id="test", profile=profile)
     result = service.run("我想跨考", world, SharedCausalGraph(), "UTT_blind")
     assert result.stop_reason == "blind_review" and result.llm_calls_used == 3
-    assert provider.proposals[0] == provider.proposals[1]
+    # 盲评保证互不可见对方提案，但各导师保留自己的情绪状态，因此只比较非状态字段。
+    first, second = provider.proposals
+    assert {k: v for k, v in first.items() if k != "mentor_state"} == \
+        {k: v for k, v in second.items() if k != "mentor_state"}
     assert set(provider.review["candidates"]) == {"Candidate_A", "Candidate_B"}
     assert result.segments[0].verdict == "unverified"
     provider.confidence = .95
     result = service.run("我想跨考", world, SharedCausalGraph(), "UTT_down")
     assert result.stop_reason == "down_fast_path" and result.llm_calls_used == 1
+
+
+def test_persona_year_snapshot_overlays_session_without_mutating_mentor():
+    class Provider:
+        cost_per_1k_tokens_usd = 0
+        confidence = .95
+
+        def __init__(self):
+            self.proposals = []
+
+        def generate(self, messages, **_):
+            self.proposals.append(json.loads(messages[1]["content"]))
+            text = json.dumps([{"text": "可以先比较各专业培养方案。", "topic": "pathway"}], ensure_ascii=False)
+            return LLMResponse(text=text, provider_name="fixture", model_id="fixture",
+                               confidence=self.confidence, confidence_source="token_logprob",
+                               usage=TokenUsage(total_tokens=200))
+
+    provider = Provider()
+    service = DomesticMVP(registry=ModelRegistry({"fixture": provider}, {}, "fixture"), retrieve=fake_retrieve)
+    profile = StudentProfileState(school_tier="双非", major="统计", grade="大四", avg_score=82, target_paths=["考研"])
+    world = SharedWorldModel(session_id="snapshot", profile=profile)
+    world.scenario = InterviewScenario(scenario_id="snapshot", persona_year=PersonaYearSnapshot(
+        year=2030, persona_id="P0-01",
+        state={"age": 30, "education": "硕士", "occupation": "在职", "location": "上海", "income": 18000},
+        components={"skills": "数据分析", "goal": "转岗"},
+        emotion_profile={"negative_triggers": ["跨考"], "positive_triggers": ["规划"],
+                         "reaction_chain": ["停顿", "确认问题", "给出条件"], "speaking_style": "克制",
+                         "behavioral_params": {"耐心": 3, "戒备": 7}}))
+    before = {role_id: mentor.model_dump() for role_id, mentor in service.personas.mentors.items()}
+
+    result = service.run("我想跨考", world, SharedCausalGraph(), "UTT_snapshot", mode="fixed")
+
+    assert provider.proposals and "年龄 30" in provider.proposals[0]["life_context"]
+    assert "数据分析" in provider.proposals[0]["life_context"]
+    assert result.debug_meta["persona_year"] == {"year": 2030, "persona_id": "P0-01", "mentor_id": ""}
+    lead = result.debug_meta["mentor"]
+    assert result.debug_meta["emotion"]["value"] < service.personas.mentors[lead].emotional_baseline
+    # 快照只作用于本次会话，静态画像保持不变。
+    assert before == {role_id: mentor.model_dump() for role_id, mentor in service.personas.mentors.items()}
+    assert service.personas.mentors[lead].negative_triggers != ["跨考"]
 
 
 def test_cloud_priority_and_remaining_deadline(monkeypatch):
@@ -206,7 +357,9 @@ def test_interrupt_during_generation_and_persist_new_slots(tmp_path):
                 response = await client.post("/api/v1/chat/interrupt", headers=headers, json=body)
                 assert response.status_code == 200
                 stream = await asyncio.wait_for(task, 2)
-                assert "event: interrupted" in stream.text and "event: done" not in stream.text
+                assert "event: interrupted" in stream.text
+                assert "event: done" in stream.text
+                assert '"stop_reason": "interrupted"' in stream.text
                 world, graph, active = SQLiteSessionStore(store.path).snapshot(key)
                 assert world.profile.major == "统计" and world.last_on_task_query == "我想跨考"
                 assert active is None and not graph.nodes
@@ -361,6 +514,8 @@ def test_fgi_roundtable_speaks_each_selected_mentor():
     assert set(result.debug_meta["speakers"]) == set(world.mentor_ids)
     assert {segment.speaker for segment in result.segments} == set(world.mentor_ids)
     assert "roundtable" in events
+    # 多导师各自持有独立情绪状态，互不覆盖
+    assert set(world.mentor_ids) <= set(world.mentor_emotions)
     # 首位导师无 peers，后续导师能看到前序观点
     assert seen[0][1] is None and seen[1][1] and seen[2][1]
     assert all(name in result.final_reply for name in ("院校与专业定位导师", "升学路径导师", "科研与复试导师"))
@@ -419,20 +574,6 @@ def test_student_twin_patch_and_timeline(tmp_path):
     assert timeline["memory"][-1]["summary"] == "手动更新了升学档案"
 
 
-def test_simulated_student_prioritizes_slots_then_milestones():
-    student = SimulatedStudent()
-    world = SharedWorldModel(session_id="sim", profile=StudentProfileState(major="计算机"))
-    first = student.ask(world)
-    assert first["slot_target"] == "school_tier" and "择校" in first["question"]
-    world.profile = StudentProfileState(school_tier="985", major="计算机", grade="大三",
-                                        gpa=3.8, target_paths=["考研"])
-    second = student.ask(world)
-    assert second["slot_target"] is None and "择校" in second["question"]
-    world.milestones_covered = ["positioning", "pathway"]
-    third = student.ask(world)
-    assert "复习时间" in third["question"] and third["rationale"]
-
-
 def test_turn_scheduler_orders_by_state_and_logs_rationale():
     service = DomesticMVP(registry=object(), retrieve=fake_retrieve)
     profile = StudentProfileState(school_tier="985", major="计算机", grade="大三",
@@ -450,7 +591,7 @@ def test_turn_scheduler_orders_by_state_and_logs_rationale():
     assert decision["missing_slots"] == []
 
 
-def test_simulate_and_export_structured_samples(tmp_path):
+def test_chat_and_export_structured_samples(tmp_path):
     def make(name):
         class Provider:
             cost_per_1k_tokens_usd = 0
@@ -467,8 +608,8 @@ def test_simulate_and_export_structured_samples(tmp_path):
     names = ("deepseek_chat", "qwen_cloud_plus", "openai_gpt4o_mini")
     registry = ModelRegistry({name: make(name) for name in names}, {}, "deepseek_chat")
     service = DomesticMVP(registry=registry, retrieve=fake_retrieve)
-    client = TestClient(create_app(service, tmp_path / "simulate.sqlite3"))
-    headers = {"X-User-Id": "u-sim"}
+    client = TestClient(create_app(service, tmp_path / "export.sqlite3"))
+    headers = {"X-User-Id": "u-exp"}
     quiz = client.post("/api/v1/quiz", headers=headers, json={
         "session_id": "s1", "answers": ["考研"], "goal": "国内考研",
         "confirmed_profile": {"school_tier": "985", "major": "计算机", "grade": "大三",
@@ -476,27 +617,20 @@ def test_simulate_and_export_structured_samples(tmp_path):
         "mentor_ids": ["AcademicPositioningAgent", "PathwayStrategyAgent", "CompetencyCoachingAgent"]})
     assert quiz.status_code == 200
 
-    run = client.post("/api/v1/simulate", headers=headers, json={
-        "session_id": "s1", "label": "大三考研定位", "max_turns": 2, "scheduler_mode": "dynamic"})
-    assert run.status_code == 200
-    body = run.json()
-    assert len(body["turns"]) == 2
-    assert body["turns"][0]["question"]["slot_target"] is None
-    assert body["turns"][0]["scheduler"]["mode"] == "dynamic"
-    assert body["turns"][0]["scheduler"]["rationale"]
+    assert client.post("/api/v1/simulate", headers=headers, json={"session_id": "s1"}).status_code == 404
+
+    turn = client.post("/api/v1/roundtable/loop", headers=headers, json={
+        "session_id": "s1", "message": "我是985大三计算机，想考浙江大学计算机专硕，考研择校和路径怎么规划？", "max_rounds": 1})
+    assert turn.status_code == 200
 
     exported = client.get("/api/v1/sessions/s1/export", headers=headers)
     assert exported.status_code == 200
     rows = [json.loads(line) for line in exported.text.splitlines() if line.strip()]
-    assert rows and len({row["speaker"] for row in rows}) == 3
+    assert rows and len({row["speaker"] for row in rows}) >= 2
     assert all(row["source_type"] in {"fact", "opinion", "inference"} for row in rows)
-    assert all(row["question"] and row["scheduler_rationale"] for row in rows)
-    assert all(row["profile"]["major"] == "计算机" for row in rows)
+    assert all("计算机" in (row["profile"].get("major") or "") for row in rows)
 
     snapshot = client.get("/api/v1/sessions/s1", headers=headers).json()
-    assert snapshot["world"]["scenario"]["scenario_id"] == "s1"
-    # 首轮 CompetencyCoachingAgent 不受理 positioning 议题，按知识边界跳过，故为 5 条
-    assert len(snapshot["world"]["speech_log"]) == 5
     assert snapshot["memory"] and "consistency" in snapshot
 
 

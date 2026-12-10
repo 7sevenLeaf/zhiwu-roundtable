@@ -1,0 +1,102 @@
+{
+  "persona_version": "v1.11",
+  "runtime_gate_version": "v1.11_4gate",
+  "derived_from": "deliverables/zhiwu_v1_10_persona_revision/personas_v1_10_canonical.json",
+  "docker_packaged_dir": "configs/personas/v1_11_runtime",
+  "human_signoff_status": "PENDING_HUMAN",
+  "counts": {
+    "canonical_personas": 18,
+    "production_personas": 15,
+    "review_required_personas": 3,
+    "active_production_rules": 21,
+    "held_review_required_rules": 0,
+    "quarantined_rules": 30,
+    "annual_verification_production_rules": 11
+  },
+  "annual_verification_priority_rules": [
+    {
+      "rule_id": "V72_P02_S1",
+      "persona_id": "V7_P02",
+      "valid_until_year": 2026,
+      "condition": "学生考虑考研跨专业报考，但不确定跨考动机与自身适应度"
+    },
+    {
+      "rule_id": "V72_P03_S1",
+      "persona_id": "V7_P03",
+      "valid_until_year": 2026,
+      "condition": "保研学生本科具有交通工程背景并参与过功能材料相关课题，在交通运输与材料科学两条申请路线间权衡"
+    },
+    {
+      "rule_id": "V72_P03_S2",
+      "persona_id": "V7_P03",
+      "valid_until_year": 2026,
+      "condition": "学生在保研规划咨询中尚未提供完整的本科院校背景、专业排名百分比口径或本校推免资格状态"
+    },
+    {
+      "rule_id": "V72_P04_S2",
+      "persona_id": "V7_P04",
+      "valid_until_year": 2026,
+      "condition": "国内理工科本科生考虑直博，但对长期科研方向或意向导师适配度仍有疑虑"
+    },
+    {
+      "rule_id": "V72_P07_S1",
+      "persona_id": "V7_P07",
+      "valid_until_year": 2026,
+      "condition": "考生报考安徽工业大学计算机技术（085404）并需核实复试科目及历年招生数据"
+    },
+    {
+      "rule_id": "V72_P08_S3",
+      "persona_id": "V7_P08",
+      "valid_until_year": 2026,
+      "condition": "计算机与电子信息保研学生具备相关实验室经历，同时关注南京大学人工智能（学硕）与计算机方向项目"
+    },
+    {
+      "rule_id": "V72_P13_S1",
+      "persona_id": "V7_P13",
+      "valid_until_year": 2026,
+      "condition": "本科主修会计学并计划申请经管金融类研究生（会计、税务、国际商务、金融或数字经济方向）"
+    },
+    {
+      "rule_id": "V72_P13_S2",
+      "persona_id": "V7_P13",
+      "valid_until_year": 2026,
+      "condition": "经管跨方向考生面临国际商务与数字经济两个方向的课程缺口与选校复习决策"
+    },
+    {
+      "rule_id": "V72_P13_S3",
+      "persona_id": "V7_P13",
+      "valid_until_year": 2026,
+      "condition": "具备会计本科知识基础的学生在会计/税务、金融、管理及交叉商科项目之间权衡申请方向"
+    },
+    {
+      "rule_id": "V72_P16_S2",
+      "persona_id": "V7_P16",
+      "valid_until_year": 2026,
+      "condition": "考生在华东师范大学城市与经济区域系与地理学系的人文地理学方向之间做考研对比"
+    },
+    {
+      "rule_id": "V72_P17_S1",
+      "persona_id": "V7_P17",
+      "valid_until_year": 2026,
+      "condition": "工业设计专业考研生在同济大学、江南大学、湖南大学等候选院校之间进行择校比较"
+    }
+  ],
+  "files": {
+    "personas_v1_11_canonical.json": {
+      "bytes": 442794,
+      "sha256": "ed928d31ab99bbae74205d10fb85c62315dfdfbeb855dc6fe6729bb86a796090"
+    },
+    "v1_11_whitening_mu.npy": {
+      "bytes": 3200,
+      "sha256": "f16522656d987450c1e29709aea7598dda1ccb61d8c6629fc3f98d0a27593af9"
+    },
+    "v1_11_whitening_W.npy": {
+      "bytes": 393344,
+      "sha256": "dcb60c7081920996a92b62c6dcd67c02b5a9d6a07950c7927c2a92e097b6b030"
+    },
+    "v1_11_persona_centroids_joint.npy": {
+      "bytes": 12080,
+      "sha256": "96d33354be8ec9358e335aad30a91dbdca2183cf557abcedd2e9aabaa9e3df9a"
+    }
+  }
+}

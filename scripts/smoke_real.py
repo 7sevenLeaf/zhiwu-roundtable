@@ -38,10 +38,13 @@ def main():
     assert status == 201 and access["accessToken"]
     token = access["accessToken"]
     _, catalog = call(base, "/catalog")
-    role_ids = ["stu-default", "T05_research", "T09_career"]
-    assert set(role_ids) <= {role["id"] for role in catalog["roles"]}
+    student_id = next(role["id"] for role in catalog["roles"] if role["type"] == "student")
+    teacher_ids = [role["id"] for role in catalog["roles"] if role["type"] == "teacher"][:2]
+    assert len(teacher_ids) >= 1
+    role_ids = [student_id, *teacher_ids]
+    case_id = catalog["presets"][0]["id"] if catalog.get("presets") else "preset-butler-smoke"
     payload = {
-        "caseId": "preset-research-career",
+        "caseId": case_id,
         "config": {
             "major": "软件工程", "grade": 2,
             "goal": "每周时间有限，比较科研入门和工程实践该怎么选",
