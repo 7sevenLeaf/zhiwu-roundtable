@@ -52,6 +52,7 @@ const modelLoadError = ref(false)
 const introSettled = ref(false)
 const flyInActive = ref(false)
 const bubbleEl = ref<HTMLElement>()
+const bubbleConnectorEl = ref<SVGLineElement>()
 const thinkingEl = ref<HTMLElement>()
 const labelElements = new Map<string, HTMLElement>()
 const lineElements = new Map<string, SVGLineElement>()
@@ -139,9 +140,7 @@ let dialogueArcCurve: THREE.QuadraticBezierCurve3 | null = null
 let dialogueArcStartTime = 0
 let activeDialogueKey = ''
 
-// Smooth screen-space bubble tracking
-let bubbleScreenX: number | null = null
-let bubbleScreenY: number | null = null
+// Smooth screen-space tracking helpers
 const shuttleSamplePos = new THREE.Vector3()
 const arcBeadPos = new THREE.Vector3()
 
@@ -775,6 +774,8 @@ function updateLabels() {
     roleId: string
     headX: number
     headY: number
+    templeX: number
+    templeY: number
     x: number
     y: number
     halfW: number
@@ -785,16 +786,23 @@ function updateLabels() {
   for (const role of props.roles) {
     const rig = people.get(role.id)
     if (!rig) continue
-    rig.head.localToWorld(anchor.set(0, 0.17, 0))
+    // Anchor to static seat coordinates above the head so head nods/turns never jitter 2D overlays
+    anchor.set(rig.seatPos.x, 1.32, rig.seatPos.z)
     anchor.project(camera)
-    const headX = (anchor.x * 0.5 + 0.5) * width
-    const headY = (-anchor.y * 0.5 + 0.5) * height
+    const headX = Math.round((anchor.x * 0.5 + 0.5) * width)
+    const headY = Math.round((-anchor.y * 0.5 + 0.5) * height)
     const hidden = anchor.z > 1 || anchor.z < -1
+
+    anchor.set(rig.seatPos.x, 1.19, rig.seatPos.z)
+    anchor.project(camera)
+    const templeX = Math.round((anchor.x * 0.5 + 0.5) * width)
+    const templeY = Math.round((-anchor.y * 0.5 + 0.5) * height)
+
     const el = labelElements.get(role.id)
-    const halfW = Math.max(46, Math.min(76, (el?.offsetWidth || 104) * 0.5))
-    const y = Math.max(66, Math.min(height - 96, headY - 30))
-    const x = Math.max(halfW + 10, Math.min(width - halfW - 10, headX))
-    placed.push({ roleId: role.id, headX, headY, x, y, halfW, hidden })
+    const halfW = Math.max(46, Math.min(82, (el?.offsetWidth || 108) * 0.5))
+    const y = Math.round(Math.max(66, Math.min(height - 96, headY - 24)))
+    const x = Math.round(Math.max(halfW + 10, Math.min(width - halfW - 10, headX)))
+    placed.push({ roleId: role.id, headX, headY, templeX, templeY, x, y, halfW, hidden })
   }
 
   placed.sort((a, b) => a.y - b.y)
@@ -804,9 +812,9 @@ function updateLabels() {
       const prev = placed[j]
       if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6 && Math.abs(curr.y - prev.y) < 38) {
         if (prev.y - 40 >= 66) {
-          prev.y -= 40
+          prev.y = Math.round(prev.y - 40)
         } else {
-          curr.y = Math.min(height - 96, prev.y + 40)
+          curr.y = Math.round(Math.min(height - 96, prev.y + 40))
         }
       }
     }
@@ -820,7 +828,7 @@ function updateLabels() {
     label.style.top = `${item.y}px`
     label.style.visibility = item.hidden ? 'hidden' : 'visible'
     line.setAttribute('x1', `${item.headX}`)
-    line.setAttribute('y1', `${item.headY - 2}`)
+    line.setAttribute('y1', `${item.headY}`)
     line.setAttribute('x2', `${item.x}`)
     line.setAttribute('y2', `${item.y + 2}`)
     line.style.visibility = item.hidden ? 'hidden' : 'visible'
@@ -829,44 +837,58 @@ function updateLabels() {
   if (bubbleEl.value && props.speechBubble) {
     const speaker = placed.find((p) => p.roleId === props.speechBubble?.roleId)
     if (speaker && !speaker.hidden && props.labelsVisible) {
-      const bubbleWidth = Math.min(228, width - 28)
-      const preferRight = speaker.headX < width * 0.56
-      const rawLeft = preferRight ? speaker.headX + 18 : speaker.headX - bubbleWidth - 18
-      const targetLeft = Math.min(width - bubbleWidth - 14, Math.max(14, rawLeft))
-      const visibleLabels = placed.filter((person) => !person.hidden)
-      const highestLabelTop = visibleLabels.length
-        ? Math.min(...visibleLabels.map((person) => person.y - 36))
-        : speaker.headY - 64
-      const targetTop = Math.max(66, highestLabelTop - bubbleEl.value.offsetHeight - 14)
-      if (bubbleScreenX === null || bubbleScreenY === null || reducedMotion.matches) {
-        bubbleScreenX = targetLeft
-        bubbleScreenY = targetTop
-      } else {
-        bubbleScreenX += (targetLeft - bubbleScreenX) * 0.24
-        bubbleScreenY += (targetTop - bubbleScreenY) * 0.24
-      }
-      bubbleEl.value.style.left = `${bubbleScreenX}px`
-      bubbleEl.value.style.top = `${bubbleScreenY}px`
+      const bubbleWidth = Math.min(228, width - 24)
+      const clampedLeft = Math.round(Math.min(width - bubbleWidth - 12, Math.max(12, speaker.x - bubbleWidth * 0.5)))
+      const bubbleCenter = clampedLeft + bubbleWidth * 0.5
+      const overlappingPills = placed.filter(
+        (person) => !person.hidden && (
+          person.roleId === speaker.roleId ||
+          Math.abs(person.x - bubbleCenter) < bubbleWidth * 0.5 + person.halfW - 4
+        ),
+      )
+      const highestPillTop = overlappingPills.length
+        ? Math.min(...overlappingPills.map((person) => person.y - 34))
+        : speaker.y - 34
+      const bubbleHeight = bubbleEl.value.offsetHeight || 96
+      const clampedTop = Math.round(Math.max(66, highestPillTop - bubbleHeight - 16))
+      const tailX = Math.round(Math.max(22, Math.min(bubbleWidth - 22, speaker.x - clampedLeft)))
+
+      bubbleEl.value.style.left = `${clampedLeft}px`
+      bubbleEl.value.style.top = `${clampedTop}px`
+      bubbleEl.value.style.setProperty('--tail-x', `${tailX}px`)
       bubbleEl.value.style.visibility = 'visible'
-      bubbleEl.value.dataset.side = preferRight ? 'right' : 'left'
+
+      if (bubbleConnectorEl.value) {
+        const tailTipY = clampedTop + bubbleHeight + 7
+        const pillTopY = speaker.y - 36
+        if (pillTopY - tailTipY > 6) {
+          bubbleConnectorEl.value.setAttribute('x1', `${clampedLeft + tailX}`)
+          bubbleConnectorEl.value.setAttribute('y1', `${tailTipY}`)
+          bubbleConnectorEl.value.setAttribute('x2', `${speaker.x}`)
+          bubbleConnectorEl.value.setAttribute('y2', `${pillTopY}`)
+          bubbleConnectorEl.value.style.visibility = 'visible'
+        } else {
+          bubbleConnectorEl.value.style.visibility = 'hidden'
+        }
+      }
     } else {
       bubbleEl.value.style.visibility = 'hidden'
-      bubbleScreenX = null
-      bubbleScreenY = null
+      if (bubbleConnectorEl.value) bubbleConnectorEl.value.style.visibility = 'hidden'
     }
-  } else {
-    bubbleScreenX = null
-    bubbleScreenY = null
+  } else if (bubbleConnectorEl.value) {
+    bubbleConnectorEl.value.style.visibility = 'hidden'
   }
 
   if (thinkingEl.value && props.thinkingRoleId) {
     const thinker = placed.find((p) => p.roleId === props.thinkingRoleId)
     if (thinker && !thinker.hidden && props.labelsVisible) {
-      const preferRight = thinker.headX < width * 0.62
-      const rawLeft = preferRight ? thinker.headX + 26 : thinker.headX - 26
-      thinkingEl.value.style.left = `${Math.min(width - 26, Math.max(26, rawLeft))}px`
-      thinkingEl.value.style.top = `${Math.max(54, thinker.headY - 12)}px`
-      thinkingEl.value.dataset.side = preferRight ? 'right' : 'left'
+      const preferLeft = thinker.x > width * 0.62
+      const originX = preferLeft ? thinker.x - 10 : thinker.x + 10
+      const clampedX = Math.round(Math.min(width - 48, Math.max(48, originX)))
+      const clampedY = Math.round(Math.max(92, thinker.y - 36))
+      thinkingEl.value.style.left = `${clampedX}px`
+      thinkingEl.value.style.top = `${clampedY}px`
+      thinkingEl.value.dataset.side = preferLeft ? 'left' : 'right'
       thinkingEl.value.style.visibility = 'visible'
     } else {
       thinkingEl.value.style.visibility = 'hidden'
@@ -960,11 +982,6 @@ function animate(time: number) {
       controls.update()
     }
   } else {
-    if (!isUserDragging && hasSettledTarget && !reducedMotion.matches && time > userOrbitCooldownUntil) {
-      // Subtle living handheld breath while observing the conversation
-      controls.target.x = settledTarget.x + Math.sin(tSec * 0.37) * 0.0055
-      controls.target.y = settledTarget.y + Math.sin(tSec * 0.58) * 0.0035
-    }
     controls.update()
   }
 
@@ -1378,6 +1395,7 @@ onUnmounted(() => {
     <div v-if="flyInActive" class="cinematic-flyin-vignette" aria-hidden="true" />
     <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
+      <line ref="bubbleConnectorEl" class="rt-bubble-connector" />
     </svg>
     <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
       <button
@@ -1388,6 +1406,7 @@ onUnmounted(() => {
         class="roundtable-person-label"
         :class="{
           'is-speaking': activeRoleId === role.id,
+          'is-thinking': thinkingRoleId === role.id && activeRoleId !== role.id,
           'is-addressed': linkFromRoleId === role.id && activeRoleId && activeRoleId !== role.id && linkToRoleId === activeRoleId,
         }"
         :aria-label="`查看或编辑${role.name}`"
@@ -1428,6 +1447,7 @@ onUnmounted(() => {
             <span class="rt-bubble-seq">第 {{ speechBubble.seq }} 轮</span>
           </span>
           <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
+          <span class="rt-bubble-tail" aria-hidden="true" />
         </button>
       </Transition>
     </div>

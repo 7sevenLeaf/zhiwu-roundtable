@@ -803,6 +803,14 @@ h3 {
   opacity: 0.72;
 }
 
+.roundtable-connectors line.rt-bubble-connector {
+  stroke: rgba(0, 113, 227, 0.52);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  opacity: 0.9;
+  visibility: hidden;
+}
+
 .roundtable-labels {
   z-index: 3;
 }
@@ -839,6 +847,13 @@ h3 {
   max-width: 160px;
   box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.16), 0 6px 16px rgba(0, 113, 227, 0.14);
   animation: label-speak-pulse 2.2s ease-in-out infinite;
+}
+
+.roundtable-person-label.is-thinking {
+  border-color: rgba(0, 113, 227, 0.5);
+  border-style: dashed;
+  background: rgba(242, 248, 255, 0.96);
+  color: var(--accent);
 }
 
 .roundtable-person-label.is-addressed {
@@ -4704,7 +4719,7 @@ select:focus-visible {
 
 .roundtable-thinking-bubbles {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(0, -100%);
   z-index: 8;
   pointer-events: none;
   visibility: hidden;
@@ -4713,7 +4728,7 @@ select:focus-visible {
 }
 
 .roundtable-thinking-bubbles[data-side='left'] {
-  transform: translate(-50%, -50%) scaleX(-1);
+  transform: translate(-100%, -100%) scaleX(-1);
 }
 
 .thought-bubble {
@@ -4776,9 +4791,9 @@ select:focus-visible {
   position: absolute;
   z-index: 8;
   width: 224px;
-  max-width: calc(100% - 28px);
+  max-width: calc(100% - 24px);
   padding: 10px 12px;
-  border-radius: 22px 22px 22px 6px;
+  border-radius: 18px;
   text-align: left;
   display: flex;
   flex-direction: column;
@@ -4786,19 +4801,29 @@ select:focus-visible {
   pointer-events: auto;
   cursor: pointer;
   visibility: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(4px) saturate(180%);
-  -webkit-backdrop-filter: blur(4px) saturate(180%);
+  overflow: visible;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(10px) saturate(180%);
+  -webkit-backdrop-filter: blur(10px) saturate(180%);
   box-shadow:
-    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.65),
-    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.5),
-    0 6px 6px rgba(0, 0, 0, 0.16),
-    0 0 20px rgba(0, 0, 0, 0.08);
+    inset 1.5px 1.5px 1px 0 rgba(255, 255, 255, 0.8),
+    inset -1px -1px 1px 0 rgba(255, 255, 255, 0.55),
+    0 8px 20px rgba(15, 23, 42, 0.14);
 }
 
-.roundtable-speech-bubble[data-side='left'] {
-  border-radius: 18px 18px 6px 18px;
+.rt-bubble-tail {
+  position: absolute;
+  left: var(--tail-x, 50%);
+  bottom: -7px;
+  width: 13px;
+  height: 13px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgba(255, 255, 255, 0.84);
+  border-right: 1px solid rgba(0, 113, 227, 0.28);
+  border-bottom: 1px solid rgba(0, 113, 227, 0.28);
+  border-bottom-right-radius: 3px;
+  pointer-events: none;
 }
 
 .rt-bubble-head {
@@ -5707,12 +5732,22 @@ select:focus-visible {
    Liquid Glass Logo Reveal, GSAP 3-Phrase Intro Showcase & Cinematic Fly-In
    ========================================================================== */
 
+.mobile-app-shell.is-intro-active {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 .intro-experience {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 60;
   width: 100%;
-  height: 100%;
+  max-width: 440px;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
   background: #eef3fa;
   overflow: hidden;
   display: flex;
@@ -5822,12 +5857,12 @@ select:focus-visible {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: calc(env(safe-area-inset-top, 0px) + 48px) 22px calc(env(safe-area-inset-bottom, 0px) + 86px);
+  padding: calc(env(safe-area-inset-top, 0px) + clamp(18px, 4.2dvh, 42px)) 22px calc(env(safe-area-inset-bottom, 0px) + clamp(24px, 5dvh, 52px));
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
+  justify-content: space-between;
   align-items: center;
-  gap: 14px;
+  gap: clamp(10px, 2dvh, 18px);
   background: linear-gradient(180deg, #f4f8fe 0%, #eaf1fa 100%);
   overflow: hidden;
 }
@@ -5846,8 +5881,9 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin-top: 48px;
+  gap: clamp(6px, 1.2dvh, 10px);
+  margin-top: 0;
+  flex-shrink: 0;
 }
 
 .intro-morph-num {
@@ -5873,7 +5909,7 @@ select:focus-visible {
 .intro-morph-box {
   position: relative;
   width: 100%;
-  min-height: 98px;
+  min-height: clamp(68px, 10dvh, 92px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5889,11 +5925,11 @@ select:focus-visible {
   text-align: center;
   padding: 0 8px;
   font-family: 'Noto Serif SC', 'Songti SC', 'STSong', 'PingFang SC', serif;
-  font-size: 35px;
+  font-size: clamp(26px, 7.6vw, 34px);
   font-weight: 700;
   letter-spacing: 0.08em;
   padding-left: 0.08em;
-  line-height: 1.28;
+  line-height: 1.26;
   color: #132640;
   text-shadow: 0 6px 20px rgba(72, 166, 255, 0.2);
   user-select: none;
@@ -5942,15 +5978,17 @@ select:focus-visible {
   position: relative;
   z-index: 2;
   width: 100%;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding-top: 14px;
+  padding-top: 4px;
 }
 
 .intro-clip-svg {
-  width: min(296px, 76vw);
+  width: min(276px, 70vw, 37dvh);
+  max-height: 100%;
   height: auto;
   filter: drop-shadow(0 20px 36px rgba(15, 23, 42, 0.14));
 }
@@ -6028,10 +6066,11 @@ select:focus-visible {
 .intro-showcase-foot {
   position: relative;
   z-index: 4;
-  margin-top: auto;
+  margin-top: 0;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
-  padding-top: 8px;
+  padding-top: 4px;
 }
 
 .intro-enter-btn {

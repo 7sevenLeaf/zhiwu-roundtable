@@ -72,7 +72,7 @@ watch(
 
 <template>
   <div class="mobile-viewport-bg">
-    <div class="mobile-app-shell" :class="{ 'has-bottom-nav': showBottomNav }">
+    <div class="mobile-app-shell" :class="{ 'has-bottom-nav': showBottomNav, 'is-intro-active': onboardingState.introActive }">
       <GlassFilter />
 
       <PersistentRoundtable />
