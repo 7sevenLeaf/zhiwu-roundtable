@@ -8,15 +8,28 @@ embedding:
   device: auto
 
 providers:
+  qwen_local_3b:
+    backend: local_hf
+    label: Mode 1 · 本地免费 3B 模型 (Qwen2.5-3B-Instruct)
+    model_id: models/Qwen2.5-3B-Instruct
+    fallback_model_id: Qwen/Qwen2.5-0.5B-Instruct
+    family: qwen2.5
+    local_files_only: true
+    dtype: bfloat16
+    supports_logprobs: true
+    cost_per_1k_tokens_usd: 0.0
+    max_new_tokens: 300
+
   qwen_local_small:
     backend: local_hf
+    label: 本地轻量保底模型 (Qwen2.5-0.5B-Instruct)
     model_id: Qwen/Qwen2.5-0.5B-Instruct
     family: qwen2.5
     local_files_only: true
     dtype: bfloat16
     supports_logprobs: true
     cost_per_1k_tokens_usd: 0.0
-    max_new_tokens: 220
+    max_new_tokens: 300
 
   qwen_local_diverse:
     backend: local_hf
@@ -28,37 +41,50 @@ providers:
     temperature: 0.55
     top_p: 0.90
     cost_per_1k_tokens_usd: 0.0
-    max_new_tokens: 220
+    max_new_tokens: 300
 
-  # Extensible OpenAI-compatible / external vendor slots (activated automatically when env API keys exist)
+  # Extensible OpenAI-compatible / external vendor slots (activated automatically when env API keys exist or via Settings /api/v1/models/providers)
   deepseek_chat:
     backend: openai_compat
-    model_id: deepseek-chat
+    label: DeepSeek Flash (官方 API)
+    model_id: deepseek-flash
     family: deepseek
     base_url_env: DEEPSEEK_BASE_URL
+    default_base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_API_KEY
-    supports_logprobs: true
+    supports_logprobs: false
+    reasoning_effort: low
     cost_per_1k_tokens_usd: 0.0004
+    timeout_s: 45
+    preset_models: [deepseek-flash]
     enabled: true
 
   qwen_cloud_plus:
     backend: openai_compat
+    label: 通义千问 Qwen Plus (DashScope)
     model_id: qwen-plus
     family: qwen_cloud
     base_url_env: QWEN_BASE_URL
+    default_base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
     api_key_env: QWEN_API_KEY
     supports_logprobs: false
     cost_per_1k_tokens_usd: 0.0008
+    timeout_s: 45
+    preset_models: [qwen-plus, qwen-max, qwen-turbo]
     enabled: true
 
   openai_gpt4o_mini:
     backend: openai_compat
+    label: OpenAI GPT-4o Mini
     model_id: gpt-4o-mini
     family: openai
     base_url_env: OPENAI_BASE_URL
+    default_base_url: https://api.openai.com/v1
     api_key_env: OPENAI_API_KEY
     supports_logprobs: true
     cost_per_1k_tokens_usd: 0.0006
+    timeout_s: 45
+    preset_models: [gpt-4o-mini, gpt-4o]
     enabled: true
 
 # Role-to-Provider Assignment Matrix (falls back cleanly to local Qwen small model when external keys are unset)

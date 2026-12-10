@@ -41,6 +41,11 @@ class LifeEventSpec(BaseModel):
     base_prob: float = Field(ge=0.0, le=1.0)
     duration_years: int = 1
     is_ongoing_state: bool = False
+    # 仅对「有明确期限」的阶段性持续态生效（如本科科研训练、二战备考）；
+    # 婚育/在职/失业/研究生在读等需由显式转移事件结束的状态保持跨年延续，不按 duration 自动清除。
+    ends_after_duration: bool = False
+    # 一次性事件：同一人物在整段成长模拟中最多发生一次（如二战备考、本科科研进组）。
+    once_only: bool = False
     ends_active_states: list[str] = Field(default_factory=list)
     requires_active_states: list[str] = Field(default_factory=list)
     forbids_active_states: list[str] = Field(default_factory=list)
@@ -255,6 +260,8 @@ ACADEMIC_STAGE_EVENTS: list[LifeEventSpec] = [
         min_age=19, max_age=26, base_prob=0.35,
         duration_years=2,
         is_ongoing_state=True,
+        ends_after_duration=True,
+        once_only=True,
         forbids_active_states=["STATE_IN_LAB", "STATE_GRADUATED"],
         affected_objective_fields={"research_status": "正在参与导师课题组科研训练"},
         narrative_effect="获得真实实验室科研体验，更清楚自身对读博与学术研究的适配度",
@@ -302,6 +309,8 @@ ACADEMIC_STAGE_EVENTS: list[LifeEventSpec] = [
         min_age=21, max_age=27, base_prob=0.16,
         duration_years=1,
         is_ongoing_state=True,
+        ends_after_duration=True,
+        once_only=True,
         forbids_active_states=["STATE_ADMITTED_MASTER", "STATE_SECOND_ATTEMPT"],
         mutually_exclusive_with=["ACA_BAOYAN_QUALIFIED", "ACA_ADMITTED_MASTER"],
         affected_objective_fields={"age_grade": "往届/二战在职考生(23-28岁)"},
@@ -461,8 +470,11 @@ def simulate_persona_growth(
         # E_y ~ P_θ(· | X_y, y)：逐个候选事件条件抽样并检查互斥关系
         occurred_this_year: list[OccurredEvent] = []
         occurred_ids_this_year: set[str] = set()
+        occurred_before = {e.event_id for e in next_state.history_log}
         for spec in events_lib:
             if any(ex in occurred_ids_this_year for ex in spec.mutually_exclusive_with):
+                continue
+            if spec.once_only and spec.event_id in occurred_before:
                 continue
             prob = _conditional_probability(spec, next_state)
             if prob <= 0.0:
@@ -493,11 +505,28 @@ def simulate_persona_growth(
                         state_id=st_id,
                         label=spec.name,
                         start_year=target_year,
-                        expected_end_year=(target_year + spec.duration_years if spec.duration_years > 1 else None),
+                        expected_end_year=(
+                            target_year + max(1, spec.duration_years)
+                            if spec.ends_after_duration
+                            else None
+                        ),
                         elapsed_years=0,
                     )
                 if spec.long_term_trait_signal:
                     signal_counts[spec.long_term_trait_signal] = signal_counts.get(spec.long_term_trait_signal, 0) + 1
+
+        # 有明确期限的持续态在当年事件抽样结束后到期清除（当年仍可触发收尾事件，如二战→录取）
+        expired_states = [
+            sid for sid, st in next_state.active_states.items()
+            if st.expected_end_year is not None and target_year >= st.expected_end_year
+        ]
+        for sid in expired_states:
+            next_state.active_states.pop(sid, None)
+            if (
+                sid == "STATE_IN_LAB"
+                and next_state.objective_fields.get("research_status") == "正在参与导师课题组科研训练"
+            ):
+                next_state.objective_fields["research_status"] = "已完成阶段性导师课题组科研训练"
 
         # 年度画像更新：客观字段由程序写入；仅更新受事件影响字段；Stable 默认保留
         updated_persona = current_persona.model_copy(deep=True)

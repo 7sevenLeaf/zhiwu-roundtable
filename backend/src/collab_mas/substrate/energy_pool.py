@@ -17,7 +17,7 @@ class SharedEnergyPool(BaseModel):
     max_latency_ms: float = 25000.0
     max_cost_usd: float = 0.05
     max_llm_calls: int = 12
-    max_rounds: int = 2
+    max_rounds: int | None = 2
 
     used_tokens: int = 0
     used_latency_ms: float = 0.0
@@ -42,7 +42,7 @@ class SharedEnergyPool(BaseModel):
         return True
 
     def can_start_round(self) -> bool:
-        if self.used_rounds >= self.max_rounds:
+        if self.max_rounds is not None and self.max_rounds > 0 and self.used_rounds >= self.max_rounds:
             self.exhaustion_reason = "max_rounds_reached"
             return False
         return self.can_spend(est_calls=1, est_tokens=250)

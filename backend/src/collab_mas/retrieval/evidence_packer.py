@@ -47,16 +47,32 @@ class EvidencePacker:
 
     @staticmethod
     def _resolve_local_model(model_name: str) -> str:
-        """Use the pinned local snapshot when a repo id is supplied in offline mode."""
-        if Path(model_name).is_dir():
-            return model_name
-        if model_name == "intfloat/multilingual-e5-base":
-            root = Path.home() / ".cache/huggingface/hub/models--intfloat--multilingual-e5-base"
-            ref = root / "refs/main"
-            if ref.is_file():
-                snapshot = root / "snapshots" / ref.read_text(encoding="utf-8").strip()
-                if snapshot.is_dir():
-                    return str(snapshot)
+        """Discover a local model directory or HF cache snapshot offline before falling back to repo id."""
+        candidate = Path(model_name)
+        if candidate.is_dir():
+            return str(candidate)
+        if "/" in model_name:
+            hub_key = f"models--{model_name.replace('/', '--')}"
+            cache_roots: list[Path] = []
+            env_hub = os.environ.get("HF_HUB_CACHE", "").strip()
+            env_home = os.environ.get("HF_HOME", "").strip()
+            if env_hub:
+                cache_roots.append(Path(env_hub))
+            if env_home:
+                cache_roots.append(Path(env_home) / "hub")
+            cache_roots.append(Path.home() / ".cache" / "huggingface" / "hub")
+            for hub_root in cache_roots:
+                repo_root = hub_root / hub_key
+                ref = repo_root / "refs" / "main"
+                if ref.is_file():
+                    snapshot = repo_root / "snapshots" / ref.read_text(encoding="utf-8").strip()
+                    if snapshot.is_dir():
+                        return str(snapshot)
+                snaps_dir = repo_root / "snapshots"
+                if snaps_dir.is_dir():
+                    snaps = sorted((p for p in snaps_dir.iterdir() if p.is_dir()), reverse=True)
+                    if snaps:
+                        return str(snaps[0])
         return model_name
 
     @torch.inference_mode()

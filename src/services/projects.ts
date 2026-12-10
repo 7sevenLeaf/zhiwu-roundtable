@@ -483,20 +483,34 @@ export function appendLocalFollowUp(id: string, text: string) {
     stateChanges: [],
   }
 
-  const nextTurns = [...current.turns, askTurn, replyTurn]
+  const rawNextTurns = [...current.turns, askTurn, replyTurn]
+  const nextMaxTurns = Math.max(current.config.maxTurns, rawNextTurns.length)
+  const nextTurns: Turn[] = rawNextTurns.map((turn, idx) => ({
+    ...turn,
+    seq: idx + 1,
+    progressAfter: {
+      ...turn.progressAfter,
+      remainingTurns: nextMaxTurns - (idx + 1),
+    },
+  }))
+  const finalProgress = nextTurns[nextTurns.length - 1].progressAfter
   const updatedSnapshot: SessionSnapshot = {
     ...current,
     status: 'completed',
     stage: 'done',
     version: current.version + 1,
-    config: { ...current.config, maxTurns: nextTurns.length },
-    progress: replyTurn.progressAfter,
+    config: { ...current.config, maxTurns: nextMaxTurns },
+    progress: finalProgress,
     turns: nextTurns,
     endReason: 'topics_resolved',
   }
 
   sim.snapshots = [...sim.snapshots.slice(0, sim.frame + 1), updatedSnapshot]
   sim.frame = sim.snapshots.length - 1
+  sim.result = {
+    ...sim.result,
+    openQuestions: [...finalProgress.openQuestions],
+  }
   const project = findProject('local', id)
   if (project) project.updatedAt = Date.now()
   persist()

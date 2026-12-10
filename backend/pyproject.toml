@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "collab-mas"
-version = "2.0.0"
-description = "Adaptive Multi-Model Collaborative & Self-Correcting Multi-Agent System with Shared Cognitive Substrates and Ranked Reasoning Memory"
+version = "4.0.0"
+description = "Butler/Host-Centered Multi-Agent Interview & Academic Planning Architecture with Layered Personas, Traceable Memory, POMDP Scheduling, Dynamic Topology, and Verifiable RAG"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -20,6 +20,8 @@ dependencies = [
     "fastapi>=0.133",
     "uvicorn>=0.30",
     "beautifulsoup4>=4.12",
+    "jieba>=0.42.1",
+    "rank-bm25>=0.2.2",
 ]
 
 [project.optional-dependencies]

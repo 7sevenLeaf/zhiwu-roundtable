@@ -144,6 +144,11 @@ class SQLiteSessionStore:
         row = db.execute("SELECT twin FROM mvp_twins WHERE user_id=?", (user_id,)).fetchone()
         return StudentTwin.model_validate_json(row[0]) if row else StudentTwin(user_id=user_id)
 
+    def snapshot_twin(self, user_id):
+        """只读读取用户数据分身，避免 GET 请求获取写锁（BEGIN IMMEDIATE）。"""
+        with closing(self._connect()) as db:
+            return self.load_twin(db, user_id)
+
     def save_twin(self, db, twin):
         db.execute(
             """INSERT INTO mvp_twins(user_id, twin, updated_at) VALUES (?, ?, ?)
@@ -165,6 +170,21 @@ class SQLiteSessionStore:
                    (ident, *key, kind, text))
         return ident
 
+    def exists(self, key) -> bool:
+        """Read-only check whether a session exists without auto-creating an empty row (P2-4)."""
+        with closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT 1 FROM mvp_sessions WHERE user_id=? AND session_id=? LIMIT 1",
+                key,
+            ).fetchone()
+            if row:
+                return True
+            utt = db.execute(
+                "SELECT 1 FROM mvp_utterances WHERE user_id=? AND session_id=? LIMIT 1",
+                key,
+            ).fetchone()
+            return utt is not None
+
     def snapshot(self, key):
         with closing(self._connect()) as db:
             return self.load(db, key)
@@ -177,6 +197,15 @@ class SQLiteSessionStore:
             ).fetchall()
         return [json.loads(row[0]) for row in rows]
 
+    def list_user_sessions(self, user_id: str, *, limit: int = 50) -> list[str]:
+        """列出指定用户已持久化的会话 ID 列表，供结构化数据集制备管道消费。"""
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT session_id FROM mvp_sessions WHERE user_id=? ORDER BY rowid DESC LIMIT ?",
+                (user_id, max(1, min(500, int(limit)))),
+            ).fetchall()
+        return [str(r[0]) for r in rows]
+
     def resolve_utterance(self, key, ident):
         with closing(self._connect()) as db:
             row = db.execute(
@@ -185,14 +214,19 @@ class SQLiteSessionStore:
             ).fetchone()
         return dict(zip(("kind", "text", "timestamp"), row)) if row else None
 
-    def idem_get(self, user_id, key):
-        """读取幂等键已落库的响应，用于安全重放。"""
+    def idem_get(self, user_id, key, *, ttl: float | None = 86400):
+        """读取幂等键已落库的响应，校验 TTL 过期时间，用于安全重放。"""
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT endpoint, request_hash, body FROM mvp_idempotency WHERE user_id=? AND key=?",
+                "SELECT endpoint, request_hash, body, created_at FROM mvp_idempotency WHERE user_id=? AND key=?",
                 (user_id, key),
             ).fetchone()
-        return dict(zip(("endpoint", "request_hash", "body"), row)) if row else None
+        if not row:
+            return None
+        endpoint, request_hash, body, created_at = row
+        if ttl is not None and ttl > 0 and created_at is not None and (time.time() - float(created_at)) > ttl:
+            return None
+        return {"endpoint": endpoint, "request_hash": request_hash, "body": body}
 
     def idem_put(self, user_id, key, endpoint, request_hash, body):
         with self.transaction() as db:
@@ -214,6 +248,17 @@ class SQLiteSessionStore:
             # 回合成功落库后同步数据分身，保证画像、里程碑与陪伴记忆持续累积。
             self.merge_twin(db, key[0], world, "turn",
                             f"完成一轮咨询（{result.stop_reason}）：{result.final_reply[:100]}")
+            return True
+
+    def commit_timeout(self, key, generation, result):
+        """安全落库超时兜底结果：复用库内已持久化快照，避免跨线程读取正在修改的 world/graph，且不污染学生分身记忆。"""
+        with self.transaction() as db:
+            saved_world, saved_graph, current = self.load(db, key)
+            if current != generation:
+                return False
+            self.save(db, key, saved_world, saved_graph, None)
+            db.execute("INSERT INTO mvp_results(id,user_id,session_id,result,created_at) VALUES(?,?,?,?,?)",
+                       (generation, *key, result.model_dump_json(), time.time()))
             return True
 
     def cancel(self, key, generation):

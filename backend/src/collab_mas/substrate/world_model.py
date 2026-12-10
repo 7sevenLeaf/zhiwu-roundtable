@@ -13,7 +13,8 @@ from typing import Any, ClassVar, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..persona_lab.emotion import MentorEmotionState
+from ..persona_lab.emotion import CharacterEmotionState, MentorEmotionState
+from ..persona_lab.opinion import OpinionState
 from .layered_persona import MemoryUnit, StudentDynamicState, strength_of
 
 
@@ -29,7 +30,7 @@ class StudentProfileState(BaseModel):
     major: Optional[str] = None                # e.g. 计算机 / 临床医学 / 机械工程
     gpa: Optional[float] = Field(default=None, ge=0.0, le=5.0)
     avg_score: Optional[float] = Field(default=None, ge=0.0, le=100.0)
-    rank_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    rank_pct: Optional[float] = Field(default=None, gt=0.0, le=100.0)
     language_score: Optional[str] = None       # e.g. 雅思6.0 / 六级510
     target_region: Optional[str] = None        # e.g. 南京 / 江浙沪 / 香港新加坡
     target_paths: List[str] = Field(default_factory=list)
@@ -37,6 +38,9 @@ class StudentProfileState(BaseModel):
     key_constraints: List[str] = Field(default_factory=list)
     experience: Optional[str] = None
     time_constraint: Optional[str] = None
+    completed_courses: List[str] = Field(default_factory=list)
+    available_weekly_hours: Optional[float] = Field(default=None, gt=0.0, le=100.0)
+    available_time_pattern: Optional[str] = None
 
     def missing_required_slots(self) -> list[str]:
         available = self._covered()
@@ -80,13 +84,48 @@ BANNED_HALLUCINATION_PATTERNS = [
 ]
 
 
+class PersonaYearSnapshot(BaseModel):
+    """目标年份的人物快照。
+
+    只读接入：年度演化产出的客观状态、组件描述与情绪配置在本次访谈中生效，
+    不写回静态画像，也不改变人生历史。
+    """
+    model_config = ConfigDict(extra="forbid")
+    year: int = 0
+    persona_id: str = Field(default="", max_length=80)
+    # 为空表示应用于本轮主讲导师；指定后只覆盖对应 role_id。
+    mentor_id: str = Field(default="", max_length=80)
+    state: Dict[str, Any] = Field(default_factory=dict)
+    components: Dict[str, str] = Field(default_factory=dict)
+    emotion_profile: Dict[str, Any] = Field(default_factory=dict)
+
+    @classmethod
+    def from_evolution(cls, snapshot: Dict[str, Any]) -> "PersonaYearSnapshot":
+        """把 ``evolve_persona`` 返回的单年快照转成访谈可用的输入。"""
+        persona = snapshot.get("persona") or {}
+        return cls(
+            year=int(snapshot.get("year") or 0),
+            persona_id=str(persona.get("persona_id") or ""),
+            state=dict(snapshot.get("state") or {}),
+            components={str(key): str(value) for key, value in (persona.get("components") or {}).items()},
+            emotion_profile=dict(persona.get("emotion_profile") or {}),
+        )
+
+    def summary(self) -> Dict[str, Any]:
+        return {"year": self.year, "persona_id": self.persona_id, "mentor_id": self.mentor_id}
+
+
 class InterviewScenario(BaseModel):
     """一场仿真访谈的情境配置，随会话持久化，便于复现与导出。"""
     model_config = ConfigDict(extra="forbid")
     scenario_id: str
     label: str = ""
+    # 初始情境仅描述当次互动背景（是否忙碌、地点、心情等），不作为永久画像事实。
+    initial_context: str = Field(default="", max_length=240)
     max_turns: int = Field(default=3, ge=1, le=10)
     scheduler_mode: Literal["dynamic", "fixed"] = "dynamic"
+    # 目标年份人物快照：访谈时按该年状态与 Stable 情绪配置回应。
+    persona_year: Optional[PersonaYearSnapshot] = None
 
 
 class SpeechRecord(BaseModel):
@@ -115,6 +154,44 @@ class SharedWorldModel(BaseModel):
     mentor_ids: List[str] = Field(default_factory=list)
     # Adaptive 层：按导师分别保存的情绪状态，随会话持久化
     mentor_emotions: Dict[str, MentorEmotionState] = Field(default_factory=dict)
+    # v1.17 双向情绪：学生侧自适应情绪状态，供导师安抚控场与圆桌秘书记录
+    student_emotion: CharacterEmotionState = Field(
+        default_factory=lambda: CharacterEmotionState(role="student", baseline=5.0)
+    )
+    # v1.22.1 喜/怒/哀/惧四维情绪触发状态（先量化再反向训练的词权重累计）
+    student_emotion_4d: Dict[str, Any] = Field(default_factory=dict)
+    # v3.3.0 共情触发门控与多轮情感连续性状态（EPITOME + CEM 因果评估 + Affective Inertia）
+    empathy_state: Dict[str, Any] = Field(default_factory=dict)
+    empathy_trace: List[Dict[str, Any]] = Field(default_factory=list)
+    # v1.22.2 多智能体复合提问拆解与信念修订状态（严格区分真实目标、已放弃排除院校、母校、目标导师与研究方向）
+    active_target_schools: List[str] = Field(default_factory=list)
+    excluded_schools: List[str] = Field(default_factory=list)
+    background_schools: List[str] = Field(default_factory=list)
+    target_advisors: List[str] = Field(default_factory=list)
+    research_topics: List[str] = Field(default_factory=list)
+    # 跨轮持久化的显式否定路径约束（如"不打算读博"/"不打算出国"/"放弃保研"），防止追问轮次遗忘
+    negated_intents: List[str] = Field(default_factory=list)
+    # v1.22.3 主动澄清前置门控状态（不确定提问先追问确认，下一轮自动合并原始目标继续规划）
+    clarification_pending: bool = False
+    clarification_done: bool = False
+    pending_goal_query: str = ""
+    profile_seeded_from_twin: bool = False
+    last_confirmed_profile_snapshot: Dict[str, Any] = Field(default_factory=dict)
+    # v1.22.4 上下文记忆Bot结构化账本（跨轮保留母校/985层次/学院专业/年级细粒度/绩点/华五等目标群/研究方向/语言模考）
+    context_ledger: Dict[str, Any] = Field(default_factory=dict)
+    # v3.5.0 新建项目多选关注议题与自动预抓取证据缓存（供首轮及后续全导师共享）
+    selected_topics: List[str] = Field(default_factory=list)
+    prefetched_evidence: List[Dict[str, Any]] = Field(default_factory=list)
+    # v1.22.5 统一多智能体共享记忆总线状态（G-Memory / Transactive Memory / LoCoMo 跨轮防失忆）
+    active_topic: str = ""
+    intent_chain: List[str] = Field(default_factory=list)
+    mentor_commitments: List[Dict[str, Any]] = Field(default_factory=list)
+    # v1.22 观点/决策权衡演化状态（组会 M4：个体化 tradeoff_threshold，防止一劝就变）
+    opinion_state: Optional[OpinionState] = None
+    # 逐轮情绪轨迹（baseline / before / after / kind），供质量评测与回放追溯
+    emotion_trace: List[Dict[str, Any]] = Field(default_factory=list)
+    # v1.17 AdminSecretary 结构化会议纪要快照日志
+    secretary_minutes_log: List[Dict[str, Any]] = Field(default_factory=list)
     # 仿真访谈：情境配置、发言轨迹与每轮调度决策，均为可追溯记录
     scenario: Optional[InterviewScenario] = None
     speech_log: List[SpeechRecord] = Field(default_factory=list)
@@ -122,6 +199,18 @@ class SharedWorldModel(BaseModel):
     # 分层记忆：会话短期记忆单元；一致性校验逐轮留痕，供快照与导出追溯
     memory_units: List[MemoryUnit] = Field(default_factory=list)
     consistency_log: List[Dict[str, Any]] = Field(default_factory=list)
+    # v4.0.0 Butler Host (主持人 = 管家 Agent) 架构持久化状态：
+    # 逐条可追溯版本化记忆、共享交互状态图、全动作调度日志、动态通信拓扑、长期漂移/安全/忠实度/主持能力审计
+    butler_host_id: str = "academic_steward_host"
+    domain_pack_id: str = "academic_planning"
+    traceable_memory: Dict[str, Any] = Field(default_factory=dict)
+    interaction_graph: Dict[str, Any] = Field(default_factory=dict)
+    action_decision_log: List[Dict[str, Any]] = Field(default_factory=list)
+    topology_history: List[Dict[str, Any]] = Field(default_factory=list)
+    drift_audit_log: List[Dict[str, Any]] = Field(default_factory=list)
+    security_events: List[Dict[str, Any]] = Field(default_factory=list)
+    fidelity_reports: List[Dict[str, Any]] = Field(default_factory=list)
+    host_eval_history: List[Dict[str, Any]] = Field(default_factory=list)
 
     def validate_invariants(self, candidate_reply: Optional[str] = None) -> List[str]:
         """Checks all typed state invariants and optional reply factual invariants."""
@@ -193,24 +282,37 @@ class SharedWorldModel(BaseModel):
             val = float(m.group(1))
             if 0.0 <= val <= 5.0:
                 updates["gpa"] = val
-        if m := re.search(r"均分\s*[:：]?\s*(\d{2}(?:\.\d)?)", utterance):
+        if m := re.search(r"均分\s*[:：]?\s*(100(?:\.0)?|\d{2}(?:\.\d)?)(?![\d.])", utterance):
             val = float(m.group(1))
             if 0.0 <= val <= 100.0:
                 updates["avg_score"] = val
-        if m := re.search(r"排名\s*(?:前)?\s*(\d{1,2}(?:\.\d)?)%", utterance):
+        if m := re.search(r"排名\s*(?:是|为|在|[:：])?\s*(?:前)?\s*(100(?:\.0)?|\d{1,2}(?:\.\d)?)\s*%", utterance):
             val = float(m.group(1))
             if 0.0 < val <= 100.0:
                 updates["rank_pct"] = val
         if m := re.search(r"(雅思\s*\d(?:\.\d)?|托福\s*\d{2,3}|六级\s*\d{3})", utterance):
             updates["language_score"] = m.group(1)
-        if m := re.search(r"(计算机|软件工程|电子信息|临床医学|机械工程|英语专业|材料|金融|财会|法学|人工智能)", utterance):
+        if m := re.search(r"(计算机科学与技术|计算机|软件工程|电子信息|临床医学|机械工程|英语专业|材料科学与工程|材料工程|材料物理|材料化学|材料专业|高分子材料|新能源材料|金融|财会|法学|人工智能)", utterance):
             updates["major"] = m.group(1)
         if m := re.search(r"(南京|北京|上海|深圳|广州|杭州|苏州|香港|新加坡|英国|美国|江浙沪|川渝)", utterance):
             updates["target_region"] = m.group(1)
 
-        paths = re.findall(r"(保研|夏令营|考研|跨考|留学|授课硕|专硕|学硕|读博|考公|就业)", utterance)
+        paths = re.findall(r"(保研|夏令营|考研|跨考|留学|授课硕|专硕|学硕|读博|考公|就业|选课|科研入门|实习|实践安排)", utterance)
         if paths:
             updates["target_paths"] = list(dict.fromkeys(paths))
+        if m := re.search(r"每周(?:可用|能投入|大约|大概|有|挤出|投入)?\s*(\d{1,2}(?:\.\d)?)\s*小时", utterance):
+            hrs = float(m.group(1))
+            if 0.0 < hrs <= 100.0:
+                updates["available_weekly_hours"] = hrs
+        if m := re.search(r"(周中碎片[^\s，。；;]{0,12}|周末整块[^\s，。；;]{0,12}|仅周末可用|晚间碎片时间)", utterance):
+            updates["available_time_pattern"] = m.group(1)
+        courses_found = re.findall(
+            r"(数据结构|操作系统|计算机组成原理|计组|计算机网络|计网|编译原理|数据库|算法分析|离散数学|概率论|线性代数|高等数学|微积分|机器学习|深度学习|C\+\+|Python|Java|信号与系统|电路分析|数字逻辑|生理学|病理学)",
+            utterance,
+            re.I,
+        )
+        if courses_found and re.search(r"已修|修过|学过|上过|先修|核心课", utterance):
+            updates["completed_courses"] = list(dict.fromkeys(courses_found))[:10]
 
         if "西医综合" in utterance or "306" in utterance:
             facts.append("【专业事实锚点】西医综合(306)是临床医学硕士全国统考科目，涵盖生理学、生物化学、病理学、内科学、外科学及临床医学人文精神，严禁误解为西方综合教育。")
@@ -237,6 +339,9 @@ class SharedWorldModel(BaseModel):
             f"语言={p.language_score}" if p.language_score else None,
             f"意向地区={p.target_region}" if p.target_region else None,
             f"意向路径={'/'.join(p.target_paths)}" if p.target_paths else None,
+            f"已修课程={'/'.join(p.completed_courses[:6])}" if p.completed_courses else None,
+            f"每周可用时间={p.available_weekly_hours:g}小时" if p.available_weekly_hours is not None else None,
+            f"时间形态={p.available_time_pattern}" if p.available_time_pattern else None,
         ]
         slot_str = "，".join(s for s in slots if s) or "待补充"
         facts_str = "\n".join(f"- {ft}" for ft in self.verified_facts[-4:])
@@ -328,7 +433,7 @@ class StudentTwin(BaseModel):
         """把一次会话进展并入分身；只覆盖已确认信息，列表字段做并集去重。"""
         merged = self.profile.model_dump()
         for key, value in world.profile.model_dump().items():
-            if key in {"target_paths", "key_constraints"}:
+            if key in {"target_paths", "key_constraints", "completed_courses"}:
                 merged[key] = list(dict.fromkeys([*(merged.get(key) or []), *(value or [])]))
             elif value is not None:
                 merged[key] = value
