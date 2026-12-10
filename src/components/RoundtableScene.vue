@@ -3,9 +3,8 @@ import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createSeminarRoom } from './seminar/room'
-import participantsURL from '../assets/seminar/participants.webp'
 import roomURL from '../assets/seminar/seminar-room.webp'
-import { createSeatedLeg, createUpperBody, type Portrait } from './seminar/participant'
+import { createWhitePerson, loadWhitePerson, type WhitePersonTemplate } from './seminar/participant'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
@@ -49,6 +48,7 @@ const emit = defineEmits<{
 }>()
 
 const host = ref<HTMLElement>()
+const modelLoadError = ref(false)
 const introSettled = ref(false)
 const flyInActive = ref(false)
 const bubbleEl = ref<HTMLElement>()
@@ -60,11 +60,13 @@ interface CharacterRig {
   group: THREE.Group
   seatPos: THREE.Vector3
   baseRotY: number
-  torso: THREE.Group
-  head: THREE.Group
-  face: THREE.Mesh
-  leftArm: THREE.Group
-  rightArm: THREE.Group
+  torso: THREE.Object3D
+  head: THREE.Object3D
+  leftArm: THREE.Object3D
+  rightArm: THREE.Object3D
+  leftEye: THREE.Object3D
+  rightEye: THREE.Object3D
+  mouth: THREE.Object3D
   phase: number
   enteredAt: number
   blinkTimer: number
@@ -106,15 +108,10 @@ const pointer = new THREE.Vector2()
 const anchor = new THREE.Vector3()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-let participantAtlas: THREE.Texture
+let whitePersonTemplate: WhitePersonTemplate | undefined
 let roomPanorama: THREE.Texture
 let architecture: ReturnType<typeof createSeminarRoom>
-
-function hashKey(key: string) {
-  let h = 0
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
-  return h
-}
+let disposed = false
 
 function shortRoleName(name: string) {
   return name.split('·')[0]?.trim() || name
@@ -237,8 +234,8 @@ function createRealisticTable(): THREE.Group {
   return group
 }
 
-// Realistic adult human proportions (non-cartoon: natural head-to-shoulder ratio, tailored silhouette, ergonomic chair)
-function createRealisticPerson(role: RoleSnapshot, index: number, total: number): CharacterRig {
+// One shared smooth white character, seated at the existing ergonomic chair.
+function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): CharacterRig {
   const span = Math.min(Math.PI * 1.57, Math.max(1.5, (total - 1) * 1.38))
   const angle = Math.PI + (total === 1 ? 0 : (0.5 - index / (total - 1)) * span)
   const seatRadius = .975
@@ -249,11 +246,6 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   group.position.copy(seatPos)
   group.rotation.y = baseRotY
   group.userData = { roleId: role.id }
-
-  const portrait: Portrait = role.type === 'student' ? 0
-    : ['res','teacher-research','T05_research'].includes(role.id) ? 1
-    : ['eng','teacher-engineering','T03_exam'].includes(role.id) ? 2
-    : hashKey(role.id) % 2 ? 2 : 1
 
   // --- Modern Ergonomic Leather & Brushed Steel Conference Chair ---
   const metalMat = new THREE.MeshStandardMaterial({ color: '#32363d', roughness: 0.32, metalness: 0.78 })
@@ -280,10 +272,8 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   }
   group.add(chair)
 
-  group.add(createSeatedLeg(-1, portrait === 0), createSeatedLeg(1, portrait === 0))
-
-  const body = createUpperBody(portrait, participantAtlas)
-  group.add(body.torso)
+  const body = createWhitePerson(whitePersonTemplate!)
+  group.add(body.object)
 
   // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
   if (role.type === 'teacher' && index % 2 === 0) {
@@ -351,15 +341,16 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   }
 }
 
-function disposeObject(root: THREE.Object3D) {
+function disposeObject(root: THREE.Object3D, preserveSharedPerson = true) {
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
+      if (preserveSharedPerson && obj.userData.sharedWhitePerson) return
       obj.geometry.dispose()
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const material of mats) {
         if (material instanceof THREE.MeshStandardMaterial) {
           for (const texture of [material.map, material.bumpMap, material.roughnessMap]) {
-            if (texture && texture !== participantAtlas) texture.dispose()
+            texture?.dispose()
           }
         }
         material.dispose()
@@ -369,7 +360,7 @@ function disposeObject(root: THREE.Object3D) {
 }
 
 function rebuildPeople() {
-  if (!peopleGroup) return
+  if (!peopleGroup || !whitePersonTemplate) return
   for (const entry of people.values()) {
     disposeObject(entry.group)
     peopleGroup.remove(entry.group)
@@ -377,7 +368,7 @@ function rebuildPeople() {
   people.clear()
 
   props.roles.forEach((role, index) => {
-    const rig = createRealisticPerson(role, index, props.roles.length)
+    const rig = createPersonAtSeat(role, index, props.roles.length)
     peopleGroup.add(rig.group)
     people.set(role.id, rig)
   })
@@ -617,8 +608,9 @@ function animate(time: number) {
     const p = tSec + rig.phase
 
     const blinkCycle = (tSec + rig.blinkTimer) % 4.3
-    const expression = rig.face.morphTargetInfluences!
-    expression[0] = blinkCycle > 4.1 ? Math.sin((blinkCycle - 4.1) / 0.2 * Math.PI) : 0
+    const blink = blinkCycle > 4.1 ? Math.sin((blinkCycle - 4.1) / 0.2 * Math.PI) : 0
+    rig.leftEye.scale.y = 1 - blink * 0.92
+    rig.rightEye.scale.y = 1 - blink * 0.92
 
     // Two-person natural eye contact
     let targetYaw = 0
@@ -697,15 +689,16 @@ function animate(time: number) {
 
     rig.torso.rotation.x += (torsoPitch - rig.torso.rotation.x) * 0.12
     rig.torso.rotation.y += (rig.lookYaw * 0.35 - rig.torso.rotation.y) * 0.1
-    rig.head.rotation.x += (headPitch - rig.head.rotation.x) * 0.14
+    const emotionPitch = emotion === 'curious' ? -0.025 : emotion === 'inspired' ? -0.04 : 0
+    rig.head.rotation.x += (headPitch + browLift * 4 + emotionPitch - rig.head.rotation.x) * 0.14
     rig.head.rotation.y += (rig.lookYaw * 0.65 - rig.head.rotation.y) * 0.12
     rig.head.rotation.z += (headRoll - rig.head.rotation.z) * 0.12
     rig.leftArm.rotation.x += (lArmX - rig.leftArm.rotation.x) * 0.14
     rig.rightArm.rotation.x += (rArmX - rig.rightArm.rotation.x) * 0.14
     rig.leftArm.rotation.z += (lArmZ - rig.leftArm.rotation.z) * 0.14
     rig.rightArm.rotation.z += (rArmZ - rig.rightArm.rotation.z) * 0.14
-    expression[1] = action === 'speaking' ? Math.min(1, mouthScaleY - .65) : 0
-    expression[2] = browLift * 70 + (emotion === 'curious' || emotion === 'inspired' ? .2 : 0)
+    const mouthTarget = 1 + Math.max(0, mouthScaleY - 0.55) * 0.18
+    rig.mouth.scale.y += (mouthTarget - rig.mouth.scale.y) * 0.3
 
   }
 
@@ -755,15 +748,13 @@ function onPointerUp(event: PointerEvent) {
   if (role) emit('select', role)
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (!host.value) return
   const width = host.value.clientWidth || 390
   const height = host.value.clientHeight || 844
 
   scene = new THREE.Scene()
   const loader = new THREE.TextureLoader()
-  participantAtlas = loader.load(participantsURL)
-  participantAtlas.colorSpace = THREE.SRGBColorSpace
   roomPanorama = loader.load(roomURL)
   roomPanorama.colorSpace = THREE.SRGBColorSpace
   roomPanorama.mapping = THREE.EquirectangularReflectionMapping
@@ -829,7 +820,17 @@ onMounted(() => {
 
   peopleGroup = new THREE.Group()
   scene.add(peopleGroup)
-  rebuildPeople()
+  try {
+    whitePersonTemplate = await loadWhitePerson()
+    if (disposed) return
+    rebuildPeople()
+  } catch (error) {
+    if (!disposed) {
+      modelLoadError.value = true
+      console.error('统一白色人物模型加载失败', error)
+    }
+    return
+  }
 
   introSettled.value = true
 
@@ -859,6 +860,7 @@ watch(() => props.flyInToken, (val, prev) => {
 })
 
 onUnmounted(() => {
+  disposed = true
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
   controls?.dispose()
@@ -867,8 +869,8 @@ onUnmounted(() => {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
     renderer.domElement.removeEventListener('pointermove', onPointerMove)
-    disposeObject(scene)
-    participantAtlas.dispose()
+    disposeObject(scene, false)
+    if (whitePersonTemplate) disposeObject(whitePersonTemplate.object, false)
     roomPanorama.dispose()
     renderer.dispose()
     renderer.domElement.remove()
@@ -880,7 +882,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="host" class="roundtable-scene" :class="{ 'is-flyin-active': flyInActive }" role="region" aria-label="写实三维师生圆桌">
+  <div ref="host" class="roundtable-scene" :class="{ 'is-flyin-active': flyInActive }" role="region" aria-label="三维师生圆桌">
+    <div v-if="modelLoadError" class="roundtable-model-error" role="status">人物暂时无法显示，请刷新重试</div>
     <div v-if="flyInActive" class="cinematic-flyin-vignette" aria-hidden="true" />
     <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
