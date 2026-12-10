@@ -2266,9 +2266,11 @@ def create_app(service=None, store=None, *, mode="adaptive", proxy_token=None, j
 
     from .butler_api import create_butler_router
     from .roundtable_live_api import create_roundtable_live_router
+    from .speech_api import create_speech_router
 
     live_router, get_live_session_fn, export_live_session_fn = create_roundtable_live_router(service, store=store)
     app.include_router(live_router)
+    app.include_router(create_speech_router())
     app.include_router(
         create_butler_router(
             service=service,

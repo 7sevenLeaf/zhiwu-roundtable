@@ -323,3 +323,317 @@ def test_butler_architecture_and_personas_untouched(tmp_path: Path) -> None:
     assert not (repo_root / "demo_persona_roundtable_server.py").exists()
     assert not (repo_root / "multiagent_rag_pack").exists()
     assert not (repo_root / "src" / "collab_mas" / "student_admissions_backend.py").exists()
+
+
+def test_meeting_cloud_per_turn_records_crud_and_me_account(tmp_path: Path) -> None:
+    """Meeting #1 & Screenshot #1: Server per-turn persistence, record management (list/rename/pin/delete/wipe),
+    and '我的' account/privacy/security/quota settings with seamless guest-to-account migration."""
+    app, _, _ = _make_app(tmp_path, db_name="cloud_records.sqlite3")
+    client = TestClient(app)
+
+    # 1. Guest flow creates a session and confirms per-turn records are saved in server DB
+    guest_tok = client.post("/api/v1/access-sessions").json()["accessToken"]
+    gheaders = {"Authorization": f"Bearer {guest_tok}"}
+    cat = client.get("/api/v1/catalog").json()
+    preset = cat["presets"][0]
+
+    created = client.post(
+        "/api/v1/sessions",
+        json={"title": "我的考研择校圆桌", "config": preset["config"], "roleIds": preset["roleIds"]},
+        headers={**gheaders, "Idempotency-Key": "cloud-1"},
+    )
+    assert created.status_code == 202
+    snap = created.json()
+    sid = snap["id"]
+    assert snap["title"] == "我的考研择校圆桌"
+    assert snap["storageMode"] == "server_sqlite_wal"
+
+    # Advance one turn and inspect normalized per-turn persisted records
+    snap2 = client.get(f"/api/v1/sessions/{sid}", headers=gheaders).json()
+    _assert_snapshot_invariants(snap2, prev=snap)
+
+    turns_resp = client.get(f"/api/v1/sessions/{sid}/turns", headers=gheaders)
+    assert turns_resp.status_code == 200
+    turns_body = turns_resp.json()
+    assert turns_body["storageMode"] == "server_sqlite_wal"
+    assert turns_body["totalTurns"] == 2
+    assert all("persistedAt" in t for t in turns_body["turns"])
+
+    # List / rename / pin cloud sessions
+    lst = client.get("/api/v1/sessions", headers=gheaders).json()
+    assert lst["total"] == 1
+    assert lst["sessions"][0]["id"] == sid
+    assert lst["sessions"][0]["turnsCount"] == 2
+
+    upd = client.patch(f"/api/v1/sessions/{sid}", json={"title": "置顶规划档案", "pinned": True}, headers=gheaders)
+    assert upd.status_code == 200
+    assert upd.json()["title"] == "置顶规划档案"
+    assert upd.json()["pinned"] is True
+
+    # 2. Guest /me profile + privacy/security settings update
+    me_guest = client.get("/api/v1/me", headers=gheaders)
+    assert me_guest.status_code == 200
+    assert me_guest.json()["account"]["isGuest"] is True
+    assert me_guest.json()["cloudRecordCount"] == 1
+
+    # 3. Register account while passing guest Bearer token -> auto-migrates guest sessions!
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"username": "stu_alice", "password": "Password123!", "displayName": "爱丽丝同学"},
+        headers=gheaders,
+    )
+    assert reg.status_code == 201
+    reg_body = reg.json()
+    assert reg_body["account"]["isGuest"] is False
+    assert reg_body["account"]["planTier"] == "free"
+    acc_tok = reg_body["accessToken"]
+    aheaders = {"Authorization": f"Bearer {acc_tok}"}
+
+    # Login with same credentials works and can see migrated cloud session!
+    login = client.post("/api/v1/auth/login", json={"username": "stu_alice", "password": "Password123!"})
+    assert login.status_code == 200
+    lheaders = {"Authorization": f"Bearer {login.json()['accessToken']}"}
+    migrated = client.get("/api/v1/sessions", headers=lheaders).json()
+    assert migrated["total"] == 1
+    assert migrated["sessions"][0]["id"] == sid
+    assert migrated["sessions"][0]["title"] == "置顶规划档案"
+
+    # Update /me privacy & security settings
+    me_patch = client.patch(
+        "/api/v1/me",
+        json={
+            "displayName": "大三计科爱丽丝",
+            "privacySettings": {"autoDeidentifyExport": True, "allowAnalytics": False},
+            "securitySettings": {"requirePauseBeforeFollowup": True},
+        },
+        headers=aheaders,
+    )
+    assert me_patch.status_code == 200
+    assert me_patch.json()["account"]["displayName"] == "大三计科爱丽丝"
+    assert me_patch.json()["account"]["securitySettings"]["requirePauseBeforeFollowup"] is True
+
+    # Delete single session & privacy wipe
+    del_one = client.delete(f"/api/v1/sessions/{sid}", headers=aheaders)
+    assert del_one.status_code == 200
+    assert client.get("/api/v1/sessions", headers=aheaders).json()["total"] == 0
+
+    # Create 2 sessions then privacy wipe all
+    for idx in range(2):
+        client.post(
+            "/api/v1/sessions",
+            json={"config": preset["config"], "roleIds": preset["roleIds"]},
+            headers={**aheaders, "Idempotency-Key": f"wipe-{idx}"},
+        )
+    assert client.get("/api/v1/sessions", headers=aheaders).json()["total"] == 2
+    wipe = client.delete("/api/v1/sessions", headers=aheaders)
+    assert wipe.status_code == 200
+    assert wipe.json()["deleted"] == 2
+    assert client.get("/api/v1/sessions", headers=aheaders).json()["total"] == 0
+
+
+def test_meeting_pause_intervene_resume_and_emotion_highlights_docs(tmp_path: Path) -> None:
+    """Meeting #2-#6: Anti-drift pause -> frozen GET -> human followup -> resume,
+    3D interaction edges, lightweight polarity emotion bar (4D backed), highlightSpans, and RAG policy docs."""
+    from collab_mas.collaboration.protocols import EvidenceItem
+
+    fake_rag_hit = EvidenceItem(
+        evidence_id="RAG_POLICY_01",
+        source="东北大学计算机学院官方培养方案",
+        lang="zh",
+        admissions_stage="undergrad_course",
+        relevance_sim=0.91,
+        student_context="大二软件工程选修课与科研入门先修要求",
+        mentor_response="根据最新培养方案与竞赛分级办法，大二阶段优先修完数据结构与操作系统核心先修课后再进组科研。",
+        kb_scope="public_admissions",
+        source_url="https://www.neu.edu.cn/policy/cs-plan",
+    )
+    store = SQLiteSessionStore(tmp_path / "meeting_flow.sqlite3")
+    svc = DomesticMVP(retrieve=lambda _q, _rid=None: [fake_rag_hit])
+    app = create_app(service=svc, store=store, rate_limit_per_min=300)
+    client = TestClient(app)
+
+    tok = client.post("/api/v1/access-sessions").json()["accessToken"]
+    headers = {"Authorization": f"Bearer {tok}"}
+    cat = client.get("/api/v1/catalog").json()
+    teachers = [r["id"] for r in cat["roles"] if r["type"] == "teacher"]
+
+    # Create session with slightly anxious prompt to verify 4D -> polarity emotion bar
+    r0 = client.post(
+        "/api/v1/sessions",
+        json={
+            "config": {
+                "major": "软件工程",
+                "grade": 2,
+                "goal": "我很焦虑担心大二时间不够用，不知道先做科研还是打竞赛",
+                "weeklyHours": 8,
+                "maxTurns": 4,
+                "courses": ["数据结构", "操作系统"],
+            },
+            "roleIds": ["stu-default", teachers[0], teachers[1]],
+        },
+        headers={**headers, "Idempotency-Key": "pause-test-1"},
+    )
+    assert r0.status_code == 202
+    s1 = r0.json()
+    sid = s1["id"]
+    _assert_snapshot_invariants(s1)
+    assert s1["paused"] is False
+    assert s1["emotionSummary"]["current"]["barPosition"] <= 1.0
+    assert s1["turns"][0]["emotion"]["level"] in {"positive", "neutral", "negative"}
+    assert set(s1["turns"][0]["emotion"]["scores4d"].keys()) == {"joy", "anger", "sadness", "fear"}
+
+    # Pause session -> version increments, paused=True, status stays 'running' (Zod safe!)
+    p_resp = client.post(
+        f"/api/v1/sessions/{sid}/pause",
+        json={"expectedVersion": s1["version"], "reason": "我要补充真实情况"},
+        headers=headers,
+    )
+    assert p_resp.status_code == 200
+    s_paused = p_resp.json()
+    _assert_snapshot_invariants(s_paused, prev=s1)
+    assert s_paused["paused"] is True
+    assert s_paused["pausedAt"] is not None
+    assert len(s_paused["turns"]) == 1
+
+    # Polling GET while paused MUST NOT advance turns (prevents topic drift!)
+    s_poll_paused = client.get(f"/api/v1/sessions/{sid}", headers=headers).json()
+    assert s_poll_paused["version"] == s_paused["version"]
+    assert len(s_poll_paused["turns"]) == 1
+    assert s_poll_paused["paused"] is True
+
+    # Human intervenes while paused -> auto-unpauses, injects correction & targets teachers[1]
+    fu = client.post(
+        f"/api/v1/sessions/{sid}/followup",
+        json={
+            "message": "补充说明：我其实是想保研，但目前 GPA 排名在前 15%，周末有整块 6 小时。",
+            "expectedVersion": s_paused["version"],
+            "nextRoleId": teachers[1],
+        },
+        headers=headers,
+    )
+    assert fu.status_code == 200
+    s_fu = fu.json()
+    assert s_fu["paused"] is False
+    assert len(s_fu["turns"]) == 3
+    assert s_fu["turns"][-2]["roleId"] == "stu-default"
+    assert s_fu["turns"][-1]["roleId"] == teachers[1]
+    assert s_fu["turns"][-1]["replyToRoleId"] == "stu-default"
+    assert s_fu["turns"][-1]["interactionEdge"]["fromRoleId"] == teachers[1]
+    assert s_fu["turns"][-1]["interactionEdge"]["toRoleId"] == "stu-default"
+    assert s_fu["turns"][-1]["suggestedGesture"] == "speaking"
+    assert isinstance(s_fu["turns"][-1]["highlightSpans"], list)
+
+    # Pause again then resume with /resume -> unpauses and advances to completion
+    p2 = client.post(f"/api/v1/sessions/{sid}/pause", json={"expectedVersion": s_fu["version"]}, headers=headers).json()
+    assert p2["paused"] is True
+    r_unpause = client.post(
+        f"/api/v1/sessions/{sid}/resume",
+        json={"expectedVersion": p2["version"]},
+        headers=headers,
+    )
+    assert r_unpause.status_code == 202
+    s_done = r_unpause.json()
+    assert s_done["paused"] is False
+    assert s_done["status"] == "completed"
+    _assert_snapshot_invariants(s_done)
+
+    # Result page includes reportSummary, highlightSpans, and RAG-first policy documentEvidence
+    res = client.get(f"/api/v1/sessions/{sid}/result", headers=headers).json()
+    assert res["reportSummary"]["verifiedEvidenceCount"] >= 1
+    assert len(res["documentEvidence"]) >= 1
+    rag_doc = next((d for d in res["documentEvidence"] if "RAG_POLICY_01" in d["id"]), None)
+    assert rag_doc is not None
+    assert rag_doc["sourceCategory"] == "official_web"
+    assert rag_doc["authorityLevel"] == "official"
+    assert rag_doc["sourceUrl"] == "https://www.neu.edu.cn/policy/cs-plan"
+    assert all("highlightSpans" in rec_item for rec_item in res["recommendations"])
+
+
+def test_meeting_mobile_speech_to_text_api(tmp_path: Path, monkeypatch) -> None:
+    """Screenshot #3: Mobile speech-to-text status & transcription (base64, raw audio, multipart + 503 fallback)."""
+    import base64
+
+    from collab_mas import speech_api
+
+    app, _, _ = _make_app(tmp_path, db_name="speech.sqlite3")
+    client = TestClient(app)
+
+    # 1. Offline mode reports configured=False and 503 with clientFallback guidance
+    monkeypatch.setenv("COLLAB_MAS_OFFLINE_ONLY", "true")
+    st = client.get("/api/v1/speech/status")
+    assert st.status_code == 200
+    assert st.json()["configured"] is False
+    assert st.json()["clientFallback"] == "web_speech_or_native"
+
+    b64_sample = base64.b64encode(b"FAKE-M4A-AUDIO-BYTES").decode("ascii")
+    r_off = client.post("/api/v1/speech/transcribe", json={"audioBase64": b64_sample, "filename": "note.m4a"})
+    assert r_off.status_code == 503
+    assert r_off.json()["error"]["code"] == "ASR_OFFLINE_MODE"
+
+    # 2. Online + missing key -> 503 ASR_NOT_CONFIGURED
+    monkeypatch.setenv("COLLAB_MAS_OFFLINE_ONLY", "false")
+    monkeypatch.delenv("COLLAB_MAS_ASR_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    r_nokey = client.post("/api/v1/speech/transcribe", json={"audioBase64": b64_sample, "filename": "note.m4a"})
+    assert r_nokey.status_code == 503
+    assert r_nokey.json()["error"]["code"] == "ASR_NOT_CONFIGURED"
+
+    # 3. Configured key + mocked upstream OpenAI-compatible transcription works across JSON, raw audio & multipart
+    monkeypatch.setenv("COLLAB_MAS_ASR_API_KEY", "sk-test-asr-key")
+    monkeypatch.setenv("COLLAB_MAS_ASR_BASE_URL", "https://api.openai.com/v1")
+    captured: list[tuple[str, int, str]] = []
+
+    def _fake_transcribe(*, audio_bytes, filename, mime_type, language, prompt, cfg):
+        captured.append((filename, len(audio_bytes), language))
+        return {
+            "text": "我每周大概有八小时课余时间，想先尝试科研入门。",
+            "language": language,
+            "provider": cfg["provider"],
+            "model": cfg["model"],
+            "durationMs": 42.0,
+        }
+
+    monkeypatch.setattr(speech_api, "_transcribe_via_openai_compat", _fake_transcribe)
+    assert client.get("/api/v1/speech/status").json()["configured"] is True
+
+    # JSON base64
+    r_json = client.post(
+        "/api/v1/speech/transcribe",
+        json={"audioBase64": b64_sample, "filename": "mobile.m4a", "language": "zh"},
+    )
+    assert r_json.status_code == 200
+    assert "科研入门" in r_json.json()["text"]
+
+    # Raw audio binary
+    r_raw = client.post(
+        "/api/v1/speech/transcribe",
+        content=b"RAW-AUDIO-DATA-1234",
+        headers={"Content-Type": "audio/mp4", "X-Audio-Filename": "clip.m4a", "X-Audio-Language": "zh"},
+    )
+    assert r_raw.status_code == 200
+    assert r_raw.json()["text"]
+
+    # Multipart form-data (parsed without python-multipart!)
+    boundary = "----ZhiwuBoundary7MA4YWxkTrZu0gW"
+    mp_body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="language"\r\n\r\nzh\r\n'
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="rec.wav"\r\n'
+        "Content-Type: audio/wav\r\n\r\n"
+        "RIFF....WAVEfmt "
+        f"\r\n--{boundary}--\r\n"
+    ).encode("utf-8")
+    r_mp = client.post(
+        "/api/v1/speech/transcribe",
+        content=mp_body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    assert r_mp.status_code == 200
+    assert len(captured) == 3
+    assert captured[2][0] == "rec.wav"
+
+    # Unsupported audio extension -> 422
+    r_bad_ext = client.post("/api/v1/speech/transcribe", json={"audioBase64": b64_sample, "filename": "hack.exe"})
+    assert r_bad_ext.status_code == 422
+

@@ -380,9 +380,16 @@ class RequestGuardMiddleware:
             finally:
                 request_id_var.reset(token)
 
+        # 语音转文字接口允许最大 15MB 音频上传，其余接口严格执行 max_body_bytes 限制。
+        effective_max_body = (
+            max(self.max_body_bytes, 15 * 1024 * 1024)
+            if self.max_body_bytes > 0 and path == "/api/v1/speech/transcribe"
+            else self.max_body_bytes
+        )
+
         # 优先用 Content-Length 快速拒绝，再对分块上传按接收字节数兜底。
         declared = headers.get("content-length", "")
-        if self.max_body_bytes > 0 and declared.isdigit() and int(declared) > self.max_body_bytes:
+        if effective_max_body > 0 and declared.isdigit() and int(declared) > effective_max_body:
             self.metrics.inc("collab_mas_body_too_large_total")
             self.logger.info("body too large identity=%s path=%s", identity, path)
             self.concurrency.leave(identity)
@@ -396,9 +403,9 @@ class RequestGuardMiddleware:
         async def limited_receive():
             nonlocal received
             message = await receive()
-            if message["type"] == "http.request" and self.max_body_bytes > 0:
+            if message["type"] == "http.request" and effective_max_body > 0:
                 received += len(message.get("body", b""))
-                if received > self.max_body_bytes:
+                if received > effective_max_body:
                     raise PayloadTooLarge()
             return message
 
