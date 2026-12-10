@@ -64,12 +64,10 @@ interface CharacterRig {
   head: THREE.Object3D
   leftArm: THREE.Object3D
   rightArm: THREE.Object3D
-  leftEye: THREE.Object3D
-  rightEye: THREE.Object3D
-  mouth: THREE.Object3D
+  leftForearm: THREE.Object3D
+  rightForearm: THREE.Object3D
   phase: number
   enteredAt: number
-  blinkTimer: number
   lookYaw: number
 }
 
@@ -100,6 +98,7 @@ let controls: OrbitControls
 let peopleGroup: THREE.Group
 let resizeObserver: ResizeObserver | undefined
 let frameId = 0
+let lastFrameTime = performance.now()
 let cameraTween: CameraTween | null = null
 let pointerStart = { x: 0, y: 0 }
 
@@ -248,8 +247,8 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
   group.userData = { roleId: role.id }
 
   // --- Modern Ergonomic Leather & Brushed Steel Conference Chair ---
-  const metalMat = new THREE.MeshStandardMaterial({ color: '#32363d', roughness: 0.32, metalness: 0.78 })
-  const leatherMat = new THREE.MeshStandardMaterial({ color: '#64737e', roughness: 0.94, metalness: 0 })
+  const metalMat = new THREE.MeshStandardMaterial({ color: '#343b41', roughness: 0.3, metalness: 0.78 })
+  const leatherMat = new THREE.MeshStandardMaterial({ color: '#485760', roughness: 0.76, metalness: 0 })
   const chair = new THREE.Group()
   chair.position.z = -0.14
 
@@ -263,6 +262,33 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
   backRest.rotation.x = -0.09
   backRest.castShadow = true
   chair.add(backRest)
+
+  const backShell = new THREE.Mesh(new RoundedBoxGeometry(0.545, 0.585, 0.035, 4, 0.025), metalMat)
+  backShell.position.set(0, 0.78, -0.275)
+  backShell.rotation.x = -0.09
+  backShell.castShadow = true
+  chair.add(backShell)
+  for (const x of [-0.18, 0.18]) {
+    const support = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 12), metalMat)
+    support.position.set(x, 0.57, -0.245)
+    support.castShadow = true
+    chair.add(support)
+  }
+  const lumbarSeam = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.008, 0.006, 2, 0.003), metalMat)
+  lumbarSeam.position.set(0, 0.73, -0.19)
+  chair.add(lumbarSeam)
+  for (const side of [-1, 1]) {
+    const armPost = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.21, 12), metalMat)
+    armPost.position.set(side * 0.28, 0.575, 0.015)
+    chair.add(armPost)
+    const armPad = new THREE.Mesh(new RoundedBoxGeometry(0.065, 0.038, 0.32, 3, 0.016), leatherMat)
+    armPad.position.set(side * 0.28, 0.69, 0.035)
+    armPad.castShadow = true
+    chair.add(armPad)
+  }
+  const underSeat = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.034, 0.41, 3, 0.014), metalMat)
+  underSeat.position.y = 0.418
+  chair.add(underSeat)
 
   for (const [lx, lz] of [[-0.22, -0.2], [0.22, -0.2], [-0.22, 0.2], [0.22, 0.2]]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.012, 0.46, 10), metalMat)
@@ -336,7 +362,6 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     ...body,
     phase: index * 1.45,
     enteredAt: performance.now(),
-    blinkTimer: 2 + (index % 3) * 1.1,
     lookYaw: 0,
   }
 }
@@ -382,7 +407,7 @@ function cameraPresetForMode(mode: StageCameraMode) {
   const aspect = camera?.aspect || 0.5
   const fov = 46
   const halfWidth = mode === 'student-third-person' ? .78 : 1.10
-  const radius = Math.max(2.25, halfWidth / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect) + 0.25)
+  const radius = Math.max(3.25, halfWidth / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect) + 0.25)
   if (mode === 'student-third-person') {
     return { azimuth: -0.28, radius, y: 1.49, targetY: 1.04, fov }
   }
@@ -602,17 +627,14 @@ function animate(time: number) {
   }
 
   const tSec = time * 0.001
+  const delta = Math.min(0.05, Math.max(0.001, (time - lastFrameTime) * 0.001))
+  lastFrameTime = time
   for (const [roleId, rig] of people) {
     const action = resolveAction(roleId, rig, time)
     const emotion = props.roleEmotions[roleId] ?? 'neutral'
     const p = tSec + rig.phase
 
-    const blinkCycle = (tSec + rig.blinkTimer) % 4.3
-    const blink = blinkCycle > 4.1 ? Math.sin((blinkCycle - 4.1) / 0.2 * Math.PI) : 0
-    rig.leftEye.scale.y = 1 - blink * 0.92
-    rig.rightEye.scale.y = 1 - blink * 0.92
-
-    // Two-person natural eye contact
+    // restrained conversational eye contact, without twisting the shoulders
     let targetYaw = 0
     const partnerId = props.activeRoleId && props.activeRoleId !== roleId
       ? props.activeRoleId
@@ -624,86 +646,54 @@ function animate(time: number) {
         let rel = worldAngle - rig.baseRotY
         while (rel > Math.PI) rel -= Math.PI * 2
         while (rel < -Math.PI) rel += Math.PI * 2
-        targetYaw = Math.max(-0.48, Math.min(0.48, rel))
+        targetYaw = THREE.MathUtils.clamp(rel, -0.30, 0.30)
       }
     }
-    rig.lookYaw += (targetYaw - rig.lookYaw) * 0.08
+    rig.lookYaw = THREE.MathUtils.damp(rig.lookYaw, targetYaw, 2.4, delta)
 
-    let torsoPitch = 0.02 + Math.sin(p * 1.3) * 0.012
-    let headPitch = Math.sin(p * 1.0) * 0.022
-    let headRoll = Math.sin(p * 0.65) * 0.018
-    let lArmX = -0.42
-    let rArmX = -0.42
-    let lArmZ = 0.08
-    let rArmZ = -0.08
-    let mouthScaleY = 0.55
-    let browLift = 0
+    let torsoPitch = 0.002 + Math.sin(p * 1.1) * 0.0015
+    let headPitch = Math.sin(p * 0.8) * 0.006
+    let headRoll = Math.sin(p * 0.55) * 0.003
+    let leftElbow = 0
+    let rightElbow = 0
 
     if (action === 'speaking') {
-      torsoPitch = 0.09 + Math.sin(p * 3.1) * 0.022
-      headPitch = Math.sin(p * 4.8) * 0.05
-      headRoll = Math.sin(p * 2.4) * 0.038
-      lArmX = -0.78 + Math.sin(p * 3.8) * 0.16
-      rArmX = -0.82 + Math.cos(p * 3.4) * 0.18
-      lArmZ = 0.18 + Math.sin(p * 2.1) * 0.08
-      rArmZ = -0.18 - Math.cos(p * 2.1) * 0.08
-      mouthScaleY = 0.7 + Math.abs(Math.sin(p * 8.8)) * 1.2
-      browLift = 0.008
+      torsoPitch = 0.004 + Math.sin(p * 1.4) * 0.002
+      headPitch = 0.006 + Math.sin(p * 2.1) * 0.012
+      headRoll = Math.sin(p * 1.3) * 0.005
+      leftElbow = -0.018 + Math.sin(p * 1.8) * 0.018
+      rightElbow = -0.022 + Math.cos(p * 1.6) * 0.016
     } else if (action === 'thinking') {
-      torsoPitch = 0.05
-      headPitch = -0.07 + Math.sin(p * 1.1) * 0.022
-      headRoll = 0.12
-      rArmX = -1.28
-      rArmZ = 0.2
-      lArmX = -0.48
-      browLift = -0.008
-      mouthScaleY = 0.42
+      headPitch = 0.065 + Math.sin(p * 0.8) * 0.005
+      headRoll = 0.032
+      rightElbow = -0.025
     } else if (action === 'nodding') {
-      torsoPitch = 0.05
-      headPitch = 0.05 + Math.sin(p * 4.0) * 0.09
-      browLift = 0.004
+      headPitch = 0.015 + Math.sin(p * 2.5) * 0.024
     } else if (action === 'raising_hand') {
-      torsoPitch = 0.07
-      rArmX = -2.15 + Math.sin(p * 2.8) * 0.06
-      rArmZ = -0.14
-      browLift = 0.01
+      headPitch = 0.022
+      rightElbow = -0.045
     } else if (action === 'writing') {
-      torsoPitch = 0.14
-      headPitch = 0.2
-      rArmX = -0.7 + Math.sin(p * 7.0) * 0.06
-      rArmZ = 0.12 + Math.cos(p * 7.0) * 0.05
+      headPitch = 0.09
+      rightElbow = -0.018 + Math.sin(p * 3.4) * 0.009
     } else if (action === 'greeting') {
-      torsoPitch = 0.04
-      headRoll = -0.06
-      rArmX = -1.95
-      rArmZ = -0.35 + Math.sin(p * 8.2) * 0.2
-      mouthScaleY = 1.0
+      headPitch = 0.028 + Math.sin(p * 1.4) * 0.008
+      rightElbow = -0.028 + Math.sin(p * 1.8) * 0.012
     } else if (action === 'celebrating') {
-      torsoPitch = -0.02
-      headPitch = -0.05
-      lArmX = -1.55 + Math.sin(p * 4.2) * 0.1
-      rArmX = -1.55 + Math.cos(p * 4.2) * 0.1
-      mouthScaleY = 1.1
-      browLift = 0.012
+      headPitch = 0.012 + Math.sin(p * 1.8) * 0.015
     }
 
-    rig.torso.rotation.x += (torsoPitch - rig.torso.rotation.x) * 0.12
-    rig.torso.rotation.y += (rig.lookYaw * 0.35 - rig.torso.rotation.y) * 0.1
-    const emotionPitch = emotion === 'curious' ? -0.025 : emotion === 'inspired' ? -0.04 : 0
-    rig.head.rotation.x += (headPitch + browLift * 4 + emotionPitch - rig.head.rotation.x) * 0.14
-    rig.head.rotation.y += (rig.lookYaw * 0.65 - rig.head.rotation.y) * 0.12
-    rig.head.rotation.z += (headRoll - rig.head.rotation.z) * 0.12
-    rig.leftArm.rotation.x += (lArmX - rig.leftArm.rotation.x) * 0.14
-    rig.rightArm.rotation.x += (rArmX - rig.rightArm.rotation.x) * 0.14
-    rig.leftArm.rotation.z += (lArmZ - rig.leftArm.rotation.z) * 0.14
-    rig.rightArm.rotation.z += (rArmZ - rig.rightArm.rotation.z) * 0.14
-    const mouthTarget = 1 + Math.max(0, mouthScaleY - 0.55) * 0.18
-    rig.mouth.scale.y += (mouthTarget - rig.mouth.scale.y) * 0.3
-
+    const emotionPitch = emotion === 'curious' ? -0.008 : emotion === 'inspired' ? -0.012 : 0
+    rig.torso.rotation.x = THREE.MathUtils.damp(rig.torso.rotation.x, torsoPitch, 4, delta)
+    rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, rig.lookYaw * 0.12, 3, delta)
+    rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, headPitch + emotionPitch, 4, delta)
+    rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, rig.lookYaw * 0.85, 3.5, delta)
+    rig.head.rotation.z = THREE.MathUtils.damp(rig.head.rotation.z, headRoll, 3.5, delta)
+    rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, leftElbow, 4.5, delta)
+    rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, rightElbow, 4.5, delta)
   }
 
-  architecture.partition.visible = camera.position.z > -2.5
-  architecture.ceiling.visible = camera.position.y < 2.9
+  architecture.partition.visible = !flyInActive.value
+  architecture.ceiling.visible = !flyInActive.value || camera.position.y < 2.9
   renderer.render(scene, camera)
   updateLabels()
 }
@@ -764,7 +754,7 @@ onMounted(async () => {
   scene.environmentRotation.copy(scene.backgroundRotation)
   scene.environmentIntensity = .42
 
-  camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 60)
+  camera = new THREE.PerspectiveCamera(46, width / height, 0.04, 60)
   const preset = cameraPresetForMode(props.cameraMode)
   camera.position.set(Math.sin(preset.azimuth) * preset.radius, preset.y, Math.cos(preset.azimuth) * preset.radius)
 
@@ -781,10 +771,13 @@ onMounted(async () => {
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
-  controls.minDistance = 1.85
-  controls.maxDistance = 9.2
-  controls.minPolarAngle = 0.35
-  controls.maxPolarAngle = Math.PI / 2 - 0.1
+  controls.zoomSpeed = 0.65
+  controls.minDistance = 3.25
+  controls.maxDistance = 7.4
+  controls.minPolarAngle = 1.32
+  controls.maxPolarAngle = Math.PI / 2 - 0.15
+  controls.minAzimuthAngle = -1.15
+  controls.maxAzimuthAngle = 1.15
   controls.target.set(0, preset.targetY, 0)
   controls.update()
 
@@ -820,6 +813,22 @@ onMounted(async () => {
 
   peopleGroup = new THREE.Group()
   scene.add(peopleGroup)
+
+  renderer.domElement.addEventListener('pointerdown', onPointerDown)
+  renderer.domElement.addEventListener('pointerup', onPointerUp)
+  renderer.domElement.addEventListener('pointermove', onPointerMove)
+
+  resizeObserver = new ResizeObserver(handleResize)
+  resizeObserver.observe(host.value)
+
+  if (props.flyInToken > 0) {
+    startCinematicFlyIn()
+  } else {
+    introSettled.value = true
+  }
+
+  frameId = requestAnimationFrame(animate)
+
   try {
     whitePersonTemplate = await loadWhitePerson()
     if (disposed) return
@@ -829,19 +838,7 @@ onMounted(async () => {
       modelLoadError.value = true
       console.error('统一白色人物模型加载失败', error)
     }
-    return
   }
-
-  introSettled.value = true
-
-  renderer.domElement.addEventListener('pointerdown', onPointerDown)
-  renderer.domElement.addEventListener('pointerup', onPointerUp)
-  renderer.domElement.addEventListener('pointermove', onPointerMove)
-
-  resizeObserver = new ResizeObserver(handleResize)
-  resizeObserver.observe(host.value)
-
-  frameId = requestAnimationFrame(animate)
 })
 
 watch(() => props.roles, () => {
@@ -850,6 +847,15 @@ watch(() => props.roles, () => {
 }, { deep: true })
 
 watch(() => [props.cameraMode, props.sceneKey], () => {
+  if (flyInActive.value && cameraTween?.isCinematicDive) {
+    const target = cameraPresetForMode(props.cameraMode)
+    cameraTween.toAzimuth = target.azimuth
+    cameraTween.toRadius = target.radius
+    cameraTween.toY = target.y
+    cameraTween.toTargetY = target.targetY
+    cameraTween.toFov = target.fov
+    return
+  }
   startCameraTransition(920, false)
 })
 

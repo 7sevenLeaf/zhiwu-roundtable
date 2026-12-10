@@ -13,9 +13,8 @@ export interface WhitePersonRig {
   head: THREE.Object3D
   leftArm: THREE.Object3D
   rightArm: THREE.Object3D
-  leftEye: THREE.Object3D
-  rightEye: THREE.Object3D
-  mouth: THREE.Object3D
+  leftForearm: THREE.Object3D
+  rightForearm: THREE.Object3D
 }
 
 let templatePromise: Promise<WhitePersonTemplate> | undefined
@@ -60,8 +59,7 @@ export function createWhitePerson(template: WhitePersonTemplate): WhitePersonRig
     head: requiredPart(object, 'head'),
     leftArm: requiredPart(object, 'arm_L'),
     rightArm: requiredPart(object, 'arm_R'),
-    leftEye: requiredPart(object, 'Eye_L'),
-    rightEye: requiredPart(object, 'Eye_R'),
-    mouth: requiredPart(object, 'Mouth'),
+    leftForearm: requiredPart(object, 'forearm_L'),
+    rightForearm: requiredPart(object, 'forearm_R'),
   }
 }
