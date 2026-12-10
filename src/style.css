@@ -6233,7 +6233,6 @@ select:focus-visible {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: var(--stt-h, 540px);
 }
 
 .stt.is-open .stt-frame {
@@ -6338,57 +6337,25 @@ select:focus-visible {
   transform: none;
 }
 
-.stt-tapes {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 12px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.15;
+.stt-topic-pen {
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 0 10px;
+  font-family: 'Ma Shan Zheng', 'Songti SC', serif;
+  font-size: clamp(20px, 5.6cqw, 26px);
+  font-weight: 400;
+  line-height: 1.42;
+  letter-spacing: 0.05em;
+  text-align: center;
+  color: #162235;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.85s 0.36s ease, transform 0.85s 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.stt-tape {
-  position: relative;
-  display: inline-block;
-  padding: 0.24em 0.65em 0.28em;
-  white-space: nowrap;
-  clip-path: inset(-20% 100% -20% 0);
-  transition: clip-path 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.stt-tape::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--tb);
-  clip-path: polygon(0 4%, 1.5% 0, 98.5% 3%, 100% 0, 99.2% 30%, 100% 58%, 98.8% 100%, 1.6% 97%, 0 100%, 0.9% 64%, 0 34%);
-}
-
-.stt-tape span {
-  position: relative;
-  color: var(--tc);
-}
-
-.stt-tape-a {
-  --tb: var(--stt-accent, #0071e3);
-  --tc: #ffffff;
-  transform: rotate(-1.6deg) translateX(-0.18em);
-  transition-delay: 0.6s, 0s;
-}
-
-.stt-tape-b {
-  --tb: var(--stt-ink, #0d1115);
-  --tc: var(--stt-paper, #ffffff);
-  margin-top: 4px;
-  transform: rotate(0.7deg) translateX(0.14em);
-  transition-delay: 0.78s, 0s;
-}
-
-.stt.is-in .stt-tape {
-  clip-path: inset(-20% -2% -20% -2%);
+.stt.is-in .stt-topic-pen {
+  opacity: 1;
+  transform: none;
 }
 
 .stt-dock {
@@ -6465,11 +6432,11 @@ select:focus-visible {
 .stt-dock-b {
   position: relative;
   z-index: 4;
-  height: calc(var(--r) * 2.45);
+  min-height: calc(var(--r) * 2.95);
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: calc(var(--r) * 0.22);
+  padding: calc(var(--r) * 0.24) 0 calc(var(--r) * 0.7);
 }
 
 .stt-content {

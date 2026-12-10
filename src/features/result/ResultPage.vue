@@ -164,19 +164,13 @@ async function exportResult() {
       :meta="['智晤圆桌', snapshot ? `${snapshot.turns.length} 轮讨论` : '圆桌档案', '访谈结案']"
       title="访谈"
       title-accent="结果"
-      :tapes="['多视角导师建议已归档', '轻点圆扣拆阅或拖拽绳结']"
-      summary-label="本次议题"
-      :summary-value="snapshot?.config.goal || ''"
-      teachers-label="参与导师"
-      :teachers-value="teachers.map((t) => t.name).join(' · ')"
+      :topic="snapshot?.config.goal || ''"
       :note="{
         kicker: '拆封结案便签',
         text: result?.openQuestions?.[0] || '先挑出最容易验证的一小步去做，有新进展时，随时回来开启下一场圆桌。',
         cta: exporting ? '正在导出…' : '导出完整记录',
       }"
       @export="exportResult"
-      @new-session="router.push({ name: 'setup' })"
-      @back="router.push({ name: 'interview', params: { mode, id } })"
     />
 
     <div v-if="message" class="notice-text">

@@ -12,8 +12,6 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 
 export type Pt = { x: number; y: number }
 export type Box = { left: number; top: number; right: number; bottom: number }
-export type EnvelopeLink = { label: string; action?: 'export' | 'new' | 'back' }
-
 export interface EnvelopeNote {
   kicker?: string
   text?: string
@@ -25,17 +23,8 @@ const props = withDefaults(defineProps<{
   meta?: string[]
   title?: string
   titleAccent?: string
-  tapes?: string[]
-  summaryLabel?: string
-  summaryValue?: string
-  teachersLabel?: string
-  teachersValue?: string
-  links?: EnvelopeLink[]
-  regards?: string
-  signatureText?: string
-  signatureLabel?: string
+  topic?: string
   note?: EnvelopeNote
-  height?: string
   paper?: string
   ink?: string
   bodyInk?: string
@@ -48,24 +37,12 @@ const props = withDefaults(defineProps<{
   meta: () => ['智晤圆桌', '访谈结案', '行动建议'],
   title: '访谈',
   titleAccent: '结果',
-  tapes: () => ['愿每一次讨论', '都照亮你的下一步'],
-  summaryLabel: '本次议题',
-  summaryValue: '',
-  teachersLabel: '参与导师',
-  teachersValue: '',
-  links: () => [
-    { label: '导出访谈档案 (JSON)', action: 'export' },
-    { label: '发起一场新圆桌', action: 'new' },
-  ],
-  regards: '谨致问候，',
-  signatureText: '智晤圆桌',
-  signatureLabel: '智晤圆桌署名',
+  topic: '',
   note: () => ({
     kicker: '封存的一张小纸条',
     text: '先挑出最容易落地的一小步去试水，有新进展时，随时再回来开下一场圆桌。',
     cta: '导出完整记录',
   }),
-  height: '440px',
   paper: '#ffffff',
   ink: '#0d1115',
   bodyInk: '#eef0f3',
@@ -78,8 +55,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   toggle: [open: boolean]
   export: []
-  newSession: []
-  back: []
 }>()
 
 const uid = `stt${Math.random().toString(36).slice(2, 8)}`
@@ -362,7 +337,6 @@ const tipRef = ref<SVGLineElement | null>(null)
 
 const seen = ref(false)
 const open = ref(props.defaultOpen)
-const signed = ref(false)
 const loose = ref(true)
 
 const sim = {
@@ -386,7 +360,6 @@ const sim = {
   visible: false,
   reduced: false,
   loose: true,
-  signed: false,
   open: props.defaultOpen,
   ptr: null as { x: number; y: number; vx: number; vy: number } | null,
 }
@@ -444,7 +417,7 @@ function measure() {
   const L = polyLength(tiedRaw)
   sim.tied = resample(tiedRaw, SEGMENTS)
   const pad = Math.max(10, r * 0.2)
-  const box = { left: pad, top: seam + pad, right: sim.w - pad, bottom: sim.h - pad }
+  const box = { left: pad, top: seam + pad, right: sim.w - pad, bottom: Math.max(seam + pad + 36, sim.h - pad) }
   const narrow = sim.w < 640
   sim.rest = resample(restPath(bottom, L, r * (narrow ? 0.56 : 0.66), box, narrow ? 1.5 : 1.4, 2), SEGMENTS)
   if (cordRef.value) {
@@ -456,7 +429,7 @@ function measure() {
     sim.rope = makeRope(sim.wind > 0.5 ? sim.tied : sim.rest)
   } else {
     sim.rope.seg = L / SEGMENTS
-    const k = Math.floor(sim.wind * (SEGMENTS + 1))
+    const k = Math.floor(sim.wind * Math.floor(SEGMENTS * 0.89))
     for (let i = 0; i < sim.rope.x.length; i++) {
       const q = i < k ? sim.tied[i] : sim.rest[i]
       sim.rope.x[i] = sim.rope.px[i] = q.x
@@ -475,11 +448,13 @@ function tick(now: number) {
 
   const rect = root.getBoundingClientRect()
   const p = scrollProgress(rect.top, rect.height, window.innerHeight)
-  const started = sim.seenAt > 0 && now - sim.seenAt > (sim.reduced ? 0 : 750)
+  const started = sim.seenAt > 0 && now - sim.seenAt > (sim.reduced ? 0 : 180)
   const target = sim.intent === 'sealed' && started && now >= sim.holdUntil ? p : 0
-  sim.wind = sim.reduced ? target : stepWind(sim.wind, target, dt, sim.fast ? 1.5 : 0.9)
+  sim.wind = sim.reduced ? target : stepWind(sim.wind, target, dt, sim.fast ? 1.4 : 0.72)
   if (sim.wind === target) sim.fast = false
-  const locked = sim.wind * (SEGMENTS + 1)
+  // Keep the final ~11% cord tail free & physics-live even when sealed so the knot feels alive and interactive
+  const maxLocked = Math.floor(SEGMENTS * 0.89)
+  const locked = sim.wind * maxLocked
 
   if (spinTopRef.value) spinTopRef.value.style.transform = `rotate(${round(sim.wind * 540)}deg)`
   if (spinBotRef.value) spinBotRef.value.style.transform = `rotate(${round(sim.wind * -200)}deg)`
@@ -493,17 +468,19 @@ function tick(now: number) {
     }
   } else {
     sim.acc += dt
+    const tSec = now * 0.001
     while (sim.acc >= 1 / 60) {
       sim.acc -= 1 / 60
       const ptr = sim.ptr
+      const freeStart = Math.max(1, Math.floor(locked))
       if (ptr && !sim.drag) {
-        const reach = 46
-        for (let i = Math.max(1, Math.floor(locked)); i < sim.rope.x.length; i++) {
+        const reach = 48
+        for (let i = freeStart; i < sim.rope.x.length; i++) {
           const dx = sim.rope.x[i] - ptr.x
           const dy = sim.rope.y[i] - ptr.y
           const d2 = dx * dx + dy * dy
           if (d2 < reach * reach) {
-            const f = (1 - Math.sqrt(d2) / reach) * 0.22
+            const f = (1 - Math.sqrt(d2) / reach) * 0.24
             sim.rope.x[i] += ptr.vx * f
             sim.rope.y[i] += ptr.vy * f
           }
@@ -511,19 +488,36 @@ function tick(now: number) {
         ptr.vx *= 0.6
         ptr.vy *= 0.6
       }
-      stepRope(sim.rope, sim.tied, sim.rest, locked, sim.attract, sim.drag)
+      // Subtle ambient breeze on the loose tail so the sealed knot stays visibly alive
+      if (!sim.drag && sim.wind > 0.92) {
+        const tailBase = Math.max(1, Math.floor(locked))
+        for (let i = tailBase; i < sim.rope.x.length; i++) {
+          const frac = (i - tailBase + 1) / Math.max(1, sim.rope.x.length - tailBase)
+          const targetPt = sim.tied[i]
+          if (targetPt) {
+            sim.rope.x[i] += (targetPt.x - sim.rope.x[i]) * 0.045
+            sim.rope.y[i] += (targetPt.y - sim.rope.y[i]) * 0.045
+          }
+          sim.rope.x[i] += Math.sin(tSec * 2.1 + i * 0.35) * 0.09 * frac
+          sim.rope.y[i] += Math.cos(tSec * 1.65 + i * 0.28) * 0.06 * frac
+        }
+      }
+      stepRope(
+        sim.rope,
+        sim.tied,
+        sim.wind > 0.92 ? sim.tied : sim.rest,
+        locked,
+        sim.drag ? 0 : (sim.wind > 0.92 ? 0.035 : sim.attract),
+        sim.drag,
+      )
     }
   }
   draw()
 
-  const isLoose = locked < SEGMENTS * 0.98
+  const isLoose = true
   if (isLoose !== sim.loose) {
     sim.loose = isLoose
     loose.value = isLoose
-  }
-  if (!sim.signed && sim.wind > 0.985) {
-    sim.signed = true
-    signed.value = true
   }
   if (sim.intent === 'open' && sim.wind < 0.015 && !sim.open) {
     sim.open = true
@@ -565,7 +559,7 @@ function toLocal(e: PointerEvent) {
 function onCordDown(e: PointerEvent) {
   if (!sim.rope) return
   const p = toLocal(e)
-  const i = nearestFree(sim.rope, p.x, p.y, sim.wind * (SEGMENTS + 1), 30)
+  const i = nearestFree(sim.rope, p.x, p.y, sim.wind * Math.floor(SEGMENTS * 0.89), 34)
   if (i < 0) return
   e.preventDefault()
   ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
@@ -594,12 +588,6 @@ function onRootMove(e: PointerEvent) {
   const prev = sim.ptr
   const cap = (v: number) => Math.max(-14, Math.min(14, v))
   sim.ptr = { x: p.x, y: p.y, vx: prev ? cap(p.x - prev.x) : 0, vy: prev ? cap(p.y - prev.y) : 0 }
-}
-
-function handleAction(action?: EnvelopeLink['action']) {
-  if (action === 'export') emit('export')
-  else if (action === 'new') emit('newSession')
-  else if (action === 'back') emit('back')
 }
 
 watch(open, (val) => {
@@ -663,14 +651,13 @@ onUnmounted(() => {
   <section
     ref="rootRef"
     class="stt"
-    :class="{ 'is-in': seen, 'is-open': open, 'is-signed': signed }"
+    :class="{ 'is-in': seen, 'is-open': open }"
     :style="{
       '--stt-paper': paper,
       '--stt-ink': ink,
       '--stt-body-ink': bodyInk,
       '--stt-accent': accent,
       '--stt-grain': String(grain),
-      '--stt-h': height,
     }"
     @pointermove="onRootMove"
     @pointerleave="sim.ptr = null"
@@ -703,16 +690,7 @@ onUnmounted(() => {
               </span>
             </h1>
 
-            <p v-if="tapes.length" class="stt-tapes">
-              <span
-                v-for="(t, i) in tapes.slice(0, 2)"
-                :key="i"
-                class="stt-tape"
-                :class="i ? 'stt-tape-b' : 'stt-tape-a'"
-              >
-                <span>{{ t }}</span>
-              </span>
-            </p>
+            <p v-if="topic" class="stt-topic-pen">{{ topic }}</p>
           </div>
 
           <div class="stt-dock">
@@ -850,40 +828,6 @@ onUnmounted(() => {
               </g>
             </svg>
           </button>
-        </div>
-
-        <div class="stt-content">
-          <div class="stt-contacts">
-            <div v-if="summaryValue">
-              <span class="stt-k">{{ summaryLabel }}</span>
-              <span class="stt-v">{{ summaryValue }}</span>
-            </div>
-            <div v-if="teachersValue">
-              <span class="stt-k">{{ teachersLabel }}</span>
-              <span class="stt-v">{{ teachersValue }}</span>
-            </div>
-            <nav v-if="links.length" class="stt-links" aria-label="后续操作">
-              <button
-                v-for="(item, idx) in links"
-                :key="idx"
-                type="button"
-                class="stt-link"
-                @click="handleAction(item.action)"
-              >
-                <span>{{ item.label }}</span>
-                <svg viewBox="0 0 12 12" aria-hidden="true">
-                  <path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-            </nav>
-          </div>
-
-          <div class="stt-regards">
-            <p v-if="regards" class="stt-regards-t">{{ regards }}</p>
-            <span class="stt-sign-text" role="img" :aria-label="signatureLabel">
-              {{ signatureText }}
-            </span>
-          </div>
         </div>
       </div>
     </div>
