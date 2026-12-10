@@ -52,6 +52,12 @@ EVIDENCE_MIN_SIM = 0.82
 CONVERGE_AGREE = 0.88
 MAX_REPLY_TOKENS = 130
 CAD_ALPHA = float(os.environ.get("ROUNDTABLE_CAD_ALPHA", "0.0"))           # CAD (NAACL 2024) 对比解码权重
+
+
+def _local_files_only() -> bool:
+    """默认允许首次下载模型；离线验收时可显式锁定为仅使用本地缓存。"""
+    return os.environ.get("ROUNDTABLE_LOCAL_FILES_ONLY", "false").lower() in {"1", "true", "yes"}
+
 SPEAKER_TEMPS = (0.35, 0.65, 0.78, 0.85)                                   # 分角色采样多样性（打破 0.5B 贪心趋同）
 ANTI_ECHO_PENALTY = 2.2                                                    # 对前位老师已用实词的 logit 抑制强度
 PERSONA_PREFIX = {
@@ -102,10 +108,11 @@ class Embedder:
             from huggingface_hub import snapshot_download
             from transformers import AutoModel, AutoTokenizer
 
-            path = snapshot_download(model_id, local_files_only=True)
+            local_only = os.environ.get("ROUNDTABLE_EMBED_LOCAL_FILES_ONLY", "true").lower() in {"1", "true", "yes"}
+            path = snapshot_download(model_id, local_files_only=local_only)
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
-            self.tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
-            self.mod = AutoModel.from_pretrained(path, local_files_only=True).to(self.device).eval()
+            self.tok = AutoTokenizer.from_pretrained(path, local_files_only=local_only)
+            self.mod = AutoModel.from_pretrained(path, local_files_only=local_only).to(self.device).eval()
             self.torch = torch
             self.ok = True
         except Exception as exc:  # pragma: no cover - 退化路径
@@ -539,11 +546,32 @@ class RoundtableEngine:
 
     @staticmethod
     def _load_evidence() -> list[dict]:
-        path = REPO / "可用数据" / "升学问答_内容复核.jsonl"
-        if not path.exists():
-            return []
-        rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
-        return [r for r in rows if r.get("lang") == "zh"]
+        """优先读取复核语料；缺失时使用后端随包交付的 train 检索集。
+
+        只加载 train，避免 val/test 在验收时泄漏进检索。字段统一为引擎使用的
+        question / answer，同时保留来源、授权和定位元数据供前端证据页使用。
+        """
+        reviewed = REPO / "可用数据" / "升学问答_内容复核.jsonl"
+        candidates = [reviewed] if reviewed.exists() else [
+            REPO / "artifacts" / "mvp" / "domestic" / "data" / "mentor_chunks.jsonl",
+            REPO / "artifacts" / "mvp" / "domestic" / "data" / "consultations.jsonl",
+        ]
+        rows: list[dict] = []
+        for path in candidates:
+            if not path.exists():
+                continue
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                item = json.loads(line)
+                if item.get("lang") != "zh" or item.get("split") not in {None, "train"}:
+                    continue
+                rows.append({
+                    **item,
+                    "question": item.get("question") or item.get("student_context") or "",
+                    "answer": item.get("answer") or item.get("mentor_response") or "",
+                })
+        return [item for item in rows if item["question"] and item["answer"]]
 
     @property
     def llm(self):
@@ -551,7 +579,8 @@ class RoundtableEngine:
             from collab_mas.models.local_hf_provider import LocalHFProvider
 
             self._llm = LocalHFProvider(name="roundtable", model_id=MODEL_ID, default_temperature=0.0,
-                                        default_max_new_tokens=MAX_REPLY_TOKENS)
+                                        default_max_new_tokens=MAX_REPLY_TOKENS,
+                                        local_files_only=_local_files_only())
             self._llm._ensure_loaded()
         return self._llm
 
@@ -849,7 +878,7 @@ class RoundtableEngine:
         if not evidence:
             return []
         pv = self.persona_vecs[self.personas.index(p)]
-        best_i, best_s = None, 0.83
+        best_i, best_s = None, 0.83 if self.embedder.ok else 0.0
         for i, e in enumerate(evidence):
             if i in used:
                 continue
@@ -868,9 +897,10 @@ class RoundtableEngine:
             return []
         sims = self.evidence_vecs @ self.embedder.encode([query])[0]
         order = np.argsort(-sims)
+        min_similarity = EVIDENCE_MIN_SIM if self.embedder.ok else 0.015
         picked = []
         for i in order:
-            if sims[i] < EVIDENCE_MIN_SIM:
+            if sims[i] < min_similarity:
                 break
             item = self.evidence[i]
             if student_grades:

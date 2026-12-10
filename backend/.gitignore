@@ -7,4 +7,5 @@ __pycache__/
 .env.*
 !.env.example
 runtime.sqlite3*
+artifacts/frontend/
 roundtable/eval_results/eval.json

@@ -1,0 +1,115 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { studentPersonaAvatar } from '../services/avatars'
+import type { StudentPersona } from '../services/personas'
+
+const props = defineProps<{
+  personas: StudentPersona[]
+  activeId: string
+  similarityMap?: Record<string, number>
+}>()
+
+const emit = defineEmits<{
+  select: [persona: StudentPersona]
+  confirm: [persona: StudentPersona]
+}>()
+
+// Pair into 2-column rows so each row expands horizontally when a card is clicked
+const rows = computed(() => {
+  const result: { items: { persona: StudentPersona; index: number }[]; hasActive: boolean }[] = []
+  for (let i = 0; i < props.personas.length; i += 2) {
+    const slice = props.personas.slice(i, i + 2).map((persona, offset) => ({
+      persona,
+      index: i + offset,
+    }))
+    result.push({
+      items: slice,
+      hasActive: slice.some((entry) => entry.persona.id === props.activeId),
+    })
+  }
+  return result
+})
+
+function gradeChar(grade: number) {
+  return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)
+}
+</script>
+
+<template>
+  <div class="cc-rows-2col" role="listbox" aria-label="学生画像两列展开列表">
+    <div
+      v-for="(row, rowIdx) in rows"
+      :key="rowIdx"
+      class="cc-row"
+      :class="{ 'has-active': row.hasActive }"
+    >
+      <div
+        v-for="{ persona, index } in row.items"
+        :key="persona.id"
+        role="option"
+        :aria-selected="activeId === persona.id"
+        class="cc-row-card"
+        :class="{
+          active: activeId === persona.id,
+          collapsed: row.hasActive && activeId !== persona.id,
+        }"
+        tabindex="0"
+        @click="emit('select', persona)"
+        @keydown.enter.prevent="emit('select', persona)"
+      >
+        <div
+          class="cc-img"
+          :style="{ backgroundImage: `url('${studentPersonaAvatar(index)}')` }"
+        />
+
+        <!-- Collapsed sibling vertical wordmark -->
+        <div class="cc-v-title">{{ persona.name }}</div>
+
+        <!-- Compact 2-col preview (when row has no active card) -->
+        <div class="cc-compact-overlay">
+          <div class="cc-compact-top">
+            <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span v-if="similarityMap?.[persona.id] !== undefined" class="cc-sim-badge">
+              {{ similarityMap[persona.id] }}%
+            </span>
+          </div>
+          <div class="cc-compact-foot">
+            <span class="cc-compact-name">{{ persona.name }}</span>
+            <span class="cc-compact-tag">{{ persona.shortTag }}</span>
+          </div>
+        </div>
+
+        <!-- Full horizontal expanded details -->
+        <div class="cc-content">
+          <div class="cc-head-row">
+            <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }} / {{ String(personas.length).padStart(2, '0') }}</span>
+            <span v-if="similarityMap?.[persona.id] !== undefined" class="cc-sim-badge">
+              匹配 {{ similarityMap[persona.id] }}%
+            </span>
+            <span v-else class="cc-badge">{{ persona.major }} · 大{{ gradeChar(persona.grade) }}</span>
+          </div>
+
+          <div class="cc-detail-body">
+            <div class="cc-title">{{ persona.name }}</div>
+            <p class="cc-desc">{{ persona.background }}</p>
+            <p class="cc-confusion">{{ persona.confusion }}</p>
+          </div>
+
+          <div class="cc-meta">
+            <span class="cc-hours">每周 {{ persona.weeklyHours }}h</span>
+            <button
+              type="button"
+              class="cc-cta"
+              @click.stop="emit('confirm', persona)"
+            >
+              <span>确认画像</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7M8 7h9v9" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>

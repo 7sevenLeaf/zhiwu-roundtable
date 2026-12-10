@@ -66,7 +66,6 @@ defineExpose({ open })
         <input v-model="expertise" class="input-control" maxlength="40" autocomplete="off" required />
       </label>
 
-      <p class="meta-text">修改会同步到当前访谈的圆桌标注与对话显示。</p>
       <p v-if="error" class="field-error" role="alert">{{ error }}</p>
       <div class="participant-form-actions">
         <button type="button" class="btn btn-secondary" @click="close">取消</button>

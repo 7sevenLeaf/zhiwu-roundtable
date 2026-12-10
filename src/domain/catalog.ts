@@ -6,7 +6,8 @@ const fieldRule = z.object({
   required: z.boolean(), min: z.number().optional(), max: z.number().optional(),
   minLength: z.int().nonnegative().optional(), maxLength: z.int().nonnegative().optional(),
 })
-const roleIds = z.array(z.string().min(1)).length(3)
+const roleIds = z.array(z.string().min(1)).min(2).max(6)
+  .refine((items) => new Set(items).size === items.length, '同一角色不能重复加入圆桌。')
 export const createSchema = z.object({ caseId: z.string().min(1).optional(), config: configSchema, roleIds })
 export const catalogSchema = z.object({
   presets: z.array(z.object({
@@ -40,15 +41,11 @@ export function catalogErrors(catalog: Catalog, config: InterviewConfig, selecti
       else if (rule.maxLength !== undefined && value.length > rule.maxLength) errors[field] = '长度不得超过 ' + rule.maxLength + '。'
     }
   }
-  const [studentId, firstId, secondId] = selection
-  const student = catalog.roles.find((role) => role.id === studentId && role.type === 'student')
-  const first = catalog.roles.find((role) => role.id === firstId && role.type === 'teacher')
-  const second = catalog.roles.find((role) => role.id === secondId && role.type === 'teacher')
-  if (!student) errors.student = '请选择学生。'
-  if (!first) errors.firstTeacher = '请选择第一位教师。'
-  if (!second) errors.secondTeacher = '请选择第二位教师。'
-  else if (first && (first.id === second.id || first.expertise.trim() === second.expertise.trim())) {
-    errors.secondTeacher = '请选择专长与第一位教师不同的教师。'
+  const selectedRoles = selection.map((id) => catalog.roles.find((role) => role.id === id))
+  if (selection.length < 2 || selection.length > 6 || new Set(selection).size !== selection.length || selectedRoles.some((role) => !role)) {
+    errors.roles = '请选择 2–6 位不同角色。'
+  } else if (!selectedRoles.some((role) => role?.type === 'student') || !selectedRoles.some((role) => role?.type === 'teacher')) {
+    errors.roles = '圆桌至少需要一位学生和一位教师。'
   }
   return errors
 }

@@ -16,10 +16,9 @@ const accessSchema = z.object({ accessToken: z.string().min(1) })
 function configuredBase() {
   try {
     const url = new URL(import.meta.env.VITE_API_BASE_URL ?? '')
-    const isLocalHttp =
-      url.protocol === 'http:' &&
-      (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1')
-    if ((url.protocol === 'https:' || isLocalHttp) && !url.username && !url.password && !url.search && !url.hash &&
+    const localDevelopment = import.meta.env.DEV && url.protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    if ((url.protocol === 'https:' || localDevelopment) && !url.username && !url.password && !url.search && !url.hash &&
       url.pathname.replace(/\/$/, '') === '/api/v1') return url.href.replace(/\/$/, '')
   } catch {
     // The bundled replay can run without an API address.

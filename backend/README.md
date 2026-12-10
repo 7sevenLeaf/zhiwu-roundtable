@@ -2,6 +2,19 @@
 
 本目录独立承载「智晤圆桌」的后端 API、多智能体圆桌控场引擎、LEPIS V4 人物画像全链路（S1–S9）、10 篇论文实测审计套件及全覆盖人工审核包，与仓库根目录的 Vue/Capacitor 前端工程完全解耦。
 
+## Vue 前端统一实时服务
+
+`src/collab_mas/frontend_api.py` 是新增的兼容入口，不替代本目录既有 API。它把真实圆桌引擎映射为 TechStack 中的 `/api/v1/catalog`、`/access-sessions`、`/sessions`、逐轮快照、恢复、结果、证据和 JSON 导出契约，并支持 1 位学生 + 1–5 位教师、匿名访问归属、创建幂等和会话持久化。
+
+在仓库根目录完成 `.venv` 与 npm 依赖安装后，直接运行 `npm run dev` 即可同时启动此前端服务与 Vite。后端健康检查为 `http://127.0.0.1:8000/healthz`。仅启动该服务时，在 `backend/` 下执行：
+
+```powershell
+$env:PYTHONPATH="src"
+python -m uvicorn collab_mas.frontend_api:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+首次模型下载由 `ROUNDTABLE_LOCAL_FILES_ONLY=false` 允许；一键启动默认设置 `HF_ENDPOINT=https://hf-mirror.com`，可用同名环境变量覆盖。离线环境准备好缓存后设为 `true`。运行兼容契约测试：`python -m pytest tests/test_frontend_api.py -q`。
+
 ## 目录结构
 
 - `src/collab_mas/`：FastAPI 服务（`api.py`）、国内升学 MVP 引擎（`mvp.py`）、多智能体协同与调度（`collaboration/`）、分层记忆（`substrate/`）与 LEPIS V4 画像实验室（`persona_lab/`，完整复现 S1–S9、双向情绪、个体化观点 Trade-off、跨期成长、三交互模式与 10 篇论文评估）。

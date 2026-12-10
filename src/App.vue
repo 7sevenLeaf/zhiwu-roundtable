@@ -1,19 +1,54 @@
 <script setup lang="ts">
 import { App } from '@capacitor/app'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Sidebar } from 'reicon-vue'
+import { Folder, Plus, Sliders } from 'reicon-vue'
 import AppIcon from './components/AppIcon.vue'
-import ProjectSidebar from './components/ProjectSidebar.vue'
+import GlassFilter from './components/GlassFilter.vue'
+import IntroExperience from './components/IntroExperience.vue'
+import PersistentRoundtable from './components/PersistentRoundtable.vue'
 import { clearExpiredExports } from './services/exportInterview'
-import { headerState } from './services/headerState'
+import { headerState, triggerHeaderContextToggle } from './services/headerState'
+import { completeIntro, onboardingState } from './services/onboarding'
 import { closeDetail, observePlatform } from './services/platform'
+import { stageState, triggerCinematicFlyIn } from './services/stageState'
 
 const route = useRoute()
 const router = useRouter()
 const mainContent = ref<HTMLElement | null>(null)
-const sidebarCollapsed = ref(false)
-const mobileSidebarOpen = ref(false)
+
+const showTopbar = computed(() => {
+  if (onboardingState.introActive) return false
+  return Boolean(
+    headerState.title ||
+    headerState.progressText ||
+    headerState.hasContextToggle ||
+    headerState.showProgress,
+  )
+})
+
+const showBottomNav = computed(() => {
+  if (onboardingState.introActive) return false
+  return route.name !== 'result'
+})
+
+function handleEnterFromIntro() {
+  completeIntro()
+  triggerCinematicFlyIn()
+  if (route.name !== 'setup') {
+    void router.replace({ name: 'setup' })
+  }
+}
+
+function goNewRoundtable() {
+  if (route.name === 'setup') return
+  void router.push({ name: 'setup' })
+}
+
+function goProjects() {
+  if (route.name === 'projects') return
+  void router.push({ name: 'projects' })
+}
 
 onMounted(() => {
   void clearExpiredExports()
@@ -29,7 +64,6 @@ onMounted(() => {
 watch(
   () => route.path,
   () => {
-    mobileSidebarOpen.value = false
     mainContent.value?.focus({ preventScroll: true })
   },
   { flush: 'post' },
@@ -37,40 +71,36 @@ watch(
 </script>
 
 <template>
-  <div class="agent-workspace" :class="{ 'is-sidebar-collapsed': sidebarCollapsed }">
-    <ProjectSidebar
-      :mobile-open="mobileSidebarOpen"
-      @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
-      @close-mobile="mobileSidebarOpen = false"
-    />
+  <div class="mobile-viewport-bg">
+    <div class="mobile-app-shell" :class="{ 'has-bottom-nav': showBottomNav, 'is-intro-active': onboardingState.introActive }">
+      <GlassFilter />
 
-    <div class="agent-main">
-      <header class="workspace-topbar">
+      <PersistentRoundtable />
+
+      <Transition name="intro-warp">
+        <IntroExperience v-if="onboardingState.introActive" @enter="handleEnterFromIntro" />
+      </Transition>
+
+      <header v-if="showTopbar" class="workspace-topbar liquid-glass-bar">
         <div class="topbar-left">
-          <button
-            type="button"
-            class="icon-btn mobile-only-btn"
-            aria-label="打开项目侧边栏"
-            @click="mobileSidebarOpen = true"
-          >
-            <AppIcon :icon="Sidebar" />
-          </button>
-          <button
-            v-if="sidebarCollapsed"
-            type="button"
-            class="icon-btn desktop-only-btn"
-            aria-label="展开侧边栏"
-            @click="sidebarCollapsed = false"
-          >
-            <AppIcon :icon="Sidebar" />
-          </button>
-          <span class="topbar-title">{{ headerState.title }}</span>
+          <span v-if="headerState.title" class="topbar-title">{{ headerState.title }}</span>
         </div>
 
         <div class="topbar-right">
           <span v-if="headerState.progressText" class="accent-value" style="font-size: 14px">
             {{ headerState.progressText }}
           </span>
+
+          <button
+            v-if="headerState.hasContextToggle"
+            type="button"
+            class="icon-btn"
+            :aria-expanded="headerState.contextOpen"
+            aria-label="访谈背景与进度"
+            @click="triggerHeaderContextToggle"
+          >
+            <AppIcon :icon="Sliders" />
+          </button>
         </div>
 
         <div
@@ -86,9 +116,43 @@ watch(
         </div>
       </header>
 
-      <main ref="mainContent" class="workspace-content" tabindex="-1">
+      <div id="stage-top-slot" class="stage-top-slot" />
+
+      <main
+        ref="mainContent"
+        class="workspace-content"
+        :class="{ 'is-flyin-hidden': stageState.flyInInProgress }"
+        tabindex="-1"
+      >
         <RouterView />
       </main>
+
+      <nav
+        v-if="showBottomNav"
+        class="mobile-bottom-nav liquid-glass-dock"
+        :class="{ 'is-flyin-hidden': stageState.flyInInProgress }"
+        aria-label="主导航"
+      >
+        <button
+          type="button"
+          class="bottom-nav-icon-btn"
+          :class="{ 'is-active': route.name === 'setup' }"
+          aria-label="新建圆桌"
+          @click="goNewRoundtable"
+        >
+          <AppIcon :icon="Plus" />
+        </button>
+
+        <button
+          type="button"
+          class="bottom-nav-icon-btn"
+          :class="{ 'is-active': route.name === 'projects' }"
+          aria-label="项目列表"
+          @click="goProjects"
+        >
+          <AppIcon :icon="Folder" />
+        </button>
+      </nav>
     </div>
   </div>
 </template>

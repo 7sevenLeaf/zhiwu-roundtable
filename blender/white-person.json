@@ -1,0 +1,39 @@
+{
+  "name": "White Person",
+  "file": "white-person",
+  "scale": 1.0,
+  "palette": { "porcelain": "#E8E6DF" },
+  "labels": { "porcelain": "统一暖白表面" },
+  "fillet": { "body": 8, "limb_join": 6 },
+  "target_tris": 38000,
+  "voxel": 0.0055,
+  "bones": [
+    ["hips", null, [0, 0.54, -0.04]],
+    ["chest", "hips", [0, 0.78, -0.03]],
+    ["neck", "chest", [0, 0.985, -0.015]],
+    ["head", "neck", [0, 1.055, 0]],
+    ["arm_L", "chest", [0.16, 0.93, 0]],
+    ["forearm_L", "arm_L", [0.25, 0.79, 0.09]],
+    ["hand_L", "forearm_L", [0.18, 0.815, 0.30]],
+    ["thigh_L", "hips", [0.09, 0.54, -0.04]],
+    ["shin_L", "thigh_L", [0.105, 0.46, 0.24]],
+    ["foot_L", "shin_L", [0.10, 0.12, 0.25]]
+  ],
+  "parts": [
+    { "ellipsoid": [0, 0.55, -0.04], "r": [0.155, 0.14, 0.125], "bone": "hips", "color": "porcelain" },
+    { "ellipsoid": [0, 0.75, -0.03], "r": [0.165, 0.245, 0.108], "bone": "chest", "color": "porcelain" },
+    { "chain": [[0, 0.91, -0.02, 0.075], [0, 1.02, 0, 0.052], [0, 1.075, 0, 0.06]], "bones": ["neck", "head"], "color": "porcelain" },
+    { "ellipsoid": [0, 1.15, 0], "r": [0.112, 0.135, 0.105], "bone": "head", "color": "porcelain" },
+    { "chain": [[0.16, 0.93, 0, 0.064], [0.25, 0.79, 0.09, 0.048], [0.18, 0.815, 0.30, 0.033], [0.15, 0.815, 0.37, 0.035]], "bones": ["arm_L", "forearm_L", "hand_L", "hand_L"], "color": "porcelain", "group": "limb" },
+    { "ellipsoid": [0.15, 0.813, 0.385], "r": [0.042, 0.029, 0.057], "bone": "hand_L", "color": "porcelain", "group": "limb" },
+    { "chain": [[0.177, 0.815, 0.35, 0.020], [0.207, 0.812, 0.39, 0.017], [0.197, 0.812, 0.425, 0.010]], "bones": ["hand_L", "hand_L"], "color": "porcelain", "group": "limb" },
+    { "chain": [[0.09, 0.54, -0.04, 0.088], [0.105, 0.46, 0.24, 0.072], [0.10, 0.12, 0.25, 0.048], [0.10, 0.065, 0.34, 0.052]], "bones": ["thigh_L", "shin_L", "foot_L", "foot_L"], "color": "porcelain", "group": "limb" },
+    { "ellipsoid": [0.10, 0.055, 0.36], "r": [0.058, 0.048, 0.112], "bone": "foot_L", "color": "porcelain", "group": "limb" }
+  ],
+  "review": [
+    { "name": "front", "az": 0, "el": 5 },
+    { "name": "three_quarter", "az": 35, "el": 12 },
+    { "name": "side", "az": 90, "el": 5 },
+    { "name": "back", "az": 160, "el": 15 }
+  ]
+}

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Download, PenLine } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, Download } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
+import HighlightText from '../../components/HighlightText.vue'
+import StringTieEnvelope from '../../components/StringTieEnvelope.vue'
 import type { Evidence, SessionResult } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
@@ -16,6 +18,7 @@ import {
 import { closeDetail, foreground, online } from '../../services/platform'
 import { findProject, getLocalExport, getLocalSimulation, getLocalSnapshot } from '../../services/projects'
 import { findReplayCase, getReplayExport, replayFrame } from '../../services/replay'
+import { configureStage } from '../../services/stageState'
 
 const props = defineProps<{
   mode: 'live' | 'replay' | 'local'
@@ -66,6 +69,7 @@ watch(
   () => {
     const title = findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '访谈结果'
     resetHeaderState(`${title} · 结果`)
+    configureStage({ visible: false })
   },
   { immediate: true },
 )
@@ -154,18 +158,20 @@ async function exportResult() {
       </RouterLink>
     </div>
 
-    <div class="page-header result-page-header">
-      <h1 id="result-title">访谈结果</h1>
-      <div v-if="snapshot" class="result-goal">
-        <div class="result-goal-writing">
-          <p class="result-goal-text">{{ snapshot.config.goal }}</p>
-          <AppIcon :icon="PenLine" class="result-goal-pen" />
-        </div>
-        <svg class="result-goal-underline" viewBox="0 0 320 12" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M3 8 C 78 4, 184 11, 317 4" />
-        </svg>
-      </div>
-    </div>
+    <StringTieEnvelope
+      class="result-envelope-hero"
+      title-id="result-title"
+      :meta="['智晤圆桌', snapshot ? `${snapshot.turns.length} 轮讨论` : '圆桌档案', '访谈结案']"
+      title="访谈"
+      title-accent="结果"
+      :topic="snapshot?.config.goal || ''"
+      :note="{
+        kicker: '拆封结案便签',
+        text: result?.openQuestions?.[0] || '先挑出最容易验证的一小步去做，有新进展时，随时回来开启下一场圆桌。',
+        cta: exporting ? '正在导出…' : '导出完整记录',
+      }"
+      @export="exportResult"
+    />
 
     <div v-if="message" class="notice-text">
       <p class="field-error" role="alert">{{ message }}</p>
@@ -202,9 +208,9 @@ async function exportResult() {
             class="recommendation-item"
             :class="['rec-tone-accent', 'rec-tone-grid', 'rec-tone-dark'][result.recommendations.findIndex((rec) => rec.id === item.id) % 3]"
           >
-            <h3>{{ item.text }}</h3>
+            <h3><HighlightText :text="item.text" /></h3>
 
-            <p class="meta-text">适用条件：{{ item.conditions.join('、') || '暂无记录' }}</p>
+            <p class="meta-text">适用条件：<HighlightText :text="item.conditions.join('、') || '暂无记录'" /></p>
 
             <div v-if="item.pendingChecks.length" class="detail-block">
               <span class="meta-text">待核实事项</span>

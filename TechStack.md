@@ -12,7 +12,7 @@ v0.3 移动端修订稿 · 2026-11-30 · 实现与验收以[产品需求](PRD.md
 | 持久化 | SQLite、单机本地持久卷 | 保存场次、幂等记录、任务及租约、话轮与进度、结果、证据索引。API 和工作进程访问同一数据库。 |
 | 内置回放包 | 版本化、经脱敏的静态 JSON | 随安装包交付固定配置、角色、按版本排序的完整快照、最终结果、可公开分发的证据及案例 ID 和版本。首次启动无需联网即可回放。 |
 
-现有 `fidelity_check/run_pilot.py` 用本地 Ollama 生成 TRIPLE 研究者画像和回答，`fidelity_check/analyze_pilot.py` 分析实验缓存。可借鉴模型调用与评测方法；本设计中的学业规划目录、角色、API、工作进程和回放包需另行实现。研究数据位于 `data/pilot/`，竞赛素材单独审核。
+现有 `fidelity_check/run_pilot.py` 用本地 Ollama 生成 TRIPLE 研究者画像和回答，`fidelity_check/analyze_pilot.py` 分析实验缓存。可借鉴模型调用与评测方法；研究数据位于 `data/pilot/`，竞赛素材单独审核。当前 `backend/src/collab_mas/frontend_api.py` 已实现本节所述前端 API 契约，并将真实圆桌引擎、Supervisor、逐轮持久化和结果导出接入 Vue；后端原有研究与其他产品接口保持独立可用。
 
 Capacitor 复用 Vue 界面，首版先产出签名的 Android APK 并完成真机安装验证。iOS 使用同一前端代码与接口契约，通过 macOS 和 Xcode 构建签名版本并完成真机验证。用 Vite 构建 `dist` 后同步到对应平台工程，将界面、样式、图标和案例资源一并打包。最低系统版本和可用分发渠道在真机联调时确定。[Vue 集成](https://capacitorjs.com/solution/vue) · [Android 构建](https://capacitorjs.com/docs/android) · [iOS 构建](https://capacitorjs.com/docs/ios)
 
@@ -47,7 +47,7 @@ Capacitor 复用 Vue 界面，首版先产出签名的 Android APK 并完成真�
 | `GET /sessions/{id}/evidence/{evidenceId}` | 200 返回当前查看渠道允许的详情。对本场已知且可公开标识的受限条目，只回允许的元数据；条目不存在或场次无权访问均为 404。 |
 | `GET /sessions/{id}/export` | 仅已完成返回 200，`application/json; charset=utf-8`，以 Content-Disposition 提供服务端生成的附件名；未完成返回 409。 |
 
-**创建与重试。** App 为一次提交保存请求体和幂等键，超时或暂时故障原样重发。用户改值或主动重跑才换键。数据库对“主体＋幂等键”建唯一约束，比较规范化后的请求内容。创建记录、场次快照与首个任务在一笔事务中提交。两位教师应为不同 ID 和不同专长，学生目标和时间从配置取值，冻结角色后对话、结果和导出均读该快照。
+**创建与重试。** App 为一次提交保存请求体和幂等键，超时或暂时故障原样重发。用户改值或主动重跑才换键。数据库对“主体＋幂等键”建唯一约束，比较规范化后的请求内容。创建记录、场次快照与首个任务在一笔事务中提交。教师角色应为不同 ID，并按目录声明各自专长与知识边界；学生目标和时间从配置取值，冻结角色后对话、结果和导出均读该快照。
 
 例如，从预设发起实时访谈时，随幂等键提交以下正文。caseId 记录预设来源，config 与 roleIds 记录本次实际提交值。
 
