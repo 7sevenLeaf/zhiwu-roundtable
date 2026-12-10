@@ -1,0 +1,7 @@
+智晤圆桌 · 共享研讨室
+
+人物面部基础几何来自 Google MediaPipe canonical_face_model.obj。
+来源 https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj
+授权 Apache License 2.0，全文见 mediapipe-apache-2.0.txt。
+本项目转换了顶点与三角面数据，为三位虚构人物重新制作了贴图坐标、头部轮廓和面部形变。
+研讨室全景、虚构人物面孔及服装贴图为本项目生成的美术素材。

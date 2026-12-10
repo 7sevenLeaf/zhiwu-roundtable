@@ -2,7 +2,10 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { createSeminarRoom } from './seminar/room'
+import participantsURL from '../assets/seminar/participants.webp'
+import roomURL from '../assets/seminar/seminar-room.webp'
+import { createSeatedLeg, createUpperBody, type Portrait } from './seminar/participant'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
@@ -59,15 +62,9 @@ interface CharacterRig {
   baseRotY: number
   torso: THREE.Group
   head: THREE.Group
-  leftEye: THREE.Mesh
-  rightEye: THREE.Mesh
-  leftBrow: THREE.Mesh
-  rightBrow: THREE.Mesh
-  mouth: THREE.Mesh
+  face: THREE.Mesh
   leftArm: THREE.Group
   rightArm: THREE.Group
-  leftForearm: THREE.Group
-  rightForearm: THREE.Group
   phase: number
   enteredAt: number
   blinkTimer: number
@@ -109,64 +106,9 @@ const pointer = new THREE.Vector2()
 const anchor = new THREE.Vector3()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-// Realistic architectural studio wardrobe palettes (muted modern tailoring)
-const STUDENT_WARDROBE = {
-  skin: '#e6bfa3',
-  hair: '#1f1c1b',
-  outer: '#3f5978',
-  inner: '#eceff3',
-  pants: '#2c333d',
-  glasses: false,
-  hairStyle: 'short' as const,
-}
-
-const TEACHER_WARDROBES = [
-  {
-    skin: '#e2baa0',
-    hair: '#2a2828',
-    outer: '#2d3540',
-    inner: '#f2f3f5',
-    pants: '#20252d',
-    glasses: true,
-    hairStyle: 'parted' as const,
-  },
-  {
-    skin: '#e4be9f',
-    hair: '#1d1b1a',
-    outer: '#4a5552',
-    inner: '#eeeae4',
-    pants: '#2b302e',
-    glasses: false,
-    hairStyle: 'short' as const,
-  },
-  {
-    skin: '#e9c5ac',
-    hair: '#2d221d',
-    outer: '#7d6c5d',
-    inner: '#f5f2ed',
-    pants: '#342e2a',
-    glasses: false,
-    hairStyle: 'bob' as const,
-  },
-  {
-    skin: '#dfb79c',
-    hair: '#282626',
-    outer: '#3b4252',
-    inner: '#eff1f5',
-    pants: '#252932',
-    glasses: true,
-    hairStyle: 'parted' as const,
-  },
-  {
-    skin: '#e7c1a7',
-    hair: '#261e1a',
-    outer: '#4e5d6c',
-    inner: '#f3f5f8',
-    pants: '#293038',
-    glasses: false,
-    hairStyle: 'bob' as const,
-  },
-]
+let participantAtlas: THREE.Texture
+let roomPanorama: THREE.Texture
+let architecture: ReturnType<typeof createSeminarRoom>
 
 function hashKey(key: string) {
   let h = 0
@@ -188,16 +130,16 @@ function setLineElement(id: string, element: unknown) {
   else lineElements.delete(id)
 }
 
-// High-detail procedural American walnut PBR maps (albedo + bump + roughness) for photorealistic tabletop
-function createWalnutPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+// Separate colour, relief and roughness maps keep the oak grain matte at grazing angles.
+function createOakMaps(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
   const c = document.createElement('canvas')
   c.width = 1024
   c.height = 1024
   const ctx = c.getContext('2d')!
   const grad = ctx.createLinearGradient(0, 0, 1024, 1024)
-  grad.addColorStop(0, '#6e4e35')
-  grad.addColorStop(0.48, '#5c3f29')
-  grad.addColorStop(1, '#4a3220')
+  grad.addColorStop(0, '#c7a780')
+  grad.addColorStop(0.48, '#bb9870')
+  grad.addColorStop(1, '#b4936b')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 1024, 1024)
 
@@ -252,249 +194,14 @@ function createWalnutPBR(): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTex
   return { map, bumpMap, roughnessMap }
 }
 
-// Procedural woven linen rug texture
-function createLinenRugTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 512
-  const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#d7d4ce'
-  ctx.fillRect(0, 0, 512, 512)
-  ctx.fillStyle = 'rgba(90, 86, 80, 0.07)'
-  for (let y = 0; y < 512; y += 4) {
-    ctx.fillRect(0, y, 512, 1)
-  }
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'
-  for (let x = 0; x < 512; x += 4) {
-    ctx.fillRect(x, 0, 1, 512)
-  }
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = THREE.RepeatWrapping
-  tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(3, 3)
-  return tex
-}
-
-// Procedural subtle micro-cement architectural floor texture
-function createMicrocementTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = 512
-  c.height = 512
-  const ctx = c.getContext('2d')!
-  ctx.fillStyle = '#e4e6e8'
-  ctx.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 900; i++) {
-    const x = (i * 73) % 512
-    const y = (i * 197) % 512
-    const r = 12 + (i % 34)
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(200, 204, 208, 0.14)' : 'rgba(250, 251, 252, 0.16)'
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = THREE.RepeatWrapping
-  tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(4, 4)
-  return tex
-}
-
-function createSkyDome(): THREE.Mesh {
-  const geom = new THREE.SphereGeometry(28, 32, 20)
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      topColor: { value: new THREE.Color('#c8d9ec') },
-      midColor: { value: new THREE.Color('#e6ebf1') },
-      bottomColor: { value: new THREE.Color('#ecebe7') },
-    },
-    vertexShader: `
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 topColor;
-      uniform vec3 midColor;
-      uniform vec3 bottomColor;
-      varying vec3 vWorldPos;
-      void main() {
-        float h = normalize(vWorldPos).y;
-        vec3 col = mix(bottomColor, midColor, smoothstep(-0.2, 0.22, h));
-        col = mix(col, topColor, smoothstep(0.2, 0.82, h));
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  })
-  return new THREE.Mesh(geom, mat)
-}
-
-function createRealisticStudio(): THREE.Group {
-  const env = new THREE.Group()
-
-  // Micro-cement architectural floor
-  const floor = new THREE.Mesh(
-    new THREE.CylinderGeometry(12, 12, 0.1, 64),
-    new THREE.MeshStandardMaterial({
-      map: createMicrocementTexture(),
-      roughness: 0.78,
-      metalness: 0.04,
-    }),
-  )
-  floor.position.y = -0.05
-  floor.receiveShadow = true
-  env.add(floor)
-
-  // Woven architectural linen rug
-  const rug = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.25, 3.28, 0.018, 64),
-    new THREE.MeshStandardMaterial({ map: createLinenRugTexture(), roughness: 0.95, metalness: 0 }),
-  )
-  rug.position.y = 0.009
-  rug.receiveShadow = true
-  env.add(rug)
-
-  // Matte architectural plaster curved wall
-  const wall = new THREE.Mesh(
-    new THREE.CylinderGeometry(6.2, 6.2, 5.4, 48, 1, true, Math.PI * 0.45, Math.PI * 1.25),
-    new THREE.MeshStandardMaterial({
-      color: '#ecebe8',
-      roughness: 0.9,
-      metalness: 0.02,
-      side: THREE.BackSide,
-    }),
-  )
-  wall.position.y = 2.6
-  wall.receiveShadow = true
-  env.add(wall)
-
-  // Architectural floor-to-ceiling black steel-framed windows with daylight
-  const daylightMat = new THREE.MeshBasicMaterial({ color: '#f8fbff', transparent: true, opacity: 0.94 })
-  const steelMat = new THREE.MeshStandardMaterial({ color: '#2b2e33', roughness: 0.35, metalness: 0.72 })
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: '#ffffff',
-    transparent: true,
-    opacity: 0.055,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-
-  for (const ang of [-2.76, -2.2]) {
-    const winGroup = new THREE.Group()
-    const r = 6.06
-    winGroup.position.set(Math.sin(ang) * r, 2.35, Math.cos(ang) * r)
-    winGroup.lookAt(0, 2.35, 0)
-
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 3.5), daylightMat)
-    winGroup.add(pane)
-
-    // Slim architectural steel frame & mullions
-    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.54, 0.07), steelMat)
-    leftBar.position.x = -0.71
-    winGroup.add(leftBar)
-    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.54, 0.07), steelMat)
-    rightBar.position.x = 0.71
-    winGroup.add(rightBar)
-    const centerBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 3.5, 0.05), steelMat)
-    winGroup.add(centerBar)
-    for (const ty of [-0.55, 0.65, 1.75]) {
-      const hBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.035, 0.06), steelMat)
-      hBar.position.y = ty
-      winGroup.add(hBar)
-    }
-
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 5.2), beamMat)
-    beam.position.set(0.15, -0.7, 2.4)
-    beam.rotation.x = -Math.PI * 0.34
-    winGroup.add(beam)
-
-    env.add(winGroup)
-  }
-
-  // Modern walnut & matte-black steel bookshelf
-  const shelfGroup = new THREE.Group()
-  const shelfAng = 2.66
-  shelfGroup.position.set(Math.sin(shelfAng) * 5.45, 0, Math.cos(shelfAng) * 5.45)
-  shelfGroup.lookAt(0, 0, 0)
-  const shelfWalnut = new THREE.MeshStandardMaterial({ color: '#6b4f3a', roughness: 0.56 })
-  for (const sx of [-0.96, 0, 0.96]) {
-    const upright = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.55, 0.34), steelMat)
-    upright.position.set(sx, 1.28, 0)
-    shelfGroup.add(upright)
-  }
-  const bookTones = ['#394859', '#6e5c4f', '#4b5c55', '#8c867e', '#2c333d', '#a59d91']
-  for (let row = 0; row < 4; row++) {
-    const y = 0.48 + row * 0.56
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.036, 0.36), shelfWalnut)
-    plank.position.set(0, y, 0)
-    plank.castShadow = true
-    shelfGroup.add(plank)
-    for (let b = 0; b < 8; b++) {
-      if ((row + b) % 5 === 0) continue
-      const bh = 0.24 + ((row * 3 + b * 2) % 4) * 0.032
-      const book = new THREE.Mesh(
-        new THREE.BoxGeometry(0.045 + (b % 2) * 0.02, bh, 0.21),
-        new THREE.MeshStandardMaterial({ color: bookTones[(row * 5 + b) % bookTones.length], roughness: 0.78 }),
-      )
-      book.position.set(-0.78 + b * 0.21, y + 0.018 + bh / 2, 0.03)
-      shelfGroup.add(book)
-    }
-  }
-  env.add(shelfGroup)
-
-  // Realistic minimalist architectural planter (ceramic cylinder + slender stems + angled flat leaves, no cartoon balls)
-  const planterMat = new THREE.MeshStandardMaterial({ color: '#dcd9d2', roughness: 0.72 })
-  const stemMat = new THREE.MeshStandardMaterial({ color: '#4d4136', roughness: 0.85 })
-  const foliageMat = new THREE.MeshStandardMaterial({ color: '#3f5e4d', roughness: 0.58, side: THREE.DoubleSide })
-  for (const [px, pz, s] of [[-3.75, -3.55, 1.0], [3.65, -3.5, 0.9]] as const) {
-    const plant = new THREE.Group()
-    plant.position.set(px, 0, pz)
-    plant.scale.setScalar(s)
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.23, 0.46, 28), planterMat)
-    pot.position.y = 0.23
-    pot.castShadow = true
-    plant.add(pot)
-
-    const branches: [number, number, number, number][] = [
-      [0, 1.28, 0.02, 0.1],
-      [-0.12, 1.05, 0.08, -0.35],
-      [0.14, 1.12, -0.06, 0.32],
-    ]
-    branches.forEach(([bx, bh, bz, tilt], idx) => {
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, bh - 0.35, 8), stemMat)
-      stem.position.set(bx * 0.5, 0.38 + (bh - 0.35) / 2, bz * 0.5)
-      stem.rotation.z = tilt * 0.45
-      plant.add(stem)
-      for (let l = 0; l < 4; l++) {
-        const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.14, 10), foliageMat)
-        leaf.scale.set(0.68, 1.35, 1)
-        const a = idx * 2.1 + l * 1.55
-        leaf.position.set(bx + Math.cos(a) * 0.14, bh - 0.14 + (l % 2) * 0.14, bz + Math.sin(a) * 0.14)
-        leaf.rotation.set(-0.65 + (l % 3) * 0.2, a, 0.25)
-        leaf.castShadow = true
-        plant.add(leaf)
-      }
-    })
-    env.add(plant)
-  }
-
-  return env
-}
-
 function createRealisticTable(): THREE.Group {
   const group = new THREE.Group()
-  const walnut = createWalnutPBR()
+  const oak = createOakMaps()
   const topMat = new THREE.MeshPhysicalMaterial({
-    map: walnut.map,
-    bumpMap: walnut.bumpMap,
+    map: oak.map,
+    bumpMap: oak.bumpMap,
     bumpScale: 0.0012,
-    roughnessMap: walnut.roughnessMap,
+    roughnessMap: oak.roughnessMap,
     roughness: 0.42,
     metalness: 0.04,
     clearcoat: 0.16,
@@ -502,15 +209,15 @@ function createRealisticTable(): THREE.Group {
     envMapIntensity: 1.15,
   })
   const metalBaseMat = new THREE.MeshPhysicalMaterial({
-    color: '#282c33',
+    color: '#6b6863',
     roughness: 0.28,
-    metalness: 0.88,
+    metalness: 0.42,
     clearcoat: 0.2,
     envMapIntensity: 1.3,
   })
 
-  // Walnut round conference table (refined chamfered edge)
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.99, 0.982, 0.038, 72), topMat)
+  // Light oak veneer with a softly bevelled edge.
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.73, 0.038, 72), topMat)
   top.position.y = 0.764
   top.castShadow = true
   top.receiveShadow = true
@@ -532,24 +239,25 @@ function createRealisticTable(): THREE.Group {
 
 // Realistic adult human proportions (non-cartoon: natural head-to-shoulder ratio, tailored silhouette, ergonomic chair)
 function createRealisticPerson(role: RoleSnapshot, index: number, total: number): CharacterRig {
-  // Keep one place open for the viewer as participants join the table.
-  const angle = ((index + 1) / (total + 1)) * Math.PI * 2
-  const seatRadius = 1.26
+  const span = Math.min(Math.PI * 1.57, Math.max(1.5, (total - 1) * 1.38))
+  const angle = Math.PI + (total === 1 ? 0 : (0.5 - index / (total - 1)) * span)
+  const seatRadius = .975
   const seatPos = new THREE.Vector3(Math.sin(angle) * seatRadius, 0, Math.cos(angle) * seatRadius)
-  const baseRotY = Math.atan2(-seatPos.x, -seatPos.z)
+  const baseRotY = Math.atan2(-seatPos.x, 0.22 - seatPos.z)
 
   const group = new THREE.Group()
   group.position.copy(seatPos)
   group.rotation.y = baseRotY
   group.userData = { roleId: role.id }
 
-  const palette = role.type === 'student'
-    ? STUDENT_WARDROBE
-    : TEACHER_WARDROBES[hashKey(role.id) % TEACHER_WARDROBES.length]
+  const portrait: Portrait = role.type === 'student' ? 0
+    : ['res','teacher-research','T05_research'].includes(role.id) ? 1
+    : ['eng','teacher-engineering','T03_exam'].includes(role.id) ? 2
+    : hashKey(role.id) % 2 ? 2 : 1
 
   // --- Modern Ergonomic Leather & Brushed Steel Conference Chair ---
   const metalMat = new THREE.MeshStandardMaterial({ color: '#32363d', roughness: 0.32, metalness: 0.78 })
-  const leatherMat = new THREE.MeshStandardMaterial({ color: '#d8d5cf', roughness: 0.62, metalness: 0.04 })
+  const leatherMat = new THREE.MeshStandardMaterial({ color: '#64737e', roughness: 0.94, metalness: 0 })
   const chair = new THREE.Group()
   chair.position.z = -0.14
 
@@ -572,207 +280,10 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
   }
   group.add(chair)
 
-  // --- Seated Lower Body (Realistic Adult Proportions) ---
-  const pantsMat = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.82 })
-  const shoeMat = new THREE.MeshStandardMaterial({ color: '#272a30', roughness: 0.45 })
-  for (const side of [-1, 1]) {
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.34, 8, 14), pantsMat)
-    thigh.rotation.x = Math.PI / 2
-    thigh.position.set(side * 0.115, 0.55, 0.06)
-    group.add(thigh)
+  group.add(createSeatedLeg(-1, portrait === 0), createSeatedLeg(1, portrait === 0))
 
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.38, 8, 14), pantsMat)
-    shin.position.set(side * 0.115, 0.28, 0.25)
-    group.add(shin)
-
-    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.095, 0.062, 0.2, 3, 0.022), shoeMat)
-    shoe.position.set(side * 0.115, 0.04, 0.31)
-    group.add(shoe)
-  }
-
-  // --- Realistic Tailored Upper Torso ---
-  const torso = new THREE.Group()
-  torso.position.set(0, 0.54, -0.055)
-  group.add(torso)
-
-  const outerMat = new THREE.MeshPhysicalMaterial({
-    color: palette.outer,
-    roughness: 0.78,
-    metalness: 0.02,
-    sheen: 0.45,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color('#e6ebf2'),
-  })
-  const innerMat = new THREE.MeshStandardMaterial({ color: palette.inner, roughness: 0.82 })
-  const skinMat = new THREE.MeshPhysicalMaterial({
-    color: palette.skin,
-    roughness: 0.48,
-    metalness: 0.0,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.48,
-    sheen: 0.18,
-    sheenColor: new THREE.Color('#ffdcc8'),
-  })
-
-  // Natural structured chest & shoulders
-  const chest = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.52, 0.23, 5, 0.09), outerMat)
-  chest.position.y = 0.29
-  chest.castShadow = true
-  torso.add(chest)
-
-  // Subtle shirt V-neck insert
-  const shirtPanel = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.24, 4), innerMat)
-  shirtPanel.rotation.x = Math.PI
-  shirtPanel.rotation.y = Math.PI / 4
-  shirtPanel.position.set(0, 0.44, 0.088)
-  torso.add(shirtPanel)
-
-  // Realistic slender neck
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.14, 16), skinMat)
-  neck.position.y = 0.6
-  torso.add(neck)
-
-  // --- Realistic Adult Head (Natural 1:3 Head-to-Shoulder Proportion, Subtle Features) ---
-  const head = new THREE.Group()
-  head.position.set(0, 0.78, 0.01)
-  torso.add(head)
-
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.142, 28, 24), skinMat)
-  cranium.scale.set(0.86, 1.08, 0.94)
-  cranium.castShadow = true
-  head.add(cranium)
-
-  // Defined subtle jawline
-  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.102, 18, 14), skinMat)
-  jaw.scale.set(0.84, 0.78, 0.85)
-  jaw.position.set(0, -0.075, 0.028)
-  head.add(jaw)
-
-  // Realistic ears
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), skinMat)
-    ear.scale.set(0.45, 1.15, 0.72)
-    ear.position.set(side * 0.122, -0.008, -0.01)
-    head.add(ear)
-  }
-
-  // Sculpted nose bridge
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.052, 8), skinMat)
-  nose.rotation.x = Math.PI * 0.16
-  nose.position.set(0, -0.014, 0.132)
-  head.add(nose)
-
-  // Natural understated realistic eyes with physical corneal gloss
-  const eyeMat = new THREE.MeshPhysicalMaterial({
-    color: '#1b1614',
-    roughness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-  })
-  function buildRealisticEye(side: number): THREE.Mesh {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), eyeMat)
-    eye.scale.set(1.15, 0.88, 0.55)
-    eye.position.set(side * 0.046, 0.016, 0.124)
-    head.add(eye)
-    return eye
-  }
-  const leftEye = buildRealisticEye(-1)
-  const rightEye = buildRealisticEye(1)
-
-  // Natural eyebrows
-  const browMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.8 })
-  const leftBrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0055, 0.032, 4, 8), browMat)
-  leftBrow.rotation.z = Math.PI / 2 - 0.05
-  leftBrow.position.set(-0.046, 0.048, 0.124)
-  head.add(leftBrow)
-
-  const rightBrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0055, 0.032, 4, 8), browMat)
-  rightBrow.rotation.z = Math.PI / 2 + 0.05
-  rightBrow.position.set(0.046, 0.048, 0.124)
-  head.add(rightBrow)
-
-  // Subtle realistic mouth
-  const mouth = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.0075, 0.028, 4, 8),
-    new THREE.MeshStandardMaterial({ color: '#a86b60', roughness: 0.65 }),
-  )
-  mouth.rotation.z = Math.PI / 2
-  mouth.position.set(0, -0.068, 0.118)
-  head.add(mouth)
-
-  // Clean natural sculpted hairstyle
-  const hairMat = new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.68 })
-  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat)
-  hairTop.scale.set(0.88, 1.06, 0.96)
-  hairTop.position.set(0, 0.016, -0.014)
-  hairTop.rotation.x = -0.24
-  hairTop.castShadow = true
-  head.add(hairTop)
-
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.138, 18, 14), hairMat)
-  hairBack.scale.set(0.88, 0.92, 0.65)
-  hairBack.position.set(0, -0.01, -0.06)
-  head.add(hairBack)
-
-  if (palette.hairStyle === 'bob') {
-    for (const side of [-1, 1]) {
-      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.18, 8, 12), hairMat)
-      lock.position.set(side * 0.118, -0.05, -0.032)
-      lock.rotation.z = side * 0.1
-      head.add(lock)
-    }
-  } else if (palette.hairStyle === 'parted') {
-    const sweep = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 10), hairMat)
-    sweep.scale.set(1.4, 0.42, 0.85)
-    sweep.position.set(-0.032, 0.128, 0.056)
-    sweep.rotation.z = 0.2
-    head.add(sweep)
-  }
-
-  // Thin realistic metal eyeglasses
-  if (palette.glasses) {
-    const rimMat = new THREE.MeshStandardMaterial({ color: '#2b2d32', metalness: 0.78, roughness: 0.22 })
-    for (const side of [-1, 1]) {
-      const lensRim = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0035, 8, 24), rimMat)
-      lensRim.position.set(side * 0.046, 0.015, 0.138)
-      head.add(lensRim)
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.004, 0.004), rimMat)
-    bridge.position.set(0, 0.02, 0.14)
-    head.add(bridge)
-  }
-
-  // --- Articulated Realistic Arms + Forearms ---
-  function buildArm(side: number) {
-    const shoulder = new THREE.Group()
-    shoulder.position.set(side * 0.25, 0.49, 0.01)
-    torso.add(shoulder)
-
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.24, 8, 12), outerMat)
-    upper.position.y = -0.13
-    upper.castShadow = true
-    shoulder.add(upper)
-
-    const forearm = new THREE.Group()
-    forearm.position.set(0, -0.26, 0)
-    shoulder.add(forearm)
-
-    const lower = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.23, 8, 12), outerMat)
-    lower.position.set(0, -0.11, 0.05)
-    lower.rotation.x = -0.68
-    lower.castShadow = true
-    forearm.add(lower)
-
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), skinMat)
-    hand.scale.set(0.85, 0.65, 1.25)
-    hand.position.set(0, -0.19, 0.18)
-    forearm.add(hand)
-
-    return { shoulder, forearm }
-  }
-
-  const leftLimb = buildArm(-1)
-  const rightLimb = buildArm(1)
+  const body = createUpperBody(portrait, participantAtlas)
+  group.add(body.torso)
 
   // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
   if (role.type === 'teacher' && index % 2 === 0) {
@@ -832,17 +343,7 @@ function createRealisticPerson(role: RoleSnapshot, index: number, total: number)
     group,
     seatPos,
     baseRotY,
-    torso,
-    head,
-    leftEye,
-    rightEye,
-    leftBrow,
-    rightBrow,
-    mouth,
-    leftArm: leftLimb.shoulder,
-    rightArm: rightLimb.shoulder,
-    leftForearm: leftLimb.forearm,
-    rightForearm: rightLimb.forearm,
+    ...body,
     phase: index * 1.45,
     enteredAt: performance.now(),
     blinkTimer: 2 + (index % 3) * 1.1,
@@ -855,7 +356,14 @@ function disposeObject(root: THREE.Object3D) {
     if (obj instanceof THREE.Mesh) {
       obj.geometry.dispose()
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-      mats.forEach((m) => m.dispose())
+      for (const material of mats) {
+        if (material instanceof THREE.MeshStandardMaterial) {
+          for (const texture of [material.map, material.bumpMap, material.roughnessMap]) {
+            if (texture && texture !== participantAtlas) texture.dispose()
+          }
+        }
+        material.dispose()
+      }
     }
   })
 }
@@ -882,14 +390,12 @@ function currentAzimuth() {
 function cameraPresetForMode(mode: StageCameraMode) {
   const aspect = camera?.aspect || 0.5
   const fov = 46
-  const halfWidth = mode === 'student-third-person' ? 1.1 : 1.58
-  const radius = Math.max(3.5, halfWidth / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect) + 0.25)
+  const halfWidth = mode === 'student-third-person' ? .78 : 1.10
+  const radius = Math.max(2.25, halfWidth / (Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect) + 0.25)
   if (mode === 'student-third-person') {
-    const studentIndex = props.roles.findIndex(role => role.type === 'student')
-    const seatAngle = (Math.max(0, studentIndex) + 1) * Math.PI * 2 / (props.roles.length + 1)
-    return { azimuth: seatAngle + 0.58, radius, y: 1.68, targetY: 1.02, fov }
+    return { azimuth: -0.28, radius, y: 1.49, targetY: 1.04, fov }
   }
-  return { azimuth: 0, radius, y: 1.65, targetY: 1.02, fov }
+  return { azimuth: 0, radius, y: 1.49, targetY: 1.02, fov }
 }
 
 function startCameraTransition(duration = 1050, isIntro = false) {
@@ -1111,9 +617,8 @@ function animate(time: number) {
     const p = tSec + rig.phase
 
     const blinkCycle = (tSec + rig.blinkTimer) % 4.3
-    const blinkScale = blinkCycle > 4.12 ? Math.max(0.12, Math.abs(Math.cos((blinkCycle - 4.12) * 17))) : 0.88
-    rig.leftEye.scale.y = blinkScale
-    rig.rightEye.scale.y = blinkScale
+    const expression = rig.face.morphTargetInfluences!
+    expression[0] = blinkCycle > 4.1 ? Math.sin((blinkCycle - 4.1) / 0.2 * Math.PI) : 0
 
     // Two-person natural eye contact
     let targetYaw = 0
@@ -1199,13 +704,13 @@ function animate(time: number) {
     rig.rightArm.rotation.x += (rArmX - rig.rightArm.rotation.x) * 0.14
     rig.leftArm.rotation.z += (lArmZ - rig.leftArm.rotation.z) * 0.14
     rig.rightArm.rotation.z += (rArmZ - rig.rightArm.rotation.z) * 0.14
-    rig.mouth.scale.y += (mouthScaleY - rig.mouth.scale.y) * 0.24
-    if (emotion === 'curious' || emotion === 'inspired') browLift += 0.003
-    rig.leftBrow.position.y = 0.048 + browLift
-    rig.rightBrow.position.y = 0.048 + browLift
+    expression[1] = action === 'speaking' ? Math.min(1, mouthScaleY - .65) : 0
+    expression[2] = browLift * 70 + (emotion === 'curious' || emotion === 'inspired' ? .2 : 0)
 
   }
 
+  architecture.partition.visible = camera.position.z > -2.5
+  architecture.ceiling.visible = camera.position.y < 2.9
   renderer.render(scene, camera)
   updateLabels()
 }
@@ -1256,8 +761,17 @@ onMounted(() => {
   const height = host.value.clientHeight || 844
 
   scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2('#e9edf2', 0.024)
-  scene.add(createSkyDome())
+  const loader = new THREE.TextureLoader()
+  participantAtlas = loader.load(participantsURL)
+  participantAtlas.colorSpace = THREE.SRGBColorSpace
+  roomPanorama = loader.load(roomURL)
+  roomPanorama.colorSpace = THREE.SRGBColorSpace
+  roomPanorama.mapping = THREE.EquirectangularReflectionMapping
+  scene.background = roomPanorama
+  scene.backgroundRotation.y = 0.77
+  scene.environment = roomPanorama
+  scene.environmentRotation.copy(scene.backgroundRotation)
+  scene.environmentIntensity = .42
 
   camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 60)
   const preset = cameraPresetForMode(props.cameraMode)
@@ -1267,23 +781,16 @@ onMounted(() => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setSize(width, height)
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.06
+  renderer.toneMappingExposure = 0.88
   host.value.appendChild(renderer.domElement)
-
-  // Photorealistic studio environment reflections (IBL via PMREMGenerator + RoomEnvironment)
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  const roomEnv = new RoomEnvironment()
-  scene.environment = pmrem.fromScene(roomEnv, 0.04).texture
-  roomEnv.dispose()
-  pmrem.dispose()
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   controls.enablePan = false
-  controls.minDistance = 3.4
+  controls.minDistance = 1.85
   controls.maxDistance = 9.2
   controls.minPolarAngle = 0.35
   controls.maxPolarAngle = Math.PI / 2 - 0.1
@@ -1291,13 +798,14 @@ onMounted(() => {
   controls.update()
 
   // Natural Architectural Daylight Studio Lighting
-  const hemi = new THREE.HemisphereLight('#eef4fc', '#d9d3c9', 1.12)
+  const hemi = new THREE.HemisphereLight('#eef4fc', '#c6b9a8', 0.85)
   scene.add(hemi)
 
-  const windowSun = new THREE.DirectionalLight('#fffaf2', 1.75)
+  const windowSun = new THREE.DirectionalLight('#fff8ee', 1.75)
   windowSun.position.set(-5.4, 8.2, 4.4)
   windowSun.castShadow = true
-  windowSun.shadow.mapSize.set(2048, 2048)
+  windowSun.shadow.mapSize.set(1024, 1024)
+  windowSun.shadow.radius = 3
   windowSun.shadow.camera.near = 1
   windowSun.shadow.camera.far = 24
   windowSun.shadow.camera.left = -6
@@ -1315,7 +823,8 @@ onMounted(() => {
   tableBounce.position.set(0, 1.8, 0)
   scene.add(tableBounce)
 
-  scene.add(createRealisticStudio())
+  architecture = createSeminarRoom(roomPanorama)
+  scene.add(architecture.room)
   scene.add(createRealisticTable())
 
   peopleGroup = new THREE.Group()
@@ -1359,6 +868,8 @@ onUnmounted(() => {
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
     renderer.domElement.removeEventListener('pointermove', onPointerMove)
     disposeObject(scene)
+    participantAtlas.dispose()
+    roomPanorama.dispose()
     renderer.dispose()
     renderer.domElement.remove()
   }
