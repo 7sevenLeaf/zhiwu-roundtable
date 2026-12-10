@@ -21,6 +21,7 @@ export interface EnvelopeNote {
 }
 
 const props = withDefaults(defineProps<{
+  titleId?: string
   meta?: string[]
   title?: string
   titleAccent?: string
@@ -43,9 +44,10 @@ const props = withDefaults(defineProps<{
   grain?: number
   defaultOpen?: boolean
 }>(), {
+  titleId: 'result-title',
   meta: () => ['智晤圆桌', '访谈结案', '行动建议'],
   title: '访谈',
-  titleAccent: '结案',
+  titleAccent: '结果',
   tapes: () => ['愿每一次讨论', '都照亮你的下一步'],
   summaryLabel: '本次议题',
   summaryValue: '',
@@ -63,7 +65,7 @@ const props = withDefaults(defineProps<{
     text: '先挑出最容易落地的一小步去试水，有新进展时，随时再回来开下一场圆桌。',
     cta: '导出完整记录',
   }),
-  height: '560px',
+  height: '440px',
   paper: '#ffffff',
   ink: '#0d1115',
   bodyInk: '#eef0f3',
@@ -658,7 +660,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <footer
+  <section
     ref="rootRef"
     class="stt"
     :class="{ 'is-in': seen, 'is-open': open, 'is-signed': signed }"
@@ -681,7 +683,7 @@ onUnmounted(() => {
           </div>
 
           <div class="stt-head">
-            <h2 class="stt-title">
+            <h1 :id="titleId" class="stt-title">
               <span class="stt-sr">{{ title }}{{ titleAccent }}</span>
               <span aria-hidden="true">
                 <span
@@ -699,7 +701,7 @@ onUnmounted(() => {
                   >{{ ch }}</span>
                 </em>
               </span>
-            </h2>
+            </h1>
 
             <p v-if="tapes.length" class="stt-tapes">
               <span
@@ -905,5 +907,5 @@ onUnmounted(() => {
         @pointercancel="onCordUp"
       />
     </svg>
-  </footer>
+  </section>
 </template>

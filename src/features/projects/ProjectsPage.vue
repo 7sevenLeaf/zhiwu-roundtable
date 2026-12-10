@@ -233,7 +233,10 @@ onMounted(() => {
         v-for="{ project, meta } in enrichedProjects"
         :key="projectKey(project)"
         class="project-row"
-        :class="{ 'is-running-glow': meta.isFlowing }"
+        :class="{
+          'is-running-glow': meta.isFlowing,
+          'is-menu-open': openMenuKey === projectKey(project),
+        }"
       >
         <span v-if="meta.isFlowing" class="project-orbit-glow" aria-hidden="true" />
         <div v-if="editingKey === projectKey(project)" class="project-row-rename">
