@@ -6,6 +6,7 @@ import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import HighlightText from '../../components/HighlightText.vue'
+import StringTieEnvelope from '../../components/StringTieEnvelope.vue'
 import type { Evidence, SessionResult } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
@@ -278,6 +279,26 @@ async function exportResult() {
         <p v-if="mode === 'live' && !online" class="meta-text" role="status">联网后可导出</p>
         <p v-if="exportMessage" class="meta-text" role="status">{{ exportMessage }}</p>
       </section>
+
+      <StringTieEnvelope
+        class="result-envelope-footer"
+        :meta="['智晤圆桌', `${snapshot.turns.length} 轮讨论`, '访谈结案']"
+        title="访谈"
+        title-accent="结案"
+        :tapes="['愿每一次圆桌交流', '都照亮你的下一步']"
+        summary-label="本次议题"
+        :summary-value="snapshot.config.goal"
+        teachers-label="参与导师"
+        :teachers-value="teachers.map((t) => t.name).join(' · ')"
+        :note="{
+          kicker: '给你的结案小纸条',
+          text: result.openQuestions[0] || '先挑出最容易验证的一小步去做，有新进展时，随时回来开启下一场圆桌。',
+          cta: exporting ? '正在导出…' : '导出完整记录',
+        }"
+        @export="exportResult"
+        @new-session="router.push({ name: 'setup' })"
+        @back="router.push({ name: 'interview', params: { mode, id } })"
+      />
 
       <EvidenceDialog ref="evidenceDialog" />
     </template>
