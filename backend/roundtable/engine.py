@@ -103,6 +103,7 @@ class Embedder:
     def __init__(self, model_id: str = EMBED_ID):
         self.model_id = model_id
         self.ok = False
+        self._lock = threading.Lock()
         try:
             import torch
             from huggingface_hub import snapshot_download
@@ -124,7 +125,7 @@ class Embedder:
         if not self.ok:
             return np.stack([self._bigram(t) for t in texts])
         torch = self.torch
-        with torch.inference_mode():
+        with self._lock, torch.inference_mode():
             enc = self.tok([prefix + t for t in texts], padding=True, truncation=True,
                            max_length=512, return_tensors="pt").to(self.device)
             out = self.mod(**enc).last_hidden_state
@@ -505,6 +506,9 @@ _ECHO = re.compile(
 
 
 def clean_reply(text: str, persona: Persona | None, limit: int = 160) -> str:
+    from collab_mas.models.openai_compat import strip_thinking_tags
+
+    text = strip_thinking_tags(text or "")
     text = text.strip().strip('"“”')
     text = _ROLE_PREFIX.sub("", text, count=1)
     # 小模型偶尔会替别的老师/学生续写，截断到第一处“XX老师：”或“学生：”
@@ -526,7 +530,7 @@ def clean_reply(text: str, persona: Persona | None, limit: int = 160) -> str:
 
 
 class RoundtableEngine:
-    def __init__(self, personas_path: Path = ROOT / "personas.json"):
+    def __init__(self, personas_path: Path = ROOT / "personas.json", llm_provider: object | None = None):
         self.personas = [Persona(**p) for p in json.loads(personas_path.read_text(encoding="utf-8"))]
         self.by_id = {p.id: p for p in self.personas}
         self.domain_keywords = sorted({k for p in self.personas for k in p.keywords} | {
@@ -540,7 +544,7 @@ class RoundtableEngine:
         self.supervisor = Supervisor(self.embedder, np.vstack([self.persona_vecs, self.evidence_vecs])
                                      if len(self.evidence_vecs) else self.persona_vecs)
         self.memory_bot = MemoryBot()
-        self._llm = None
+        self._llm = llm_provider
 
     # ---- 资源 ---------------------------------------------------------------
 
@@ -576,19 +580,55 @@ class RoundtableEngine:
     @property
     def llm(self):
         if self._llm is None:
-            from collab_mas.models.local_hf_provider import LocalHFProvider
+            with _GEN_LOCK:
+                if self._llm is None:
+                    from collab_mas.models.registry import build_local_qwen_provider, is_server_mode
 
-            self._llm = LocalHFProvider(name="roundtable", model_id=MODEL_ID, default_temperature=0.0,
-                                        default_max_new_tokens=MAX_REPLY_TOKENS,
-                                        local_files_only=_local_files_only())
-            self._llm._ensure_loaded()
+                    if is_server_mode():
+                        self._llm = build_local_qwen_provider(name="roundtable_qwen4")
+                    else:
+                        from collab_mas.models.local_hf_provider import LocalHFProvider
+
+                        self._llm = LocalHFProvider(name="roundtable", model_id=MODEL_ID, default_temperature=0.0,
+                                                    default_max_new_tokens=MAX_REPLY_TOKENS,
+                                                    local_files_only=_local_files_only())
+                        self._llm._ensure_loaded()
         return self._llm
+
+    def _is_local_hf_provider(self) -> bool:
+        from collab_mas.models.local_hf_provider import LocalHFProvider
+
+        return isinstance(self.llm, LocalHFProvider)
+
+    def _build_api_anti_echo_system(
+        self,
+        system: str,
+        avoid_texts: list[str],
+        protect_text: str,
+        prefill: str,
+    ) -> str:
+        """OpenAI-compatible 反复读与防幻觉约束（保留 CAMEL 角色锁定与 PERSONA_PREFIX，不依赖 PyTorch logits）。"""
+        extras: list[str] = []
+        if prefill:
+            extras.append(f"请直接以「{prefill}」作为自然开场展开观点，不要重复开场短语，也不要输出思考标签。")
+        if avoid_texts:
+            snippets = [t.strip().replace("\n", "")[:36] for t in avoid_texts[-3:] if t and t.strip()]
+            if snippets:
+                extras.append("以下为其他老师已表达过的切入点，禁止复述其句式或结论，请给出差异化补充：" + " / ".join(snippets))
+        banned_schools = [sc for sc in HALLU_SCHOOLS if sc not in protect_text and sc[:-2] not in protect_text]
+        if banned_schools:
+            extras.append("学生未主动提及具体高校名称，严禁编造或点名任何具体大学名。")
+        extras.append("禁止使用客套套话：" + "、".join(CLICHES[:5]) + "。")
+        return system + "\n" + "\n".join(extras)
 
     def generate(self, system: str, user: str, max_new_tokens: int = MAX_REPLY_TOKENS,
                  temperature: float = 0.0) -> tuple[str, float]:
-        with _GEN_LOCK:
-            r = self.llm.generate([{"role": "system", "content": system}, {"role": "user", "content": user}],
-                                  max_new_tokens=max_new_tokens, temperature=temperature, top_p=0.9)
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        if self._is_local_hf_provider():
+            with _GEN_LOCK:
+                r = self.llm.generate(messages, max_new_tokens=max_new_tokens, temperature=temperature, top_p=0.9)
+        else:
+            r = self.llm.generate(messages, max_new_tokens=max_new_tokens, temperature=temperature, top_p=0.9)
         return r.text, r.confidence
 
     def _anti_echo_ids(self, avoid_texts: list[str], protect_text: str) -> tuple[list[int], list[int]]:
@@ -623,10 +663,30 @@ class RoundtableEngine:
         max_new_tokens: int = MAX_REPLY_TOKENS,
         temperature: float = 0.45,
     ) -> tuple[str, float]:
-        """本地小模型反复读解码：Assistant 专长起手式（Prefill）+ Logits 层抑制前位老师已用实词与套话。
-        当 generate 被测试 mock 时自动退回 self.generate。"""
+        """本地/服务端反复读解码：
+        - 测试 mock `generate` 时直接走 self.generate；
+        - 注入 OpenAICompatProvider（如本地量化 Qwen4 llama-server）时走 prompt 级反 echo + presence/frequency penalty，
+          完全不触碰 PyTorch `_tok`/`_mod`；
+        - 本地 LocalHFProvider 时保留原 Assistant Prefill + AntiEchoProcessor logits 抑制路径。"""
         if type(self).generate is not RoundtableEngine.generate or "generate" in self.__dict__:
             return self.generate(system, user, max_new_tokens=max_new_tokens, temperature=temperature)
+        if not self._is_local_hf_provider():
+            guided_system = self._build_api_anti_echo_system(system, avoid_texts, protect_text, prefill)
+            presence_penalty = min(1.0, round(0.2 + 0.15 * max(0.0, echo_penalty), 3)) if echo_penalty > 0 else 0.0
+            frequency_penalty = min(0.8, round(0.15 + 0.12 * max(0.0, echo_penalty), 3)) if echo_penalty > 0 else 0.0
+            r = self.llm.generate(
+                [{"role": "system", "content": guided_system}, {"role": "user", "content": user}],
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+                top_p=0.90,
+                presence_penalty=presence_penalty,
+                frequency_penalty=frequency_penalty,
+            )
+            text = (r.text or "").strip()
+            if prefill and text and not text.startswith(prefill[:6]) and len(text) + len(prefill) <= 150:
+                if not re.match(r"^(?:从|补充一点|针对|关于)", text):
+                    text = prefill + text
+            return text, max(0.0, min(1.0, float(r.confidence)))
         import torch
         import torch.nn.functional as F
         from transformers import LogitsProcessor, LogitsProcessorList
@@ -697,9 +757,15 @@ class RoundtableEngine:
         temperature: float = 0.0,
     ) -> tuple[str, float]:
         """CAD (Shi et al., NAACL 2024): (1 + α)·logit(y|c, x) − α·logit(y|x)，增强上下文忠实度。
-        对 EOS token 保留原始 logit 避免截断；当 α<=0 或 generate 被测试 mock 时自动退回常规解码。"""
+        对 EOS token 保留原始 logit 避免截断；当 α<=0、generate 被测试 mock 或使用 OpenAI-compatible 远程/本地服务时自动退回上下文忠实解码。"""
         if alpha <= 0.0 or type(self).generate is not RoundtableEngine.generate or "generate" in self.__dict__:
             return self.generate(system, user_with_ctx, max_new_tokens=max_new_tokens, temperature=temperature)
+        if not self._is_local_hf_provider():
+            faithful_system = (
+                system
+                + "\n请严格依据给出的学生背景与参考资料作答，禁止凭空引入上下文之外的院校、分数或数字。"
+            )
+            return self.generate(faithful_system, user_with_ctx, max_new_tokens=max_new_tokens, temperature=temperature)
         import torch
         import torch.nn.functional as F
 

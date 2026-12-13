@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, AngleDown, Refresh, X } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, AngleDown, Refresh, Server, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import StudentAccordion from '../../components/StudentAccordion.vue'
@@ -10,7 +10,7 @@ import { catalogErrors, type Catalog } from '../../domain/catalog'
 import type { InterviewConfig, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { resetHeaderState } from '../../services/headerState'
-import { createLive, getCatalog, liveBaseUrl, LiveError } from '../../services/live'
+import { activeLiveBaseUrl, createLive, getCatalog, LiveError } from '../../services/live'
 import { recordLastRoundtable } from '../../services/onboarding'
 import {
   rankStudentPersonasWithScore,
@@ -20,6 +20,12 @@ import {
   type StudentPersona,
 } from '../../services/personas'
 import { createLocalProject, defaultLocalCatalog, registerLiveProject } from '../../services/projects'
+import {
+  isServerAuthenticated,
+  isServerMode,
+  openServerModeDrawer,
+  serverModeState,
+} from '../../services/serverMode'
 import { configureStage } from '../../services/stageState'
 
 type SetupStep = 'student' | 'teachers' | 'question'
@@ -355,21 +361,76 @@ async function startMeeting() {
   }
 }
 
-watch([step, seatedRoles], syncStage, { deep: true, immediate: true })
+function parseGradeNumber(gradeStr?: string | null): number | null {
+  if (!gradeStr) return null
+  const map: Record<string, number> = { 大一: 1, 大二: 2, 大三: 3, 大四: 4, 研一: 5 }
+  return map[gradeStr] ?? null
+}
 
-onMounted(async () => {
-  resetHeaderState('')
-  syncStage()
+function hydrateFromServerProfile() {
+  const data = serverModeState.profileData
+  if (!data || !isServerAuthenticated.value) return
+  const p = data.profile
+  if (p.major) config.value.major = p.major
+  const g = parseGradeNumber(p.grade)
+  if (g) config.value.grade = g
+  if (typeof p.weekly_hours === 'number' && p.weekly_hours > 0) {
+    config.value.weeklyHours = p.weekly_hours
+  }
+  if (p.experience && !customBackground.value.trim()) {
+    customBackground.value = p.experience
+    config.value.background = p.experience
+  }
+  if (data.goal && !config.value.goal.trim()) {
+    config.value.goal = data.goal
+  }
+}
 
-  if (!liveBaseUrl) return
+async function syncCatalogForMode() {
+  const base = activeLiveBaseUrl()
+  if (!base) {
+    catalog.value = defaultLocalCatalog
+    liveAvailable.value = false
+    selectedTeacherIds.value = selectedTeacherIds.value.filter((id) =>
+      defaultLocalCatalog.roles.some((r) => r.id === id),
+    )
+    syncStage()
+    return
+  }
   try {
     const liveCatalog = await getCatalog()
     catalog.value = liveCatalog
     liveAvailable.value = true
+    selectedTeacherIds.value = selectedTeacherIds.value.filter((id) =>
+      liveCatalog.roles.some((r) => r.id === id),
+    )
     syncStage()
   } catch {
+    catalog.value = defaultLocalCatalog
     liveAvailable.value = false
+    syncStage()
   }
+}
+
+watch([step, seatedRoles], syncStage, { deep: true, immediate: true })
+watch(
+  () => [serverModeState.mode, serverModeState.apiBaseUrl],
+  () => {
+    void syncCatalogForMode()
+  },
+)
+watch(
+  () => serverModeState.profileData,
+  () => {
+    hydrateFromServerProfile()
+  },
+)
+
+onMounted(async () => {
+  resetHeaderState('')
+  syncStage()
+  hydrateFromServerProfile()
+  await syncCatalogForMode()
 })
 </script>
 
@@ -391,15 +452,27 @@ onMounted(async () => {
     <template v-if="step === 'student'">
       <div class="setup-sheet-head">
         <h1 class="setup-sheet-title">选择与你相似的学生画像</h1>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="根据输入刷新推荐画像"
-          title="刷新相似画像"
-          @click="refreshRecommendedPersonas"
-        >
-          <AppIcon :icon="Refresh" />
-        </button>
+        <div class="setup-head-actions">
+          <button
+            type="button"
+            class="mode-pill-btn"
+            :class="{ 'is-server': isServerMode }"
+            aria-label="切换本地模式或服务器模式"
+            @click="openServerModeDrawer"
+          >
+            <AppIcon :icon="Server" />
+            <span>{{ isServerMode ? (liveAvailable ? '服务器·Qwen4' : '服务器') : '本地模式' }}</span>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="根据输入刷新推荐画像"
+            title="刷新相似画像"
+            @click="refreshRecommendedPersonas"
+          >
+            <AppIcon :icon="Refresh" />
+          </button>
+        </div>
       </div>
 
       <div class="student-grid-wrap">
@@ -627,3 +700,32 @@ onMounted(async () => {
     </template>
   </section>
 </template>
+
+<style scoped>
+.setup-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.mode-pill-btn.is-server {
+  border-color: rgba(0, 113, 227, 0.3);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+</style>

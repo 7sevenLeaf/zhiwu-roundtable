@@ -36,6 +36,8 @@ class MentorPersona(BaseModel):
     emotional_baseline: float = Field(default=5.0, ge=0.0, le=10.0)
     # 每位导师绑定 models.yaml 中的 provider；未配置或缺少 API Key 时由注册表回落本地 Qwen。
     provider: str | None = None
+    # Server Mode 绑定本地量化 Qwen4 服务槽位（零 DeepSeek 外呼）。
+    server_provider: str | None = None
 
     @model_validator(mode="after")
     def validate_boundary(self):

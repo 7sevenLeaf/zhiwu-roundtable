@@ -1,0 +1,812 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { computed, reactive } from 'vue'
+
+export type AppRunMode = 'local' | 'server'
+
+export interface ServerUser {
+  id: string
+  username: string
+  displayName: string
+  createdAt?: string | number
+}
+
+export interface ServerModelInfo {
+  provider: string
+  modelId: string
+  baseUrl: string
+  healthy: boolean
+  deepseekDisabled: boolean
+  detail?: string
+}
+
+export interface ServerOrchestratorInfo {
+  available: boolean
+  enabled: boolean
+  topology: string
+  configuredTopology?: string
+  plugins: string[]
+  engine?: string
+}
+
+export interface ServerStorageInfo {
+  backend: string
+  path?: string
+  healthy: boolean
+}
+
+export interface ServerInfo {
+  mode: string
+  contract: string
+  model: ServerModelInfo
+  storage: ServerStorageInfo
+  orchestrator: ServerOrchestratorInfo
+  raw: Record<string, unknown>
+}
+
+export interface ServerStudentProfile {
+  school_tier?: string | null
+  major?: string | null
+  grade?: string | null
+  gpa?: number | null
+  avg_score?: number | null
+  rank_pct?: number | null
+  language_score?: string | null
+  target_region?: string | null
+  target_paths?: string[]
+  budget_note?: string | null
+  key_constraints?: string[]
+  experience?: string | null
+  time_constraint?: string | null
+  weekly_hours?: number | null
+}
+
+export interface LepisArchetypeMatch {
+  persona_id: string
+  synthetic_name: string
+  cluster_name: string
+  match_percentage: number
+  reasons: string[]
+  speaking_style?: string
+  stage_goal?: string
+}
+
+export interface ServerTwinSummary {
+  coverage: number
+  missing_required_slots: string[]
+  goals: string[]
+  milestones: string[]
+  open_questions: string[]
+  streak: number
+  turn_count: number
+  next_actions: string[]
+  recent_memory: Array<{ at?: number; session_id?: string; kind?: string; summary: string }>
+}
+
+export interface ServerProfileResponse {
+  user?: ServerUser
+  profile: ServerStudentProfile
+  goal: string
+  twin: ServerTwinSummary
+  layered_persona?: Record<string, unknown> | null
+  lepis_matches: LepisArchetypeMatch[]
+  m9_isolated: boolean
+}
+
+export interface ServerProjectRecord {
+  id: string
+  mode: 'live' | 'local' | 'replay'
+  title: string
+  pinned?: boolean
+  updatedAt: number
+  config?: Record<string, unknown>
+  liveStatus?: 'queued' | 'running' | 'completed' | 'failed'
+  liveTurns?: number
+  liveMaxTurns?: number
+  liveRoles?: Array<{
+    id: string
+    type: 'student' | 'teacher'
+    name: string
+    expertise: string
+    knowledgeBoundary: string
+  }>
+}
+
+export interface LepisPersonaCard {
+  persona_id: string
+  role: string
+  synthetic_name: string
+  cluster_name?: string
+  highlights?: string[]
+  speaking_style?: string
+  knowledge_boundary?: string[]
+  negative_triggers?: string[]
+}
+
+export interface LepisCatalogResponse {
+  m9_isolated: boolean
+  students: LepisPersonaCard[]
+  teachers: LepisPersonaCard[]
+  roundtable_teachers: Array<{
+    id: string
+    name: string
+    title: string
+    expertise: string
+    boundary: string
+    keywords?: string[]
+  }>
+}
+
+export class ServerModeError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message)
+  }
+}
+
+const MODE_STORAGE_KEY = 'zhiwu:run-mode:v1'
+const BASE_URL_STORAGE_KEY = 'zhiwu:server-base-url:v1'
+const AUTH_STORAGE_KEY = 'zhiwu:server-auth:v1'
+
+interface PersistedAuth {
+  scope: string
+  accessToken: string
+  user: ServerUser
+}
+
+function defaultEnvBaseUrl(): string {
+  const raw = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
+  return normalizeApiBaseUrl(raw) || 'http://127.0.0.1:8000/api/v1'
+}
+
+export function normalizeApiBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '')
+  if (!trimmed) return ''
+  try {
+    const withPath = trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`
+    const url = new URL(withPath)
+    const localHttp =
+      url.protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    const allowedProtocol = url.protocol === 'https:' || localHttp || (import.meta.env.DEV && url.protocol === 'http:')
+    if (!allowedProtocol || url.username || url.password || url.search || url.hash) return ''
+    return url.href.replace(/\/+$/, '')
+  } catch {
+    return ''
+  }
+}
+
+function readStorageString(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStorageString(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Ignore storage quota errors in restricted environments.
+  }
+}
+
+function removeStorageKey(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function loadPersistedAuth(scope: string): PersistedAuth | null {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedAuth>
+    if (
+      parsed &&
+      parsed.scope === scope &&
+      typeof parsed.accessToken === 'string' &&
+      parsed.accessToken.length > 0 &&
+      parsed.user &&
+      typeof parsed.user.username === 'string'
+    ) {
+      return parsed as PersistedAuth
+    }
+  } catch {
+    // Ignore corrupt local auth state.
+  }
+  return null
+}
+
+function detectInitialMode(): AppRunMode {
+  const saved = readStorageString(MODE_STORAGE_KEY)
+  if (saved === 'local' || saved === 'server') return saved
+  const envConfigured = Boolean(normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL ?? ''))
+  return envConfigured ? 'server' : 'local'
+}
+
+function detectInitialBaseUrl(): string {
+  const saved = normalizeApiBaseUrl(readStorageString(BASE_URL_STORAGE_KEY))
+  return saved || defaultEnvBaseUrl()
+}
+
+const initialBaseUrl = detectInitialBaseUrl()
+const initialAuth = loadPersistedAuth(initialBaseUrl)
+
+export const serverModeState = reactive<{
+  mode: AppRunMode
+  apiBaseUrl: string
+  accessToken: string
+  user: ServerUser | null
+  serverInfo: ServerInfo | null
+  profileData: ServerProfileResponse | null
+  lepisCatalog: LepisCatalogResponse | null
+  drawerOpen: boolean
+  loadingInfo: boolean
+  lastError: string
+}>({
+  mode: detectInitialMode(),
+  apiBaseUrl: initialBaseUrl,
+  accessToken: initialAuth?.accessToken ?? '',
+  user: initialAuth?.user ?? null,
+  serverInfo: null,
+  profileData: null,
+  lepisCatalog: null,
+  drawerOpen: false,
+  loadingInfo: false,
+  lastError: '',
+})
+
+export const isServerMode = computed(() => serverModeState.mode === 'server')
+export const isServerAuthenticated = computed(
+  () => serverModeState.mode === 'server' && Boolean(serverModeState.accessToken && serverModeState.user),
+)
+
+export function getActiveServerBaseUrl(): string {
+  if (serverModeState.mode !== 'server') return ''
+  return normalizeApiBaseUrl(serverModeState.apiBaseUrl)
+}
+
+export function getServerAuthToken(): string {
+  if (serverModeState.mode !== 'server') return ''
+  return serverModeState.accessToken
+}
+
+export function openServerModeDrawer(): void {
+  serverModeState.drawerOpen = true
+}
+
+export function closeServerModeDrawer(): void {
+  serverModeState.drawerOpen = false
+}
+
+export function setAppRunMode(mode: AppRunMode): void {
+  serverModeState.mode = mode
+  serverModeState.lastError = ''
+  writeStorageString(MODE_STORAGE_KEY, mode)
+  if (mode === 'server') {
+    const auth = loadPersistedAuth(serverModeState.apiBaseUrl)
+    serverModeState.accessToken = auth?.accessToken ?? ''
+    serverModeState.user = auth?.user ?? null
+  }
+}
+
+export function setServerApiBaseUrl(rawUrl: string): boolean {
+  const normalized = normalizeApiBaseUrl(rawUrl)
+  if (!normalized) return false
+  const changed = normalized !== serverModeState.apiBaseUrl
+  serverModeState.apiBaseUrl = normalized
+  writeStorageString(BASE_URL_STORAGE_KEY, normalized)
+  if (changed) {
+    const auth = loadPersistedAuth(normalized)
+    serverModeState.accessToken = auth?.accessToken ?? ''
+    serverModeState.user = auth?.user ?? null
+    serverModeState.serverInfo = null
+    serverModeState.profileData = null
+    serverModeState.lepisCatalog = null
+  }
+  return true
+}
+
+function persistAuth(accessToken: string, user: ServerUser): void {
+  serverModeState.accessToken = accessToken
+  serverModeState.user = user
+  const record: PersistedAuth = {
+    scope: serverModeState.apiBaseUrl,
+    accessToken,
+    user,
+  }
+  writeStorageString(AUTH_STORAGE_KEY, JSON.stringify(record))
+}
+
+export function clearServerAuth(): void {
+  serverModeState.accessToken = ''
+  serverModeState.user = null
+  serverModeState.profileData = null
+  removeStorageKey(AUTH_STORAGE_KEY)
+}
+
+async function serverRequest<T = Record<string, unknown>>(
+  path: string,
+  {
+    method = 'GET',
+    data,
+    requireAuth = false,
+    timeoutMs = 10000,
+  }: {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+    data?: unknown
+    requireAuth?: boolean
+    timeoutMs?: number
+  } = {},
+): Promise<T> {
+  const base = normalizeApiBaseUrl(serverModeState.apiBaseUrl)
+  if (!base) throw new ServerModeError('请填写有效的服务器地址（例如 http://127.0.0.1:8000/api/v1）。')
+  const token = serverModeState.accessToken
+  if (requireAuth && !token) {
+    throw new ServerModeError('请先登录服务器账号以访问个人画像与云端项目。', 401)
+  }
+
+  const url = base + path
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (data !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let status = 0
+  let body: unknown
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const response = await CapacitorHttp.request({
+        url,
+        method,
+        data,
+        headers,
+        disableRedirects: true,
+        connectTimeout: 6000,
+        readTimeout: timeoutMs,
+        responseType: 'text',
+      })
+      status = response.status
+      body = response.data
+    } else {
+      const response = await fetch(url, {
+        method,
+        headers,
+        body: data === undefined ? undefined : JSON.stringify(data),
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      status = response.status
+      body = await response.text()
+    }
+  } catch {
+    throw new ServerModeError('无法连接到服务器，请确认后端服务已启动且地址正确。')
+  }
+
+  if (typeof body === 'string') {
+    try {
+      body = body ? JSON.parse(body) : {}
+    } catch {
+      body = {}
+    }
+  }
+
+  if (status === 401 && token) {
+    clearServerAuth()
+    throw new ServerModeError('登录凭据已失效，请重新登录。', 401)
+  }
+
+  if (status < 200 || status >= 300) {
+    const rec = (body ?? {}) as Record<string, unknown>
+    const errObj = (rec.error ?? {}) as Record<string, unknown>
+    const detail = typeof rec.detail === 'string' ? rec.detail : ''
+    const msg =
+      (typeof errObj.message === 'string' && errObj.message) ||
+      detail ||
+      (status === 409 ? '该用户名已被注册或数据冲突。' : '服务器请求未完成，请稍后重试。')
+    throw new ServerModeError(msg, status)
+  }
+
+  return (body ?? {}) as T
+}
+
+function asObj(val: unknown): Record<string, unknown> {
+  return val && typeof val === 'object' && !Array.isArray(val) ? (val as Record<string, unknown>) : {}
+}
+
+function asStr(val: unknown, fallback = ''): string {
+  return typeof val === 'string' ? val : fallback
+}
+
+function asBool(val: unknown, fallback = false): boolean {
+  return typeof val === 'boolean' ? val : fallback
+}
+
+function asNum(val: unknown, fallback = 0): number {
+  return typeof val === 'number' && Number.isFinite(val) ? val : fallback
+}
+
+function normalizeEpochMs(val: unknown, fallback: number): number {
+  const n = asNum(val, fallback)
+  return n > 0 && n < 1e11 ? Math.round(n * 1000) : n
+}
+
+function asStrArray(val: unknown): string[] {
+  return Array.isArray(val) ? val.filter((x): x is string => typeof x === 'string') : []
+}
+
+function normalizeUser(raw: unknown): ServerUser {
+  const obj = asObj(raw)
+  const username = asStr(obj.username || obj.name, 'user')
+  return {
+    id: asStr(obj.id || obj.user_id || obj.userId, username),
+    username,
+    displayName: asStr(obj.displayName || obj.display_name, username),
+    createdAt: typeof obj.createdAt === 'string' || typeof obj.createdAt === 'number'
+      ? obj.createdAt
+      : typeof obj.created_at === 'string' || typeof obj.created_at === 'number'
+        ? obj.created_at
+        : undefined,
+  }
+}
+
+function normalizeServerInfo(raw: Record<string, unknown>): ServerInfo {
+  const modelRaw = asObj(raw.model || raw.qwen || raw.llm)
+  const storageRaw = asObj(raw.storage || raw.database)
+  const orchRaw = asObj(raw.orchestrator)
+
+  const modelId = asStr(
+    modelRaw.modelId || modelRaw.model_id || modelRaw.model || raw.model_id,
+    'Qwen4-35B-A3B-GSQ-RCO-GGUF',
+  )
+  const baseUrl = asStr(
+    modelRaw.baseUrl || modelRaw.base_url || modelRaw.endpoint || raw.local_qwen_base_url,
+    'http://127.0.0.1:18080/v1',
+  )
+  const healthy = asBool(
+    modelRaw.healthy ?? modelRaw.available ?? modelRaw.ok ?? raw.qwen_healthy,
+    false,
+  )
+  const deepseekDisabled = asBool(
+    modelRaw.deepseekDisabled ?? modelRaw.deepseek_disabled ?? raw.deepseek_disabled,
+    true,
+  )
+
+  return {
+    mode: asStr(raw.mode, 'server'),
+    contract: asStr(raw.contract, 'zhiwu-roundtable/v1'),
+    model: {
+      provider: asStr(modelRaw.provider || modelRaw.backend, 'local_qwen_openai_compat'),
+      modelId,
+      baseUrl,
+      healthy,
+      deepseekDisabled,
+      detail: asStr(modelRaw.detail || modelRaw.status),
+    },
+    storage: {
+      backend: asStr(storageRaw.backend || storageRaw.engine || raw.storage_backend, 'sqlite_wal'),
+      path: asStr(storageRaw.path || storageRaw.db_path),
+      healthy: asBool(storageRaw.healthy ?? storageRaw.ok, true),
+    },
+    orchestrator: {
+      available: asBool(orchRaw.available, asStrArray(orchRaw.plugins || orchRaw.available_topologies).length > 0),
+      enabled: asBool(orchRaw.enabled, false),
+      topology: asStr(orchRaw.topology || orchRaw.active_plugin, 'legacy'),
+      configuredTopology: asStr(orchRaw.configuredTopology || orchRaw.topology, 'supervisor'),
+      plugins: asStrArray(orchRaw.plugins || orchRaw.available_topologies),
+      engine: asStr(orchRaw.engine, 'agent_orchestrator'),
+    },
+    raw,
+  }
+}
+
+function normalizeProfileResponse(raw: Record<string, unknown>): ServerProfileResponse {
+  const profileRaw = asObj(raw.profile || asObj(raw.twin).profile)
+  const twinRaw = asObj(raw.twin)
+  const matchesRaw = Array.isArray(raw.lepis_matches)
+    ? raw.lepis_matches
+    : Array.isArray(raw.matches)
+      ? raw.matches
+      : Array.isArray(raw.archetype_matches)
+        ? raw.archetype_matches
+        : []
+
+  const goals = asStrArray(twinRaw.goals)
+  const explicitGoal = asStr(raw.goal || twinRaw.current_goal || goals[goals.length - 1] || '')
+
+  const matches: LepisArchetypeMatch[] = matchesRaw.map((item) => {
+    const m = asObj(item)
+    return {
+      persona_id: asStr(m.persona_id || m.personaId),
+      synthetic_name: asStr(m.synthetic_name || m.syntheticName || m.name, '学生画像'),
+      cluster_name: asStr(m.cluster_name || m.clusterName),
+      match_percentage: asNum(m.match_percentage ?? m.matchPercentage ?? m.similarity, 0),
+      reasons: asStrArray(m.reasons),
+      speaking_style: asStr(m.speaking_style || m.speakingStyle),
+      stage_goal: asStr(m.stage_goal || m.stageGoal),
+    }
+  })
+
+  const memRaw = Array.isArray(twinRaw.recent_memory) ? twinRaw.recent_memory : []
+  const recentMemory = memRaw
+    .map((m) => asObj(m))
+    .filter((m) => typeof m.summary === 'string')
+    .map((m) => ({
+      at: typeof m.at === 'number' ? m.at : undefined,
+      session_id: asStr(m.session_id),
+      kind: asStr(m.kind),
+      summary: asStr(m.summary),
+    }))
+
+  return {
+    user: raw.user ? normalizeUser(raw.user) : undefined,
+    profile: {
+      school_tier: asStr(profileRaw.school_tier) || null,
+      major: asStr(profileRaw.major) || null,
+      grade: asStr(profileRaw.grade) || null,
+      gpa: typeof profileRaw.gpa === 'number' ? profileRaw.gpa : null,
+      avg_score: typeof profileRaw.avg_score === 'number' ? profileRaw.avg_score : null,
+      rank_pct: typeof profileRaw.rank_pct === 'number' ? profileRaw.rank_pct : null,
+      language_score: asStr(profileRaw.language_score) || null,
+      target_region: asStr(profileRaw.target_region) || null,
+      target_paths: asStrArray(profileRaw.target_paths),
+      budget_note: asStr(profileRaw.budget_note) || null,
+      key_constraints: asStrArray(profileRaw.key_constraints),
+      experience: asStr(profileRaw.experience) || null,
+      time_constraint: asStr(profileRaw.time_constraint) || null,
+      weekly_hours: typeof profileRaw.weekly_hours === 'number' ? profileRaw.weekly_hours : null,
+    },
+    goal: explicitGoal,
+    twin: {
+      coverage: asNum(twinRaw.coverage ?? raw.coverage, 0),
+      missing_required_slots: asStrArray(twinRaw.missing_required_slots ?? raw.missing_required_slots),
+      goals,
+      milestones: asStrArray(twinRaw.milestones),
+      open_questions: asStrArray(twinRaw.open_questions),
+      streak: asNum(twinRaw.streak, 0),
+      turn_count: asNum(twinRaw.turn_count, 0),
+      next_actions: asStrArray(twinRaw.next_actions),
+      recent_memory: recentMemory,
+    },
+    layered_persona: raw.layered_persona ? asObj(raw.layered_persona) : raw.persona ? asObj(raw.persona) : null,
+    lepis_matches: matches,
+    m9_isolated: asBool(raw.m9_isolated ?? raw.m9Isolated, true),
+  }
+}
+
+export async function fetchServerInfo(): Promise<ServerInfo> {
+  serverModeState.loadingInfo = true
+  serverModeState.lastError = ''
+  try {
+    const raw = await serverRequest<Record<string, unknown>>('/server/info', { timeoutMs: 6000 })
+    const info = normalizeServerInfo(raw)
+    serverModeState.serverInfo = info
+    return info
+  } catch (err) {
+    serverModeState.serverInfo = null
+    const msg = err instanceof Error ? err.message : '无法读取服务器状态。'
+    serverModeState.lastError = msg
+    throw err
+  } finally {
+    serverModeState.loadingInfo = false
+  }
+}
+
+export async function updateServerOrchestrator(input: {
+  enabled?: boolean
+  topology?: string
+}): Promise<ServerOrchestratorInfo> {
+  const raw = await serverRequest<Record<string, unknown>>('/server/orchestrator', {
+    method: 'POST',
+    data: input,
+    timeoutMs: 6000,
+  })
+  const orch: ServerOrchestratorInfo = {
+    available: asBool(raw.available, true),
+    enabled: asBool(raw.enabled, false),
+    topology: asStr(raw.topology, 'legacy'),
+    configuredTopology: asStr(raw.configuredTopology || raw.topology, 'supervisor'),
+    plugins: asStrArray(raw.plugins || raw.available_topologies),
+    engine: asStr(raw.engine, 'agent_orchestrator'),
+  }
+  if (serverModeState.serverInfo) {
+    serverModeState.serverInfo = {
+      ...serverModeState.serverInfo,
+      orchestrator: orch,
+    }
+  }
+  return orch
+}
+
+export async function registerServerUser(
+  username: string,
+  password: string,
+  displayName?: string,
+): Promise<{ accessToken: string; user: ServerUser }> {
+  const payload: Record<string, string> = {
+    username: username.trim(),
+    password,
+  }
+  if (displayName?.trim()) {
+    payload.displayName = displayName.trim()
+  }
+  const raw = await serverRequest<Record<string, unknown>>('/users/register', {
+    method: 'POST',
+    data: payload,
+  })
+  const token = asStr(raw.accessToken || raw.access_token)
+  if (!token) throw new ServerModeError('服务器未返回有效的登录凭据。')
+  const user = normalizeUser(raw.user ?? { username: payload.username, displayName: payload.displayName })
+  persistAuth(token, user)
+  return { accessToken: token, user }
+}
+
+export async function loginServerUser(
+  username: string,
+  password: string,
+): Promise<{ accessToken: string; user: ServerUser }> {
+  const raw = await serverRequest<Record<string, unknown>>('/users/login', {
+    method: 'POST',
+    data: { username: username.trim(), password },
+  })
+  const token = asStr(raw.accessToken || raw.access_token)
+  if (!token) throw new ServerModeError('服务器未返回有效的登录凭据。')
+  const user = normalizeUser(raw.user ?? { username: username.trim() })
+  persistAuth(token, user)
+  return { accessToken: token, user }
+}
+
+export async function logoutServerUser(): Promise<void> {
+  const hasToken = Boolean(serverModeState.accessToken)
+  const hasBase = Boolean(normalizeApiBaseUrl(serverModeState.apiBaseUrl))
+  try {
+    if (hasToken && hasBase) {
+      await serverRequest('/users/logout', {
+        method: 'POST',
+        requireAuth: true,
+        timeoutMs: 3000,
+      })
+    }
+  } catch {
+    // Best-effort remote token revocation; always clear local auth state.
+  } finally {
+    clearServerAuth()
+  }
+}
+
+export async function fetchMyProfile(): Promise<ServerProfileResponse> {
+  const raw = await serverRequest<Record<string, unknown>>('/users/me/profile', {
+    method: 'GET',
+    requireAuth: true,
+  })
+  const normalized = normalizeProfileResponse(raw)
+  serverModeState.profileData = normalized
+  return normalized
+}
+
+export async function updateMyProfile(input: {
+  profile?: ServerStudentProfile
+  goal?: string
+}): Promise<ServerProfileResponse> {
+  const raw = await serverRequest<Record<string, unknown>>('/users/me/profile', {
+    method: 'PUT',
+    data: input,
+    requireAuth: true,
+  })
+  const normalized = normalizeProfileResponse(raw)
+  serverModeState.profileData = normalized
+  return normalized
+}
+
+export async function fetchMyServerProjects(): Promise<ServerProjectRecord[]> {
+  const raw = await serverRequest<Record<string, unknown> | ServerProjectRecord[]>('/users/me/projects', {
+    method: 'GET',
+    requireAuth: true,
+  })
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as Record<string, unknown>).projects)
+      ? ((raw as Record<string, unknown>).projects as unknown[])
+      : Array.isArray((raw as Record<string, unknown>).items)
+        ? ((raw as Record<string, unknown>).items as unknown[])
+        : []
+
+  return list
+    .map((item) => asObj(item))
+    .filter((item) => typeof item.id === 'string' && item.id.length > 0)
+    .map((item) => {
+      const modeVal = asStr(item.mode, 'live')
+      const mode: 'live' | 'local' | 'replay' =
+        modeVal === 'local' || modeVal === 'replay' ? modeVal : 'live'
+      return {
+        id: asStr(item.id),
+        mode,
+        title: asStr(item.title, '云端圆桌'),
+        pinned: asBool(item.pinned, false),
+        updatedAt: normalizeEpochMs(item.updatedAt ?? item.updated_at, Date.now()),
+        config: item.config ? asObj(item.config) : undefined,
+        liveStatus: asStr(item.liveStatus ?? item.live_status) as ServerProjectRecord['liveStatus'] || undefined,
+        liveTurns: typeof item.liveTurns === 'number'
+          ? item.liveTurns
+          : typeof item.live_turns === 'number'
+            ? item.live_turns
+            : undefined,
+        liveMaxTurns: typeof item.liveMaxTurns === 'number'
+          ? item.liveMaxTurns
+          : typeof item.live_max_turns === 'number'
+            ? item.live_max_turns
+            : undefined,
+        liveRoles: Array.isArray(item.liveRoles ?? item.live_roles)
+          ? ((item.liveRoles ?? item.live_roles) as ServerProjectRecord['liveRoles'])
+          : undefined,
+      }
+    })
+}
+
+export async function upsertMyServerProject(project: ServerProjectRecord): Promise<ServerProjectRecord> {
+  const raw = await serverRequest<Record<string, unknown>>('/users/me/projects', {
+    method: 'POST',
+    data: project,
+    requireAuth: true,
+  })
+  const obj = asObj(raw.project ?? raw)
+  return {
+    ...project,
+    id: asStr(obj.id, project.id),
+    title: asStr(obj.title, project.title),
+    updatedAt: normalizeEpochMs(obj.updatedAt ?? obj.updated_at, project.updatedAt),
+  }
+}
+
+export async function deleteMyServerProject(projectId: string): Promise<void> {
+  await serverRequest(`/users/me/projects/${encodeURIComponent(projectId)}`, {
+    method: 'DELETE',
+    requireAuth: true,
+  })
+}
+
+export async function fetchLepisPersonas(): Promise<LepisCatalogResponse> {
+  const raw = await serverRequest<Record<string, unknown>>('/personas/lepis', {
+    method: 'GET',
+  })
+  const studentsRaw = Array.isArray(raw.students) ? raw.students : []
+  const teachersRaw = Array.isArray(raw.teachers) ? raw.teachers : []
+  const rtRaw = Array.isArray(raw.roundtable_teachers ?? raw.roundtableTeachers)
+    ? ((raw.roundtable_teachers ?? raw.roundtableTeachers) as unknown[])
+    : []
+
+  const mapCard = (entry: unknown, defaultRole: string): LepisPersonaCard => {
+    const o = asObj(entry)
+    return {
+      persona_id: asStr(o.persona_id || o.id),
+      role: asStr(o.role, defaultRole),
+      synthetic_name: asStr(o.synthetic_name || o.name, '画像角色'),
+      cluster_name: asStr(o.cluster_name),
+      highlights: asStrArray(o.highlights),
+      speaking_style: asStr(o.speaking_style),
+      knowledge_boundary: asStrArray(o.knowledge_boundary),
+      negative_triggers: asStrArray(o.negative_triggers),
+    }
+  }
+
+  const catalog: LepisCatalogResponse = {
+    m9_isolated: asBool(raw.m9_isolated ?? raw.m9Isolated, true),
+    students: studentsRaw.map((s) => mapCard(s, 'student')),
+    teachers: teachersRaw.map((t) => mapCard(t, 'teacher')),
+    roundtable_teachers: rtRaw.map((entry) => {
+      const o = asObj(entry)
+      return {
+        id: asStr(o.id),
+        name: asStr(o.name),
+        title: asStr(o.title),
+        expertise: asStr(o.expertise),
+        boundary: asStr(o.boundary),
+        keywords: asStrArray(o.keywords),
+      }
+    }),
+  }
+  serverModeState.lepisCatalog = catalog
+  return catalog
+}

@@ -3,6 +3,13 @@ import type { Catalog } from '../domain/catalog'
 import type { Evidence, InterviewConfig, RoleSnapshot, SessionResult, SessionSnapshot, Turn } from '../domain/interview'
 import { readExport } from '../domain/validateInterview'
 import { defaultReplayCase, replayFrame, resetReplay } from './replay'
+import {
+  deleteMyServerProject,
+  fetchMyServerProjects,
+  isServerAuthenticated,
+  upsertMyServerProject,
+  type ServerProjectRecord,
+} from './serverMode'
 
 export type ProjectMode = 'replay' | 'local' | 'live'
 
@@ -172,11 +179,75 @@ export function findProject(mode: ProjectMode, id: string) {
   return state.projects.find((p) => p.mode === mode && p.id === id)
 }
 
+function toServerProject(item: SidebarProject): ServerProjectRecord {
+  return {
+    id: item.id,
+    mode: item.mode,
+    title: item.title,
+    pinned: item.pinned,
+    updatedAt: item.updatedAt,
+    config: item.config as Record<string, unknown> | undefined,
+    liveStatus: item.liveStatus,
+    liveTurns: item.liveTurns,
+    liveMaxTurns: item.liveMaxTurns,
+    liveRoles: item.liveRoles,
+  }
+}
+
+function mirrorProjectToServer(item: SidebarProject) {
+  if (!isServerAuthenticated.value || item.builtin || item.mode !== 'live') return
+  void upsertMyServerProject(toServerProject(item)).catch(() => {})
+}
+
+export async function syncProjectsWithServer(): Promise<number> {
+  if (!isServerAuthenticated.value) return 0
+  const remote = await fetchMyServerProjects()
+  const remoteLiveIds = new Set(remote.filter((p) => p.mode === 'live').map((p) => p.id))
+  // Replace stale live entries with authenticated user's authoritative server projects
+  state.projects = state.projects.filter((p) => p.mode !== 'live' || remoteLiveIds.has(p.id))
+  for (const r of remote) {
+    const existing = findProject(r.mode, r.id)
+    if (existing) {
+      if (r.updatedAt >= existing.updatedAt) {
+        existing.title = r.title
+        existing.pinned = Boolean(r.pinned)
+        existing.updatedAt = r.updatedAt
+        if (r.config) existing.config = r.config as unknown as InterviewConfig
+        if (r.liveStatus) existing.liveStatus = r.liveStatus
+        if (typeof r.liveTurns === 'number') existing.liveTurns = r.liveTurns
+        if (typeof r.liveMaxTurns === 'number') existing.liveMaxTurns = r.liveMaxTurns
+        if (r.liveRoles) existing.liveRoles = r.liveRoles
+      }
+    } else {
+      state.projects.unshift({
+        id: r.id,
+        mode: r.mode,
+        title: r.title,
+        pinned: Boolean(r.pinned),
+        updatedAt: r.updatedAt,
+        config: r.config as unknown as InterviewConfig | undefined,
+        liveStatus: r.liveStatus,
+        liveTurns: r.liveTurns,
+        liveMaxTurns: r.liveMaxTurns,
+        liveRoles: r.liveRoles,
+      })
+    }
+  }
+  persist()
+  return remote.length
+}
+
+export function clearSyncedServerProjects(): void {
+  state.projects = state.projects.filter((p) => p.mode !== 'live')
+  persist()
+}
+
 export function togglePinProject(mode: ProjectMode, id: string) {
   const item = findProject(mode, id)
   if (!item) return
   item.pinned = !item.pinned
   persist()
+  mirrorProjectToServer(item)
 }
 
 export function renameProject(mode: ProjectMode, id: string, title: string) {
@@ -190,6 +261,7 @@ export function renameProject(mode: ProjectMode, id: string, title: string) {
     state.locals[id].title = clean
   }
   persist()
+  mirrorProjectToServer(item)
 }
 
 export function deleteProject(mode: ProjectMode, id: string) {
@@ -198,12 +270,16 @@ export function deleteProject(mode: ProjectMode, id: string) {
   state.projects.splice(index, 1)
   if (mode === 'local') delete state.locals[id]
   persist()
+  if (mode === 'live' && isServerAuthenticated.value) {
+    void deleteMyServerProject(id).catch(() => {})
+  }
   return true
 }
 
 export function registerLiveProject(snapshot: SessionSnapshot) {
   const existing = findProject('live', snapshot.id)
   const title = snapshot.config.goal.slice(0, 22) || '实时圆桌'
+  let target: SidebarProject
   if (existing) {
     existing.updatedAt = Date.now()
     existing.config = snapshot.config
@@ -211,8 +287,9 @@ export function registerLiveProject(snapshot: SessionSnapshot) {
     existing.liveTurns = snapshot.turns.length
     existing.liveMaxTurns = snapshot.config.maxTurns
     existing.liveRoles = snapshot.roles
+    target = existing
   } else {
-    state.projects.unshift({
+    target = {
       id: snapshot.id,
       mode: 'live',
       title,
@@ -223,9 +300,11 @@ export function registerLiveProject(snapshot: SessionSnapshot) {
       liveTurns: snapshot.turns.length,
       liveMaxTurns: snapshot.config.maxTurns,
       liveRoles: snapshot.roles,
-    })
+    }
+    state.projects.unshift(target)
   }
   persist()
+  mirrorProjectToServer(target)
 }
 
 function resolveLocalRoles(roleIds: string[]) {

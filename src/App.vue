@@ -2,15 +2,25 @@
 import { App } from '@capacitor/app'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Folder, Plus, Sliders } from 'reicon-vue'
+import { Folder, Plus, Server, Sliders } from 'reicon-vue'
 import AppIcon from './components/AppIcon.vue'
 import GlassFilter from './components/GlassFilter.vue'
 import IntroExperience from './components/IntroExperience.vue'
 import PersistentRoundtable from './components/PersistentRoundtable.vue'
+import ServerModeDrawer from './components/ServerModeDrawer.vue'
 import { clearExpiredExports } from './services/exportInterview'
 import { headerState, triggerHeaderContextToggle } from './services/headerState'
 import { completeIntro, onboardingState } from './services/onboarding'
 import { closeDetail, observePlatform } from './services/platform'
+import { syncProjectsWithServer } from './services/projects'
+import {
+  fetchMyProfile,
+  fetchServerInfo,
+  isServerAuthenticated,
+  isServerMode,
+  openServerModeDrawer,
+  serverModeState,
+} from './services/serverMode'
 import { stageState, triggerCinematicFlyIn } from './services/stageState'
 
 const route = useRoute()
@@ -52,6 +62,13 @@ function goProjects() {
 
 onMounted(() => {
   void clearExpiredExports()
+  if (isServerMode.value) {
+    void fetchServerInfo().catch(() => {})
+    if (isServerAuthenticated.value) {
+      void fetchMyProfile().catch(() => {})
+      void syncProjectsWithServer().catch(() => {})
+    }
+  }
   void observePlatform((canGoBack) => {
     if (closeDetail()) return
     if (canGoBack) router.back()
@@ -152,7 +169,56 @@ watch(
         >
           <AppIcon :icon="Folder" />
         </button>
+
+        <button
+          type="button"
+          class="bottom-nav-icon-btn server-nav-btn"
+          :class="{
+            'is-active': serverModeState.drawerOpen,
+            'is-server-on': isServerMode,
+          }"
+          :aria-label="isServerMode ? '服务器模式设置' : '本地模式与服务器设置'"
+          :title="isServerMode ? '服务器模式' : '本地模式'"
+          @click="openServerModeDrawer"
+        >
+          <AppIcon :icon="Server" />
+          <span
+            class="server-nav-dot"
+            :class="{
+              'is-green': isServerMode && serverModeState.serverInfo?.model.healthy,
+              'is-blue': isServerMode && !serverModeState.serverInfo?.model.healthy,
+            }"
+            aria-hidden="true"
+          />
+        </button>
       </nav>
+
+      <ServerModeDrawer />
     </div>
   </div>
 </template>
+
+<style scoped>
+.server-nav-btn {
+  position: relative;
+}
+
+.server-nav-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9ca3af;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+
+.server-nav-dot.is-green {
+  background: #16a34a;
+}
+
+.server-nav-dot.is-blue {
+  background: var(--accent);
+}
+</style>

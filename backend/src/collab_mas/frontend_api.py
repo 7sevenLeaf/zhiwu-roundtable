@@ -1,7 +1,13 @@
-"""Vue / Capacitor 前端契约与真实圆桌引擎的兼容服务。
+"""Vue / Capacitor 前端契约、服务端模式（Server Mode）与真实圆桌引擎的兼容服务。
 
-保留 collab_mas.api 与 roundtable.server 的既有接口，本模块单独实现 TechStack.md
-中的 /api/v1 契约：目录、匿名凭据、幂等创建、逐轮快照、恢复、结果、证据和导出。
+保留 collab_mas.api 与 roundtable.server 的既有接口，本模块实现：
+1. TechStack.md 中的全部 /api/v1 契约（100% 向后兼容）：
+   目录、匿名凭据、幂等创建、逐轮快照、恢复、结果、证据和导出。
+2. Server Mode（带服务器的选项）：
+   - SQLite WAL 统一持久化用户账号、跨设备项目与历史会话、StudentProfileState、
+     跨会话 StudentTwin、MemoryUnit 与 LayeredPersona（Fixed / Stable / Adaptive）。
+   - 本地量化 Qwen4 服务状态探测与零 DeepSeek 外呼保障。
+   - 只读 LEPIS V4 群体画像目录与 M9 物理隔离动态相似度匹配。
 """
 from __future__ import annotations
 
@@ -22,17 +28,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .models.openai_compat import OpenAICompatProvider
+from .models.registry import (
+    DEFAULT_LOCAL_QWEN_MODEL,
+    build_local_qwen_provider,
+    is_server_mode,
+    resolve_local_qwen_base_url,
+)
+from .orchestrator_bridge import RoundtableOrchestratorBridge
+from .server_store import LepisPersonaCatalog, ServerStore
+
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from roundtable.engine import (  # noqa: E402
+    MODEL_ID as ROUNDTABLE_LOCAL_HF_MODEL,
+)
 from roundtable.engine import (  # noqa: E402
     RoundtableEngine,
     clean_reply,
@@ -59,12 +78,74 @@ class CreateSessionModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     caseId: str | None = Field(default=None, min_length=1)
+    projectId: str | None = Field(default=None, min_length=1, max_length=120)
     config: InterviewConfigModel
     roleIds: list[str] = Field(min_length=2, max_length=6)
+    orchestratorEnabled: bool | None = None
+    orchestratorTopology: str | None = Field(default=None, max_length=32)
+
+
+class OrchestratorConfigModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    enabled: bool | None = None
+    topology: str | None = Field(default=None, max_length=32)
 
 
 class ResumeModel(BaseModel):
     expectedVersion: int = Field(ge=1)
+
+
+class RegisterUserModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    username: str = Field(min_length=2, max_length=64)
+    password: str = Field(min_length=4, max_length=128)
+    displayName: str | None = Field(default=None, max_length=64)
+
+
+class LoginUserModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ProfileUpdateModel(BaseModel):
+    model_config = ConfigDict(extra="allow", str_strip_whitespace=True)
+
+    displayName: str | None = Field(default=None, max_length=64)
+    profile: dict[str, Any] | None = None
+    goal: str | None = Field(default=None, max_length=240)
+    courses: list[str] | None = None
+    background: str | None = Field(default=None, max_length=1000)
+    constraints: list[str] | None = None
+    weeklyHours: float | None = Field(default=None, gt=0, le=80)
+    preferredRoleIds: list[str] | None = None
+    layeredPersona: dict[str, Any] | None = None
+    memoryNote: str | None = Field(default=None, max_length=300)
+    customPersonas: list[dict[str, Any]] | None = None
+
+
+class ProjectUpsertModel(BaseModel):
+    model_config = ConfigDict(extra="allow", str_strip_whitespace=True)
+
+    id: str | None = Field(default=None, max_length=120)
+    mode: str = Field(default="live", max_length=16)
+    title: str = Field(min_length=1, max_length=120)
+    pinned: bool = False
+    description: str = Field(default="", max_length=1000)
+    config: dict[str, Any] = Field(default_factory=dict)
+    roleIds: list[str] = Field(default_factory=list)
+    sessionIds: list[str] = Field(default_factory=list)
+    customPersonas: list[dict[str, Any]] = Field(default_factory=list)
+    notes: str = Field(default="", max_length=4000)
+    status: str = Field(default="active", max_length=32)
+    updatedAt: float | None = None
+    liveStatus: str | None = None
+    liveTurns: int | None = None
+    liveMaxTurns: int | None = None
+    liveRoles: list[dict[str, Any]] | None = None
 
 
 def _digest(value: str) -> str:
@@ -72,7 +153,7 @@ def _digest(value: str) -> str:
 
 
 def _grade_text(grade: int) -> str:
-    return ("大一", "大二", "大三", "大四", "大五")[grade - 1]
+    return ("大一", "大二", "大三", "大四", "研一")[grade - 1]
 
 
 def _opening(config: dict[str, Any]) -> str:
@@ -118,6 +199,10 @@ def _evidence_public(item: dict[str, Any]) -> dict[str, Any]:
         "label": label,
         "locator": f"资料编号 {ident}；公开转载与导出授权待项目组复核",
     }
+
+
+def _orchestrator_status() -> dict[str, Any]:
+    return RoundtableOrchestratorBridge().status()
 
 
 class RoundtableAdapter:
@@ -208,6 +293,95 @@ class RoundtableAdapter:
         self.engine._update_board(session, message, [reply])
         return reply, selected
 
+    def prepare_parallel_context(
+        self,
+        session: Any,
+        message: str,
+        teacher_ids: list[str],
+    ) -> dict[str, Any]:
+        """为并行扇出（Simultaneous-Talk）预计算只读快照与正交检索证据切片，避免并发写冲突与同质复述。"""
+        msg_vec = self.engine.embedder.encode([message])[0]
+        blend = 0.75 * msg_vec + 0.25 * session.anchor_vec if session.turn > 1 else msg_vec
+        norm = float((blend ** 2).sum() ** 0.5)
+        active_vec = blend / norm if norm > 1e-6 else msg_vec
+        grades = extract_grades(session.anchor + " " + " ".join(session.facts))
+        evidence = self.engine._retrieve(
+            message + " " + session.anchor,
+            k=max(2, len(teacher_ids)),
+            student_grades=grades,
+        )
+        used_ev_idx: set[int] = set()
+        per_teacher_evidence: dict[str, list[dict]] = {}
+        for tid in teacher_ids:
+            persona = self.engine.by_id[tid]
+            per_teacher_evidence[tid] = self.engine._pick_persona_evidence(persona, evidence, used_ev_idx)
+
+        context = "\n".join([
+            session.anchor,
+            *list(session.facts),
+            *(f"{m['key']}：{m['value']}" for m in list(session.memories)),
+            *(e["question"] + e["answer"] for e in evidence),
+        ])
+        prior_snapshot = [dict(entry) for entry in session.log if entry.get("role") == "teacher"]
+        return {
+            "active_vec": active_vec,
+            "grades": grades,
+            "per_teacher_evidence": per_teacher_evidence,
+            "prior_snapshot": prior_snapshot,
+            "context": context,
+        }
+
+    def speak_isolated(
+        self,
+        session: Any,
+        persona_id: str,
+        message: str,
+        *,
+        prepared: dict[str, Any],
+        speaker_idx: int = 0,
+    ) -> tuple[dict, list[dict]]:
+        """在并发 worker 中基于只读快照独立生成单名教师观点，不修改共享 session 状态。"""
+        persona = self.engine.by_id[persona_id]
+        selected = list(prepared["per_teacher_evidence"].get(persona_id, []))
+        prior = prepared["prior_snapshot"]
+        sub_round = 1 + sum(entry.get("persona_id") == persona_id for entry in prior)
+        peers = [entry for entry in prior if entry.get("persona_id") != persona_id]
+        peer = peers[-1] if peers and sub_round > 1 else None
+        reply = self.engine._speak(
+            session,
+            persona,
+            message,
+            selected,
+            prior,
+            prepared["context"],
+            active_vec=prepared["active_vec"],
+            student_grades=prepared["grades"],
+            speaker_idx=speaker_idx,
+            sub_round=sub_round,
+            peer=peer,
+        )
+        return reply, selected
+
+    def commit_parallel_replies(
+        self,
+        session: Any,
+        message: str,
+        replies: list[dict],
+    ) -> dict[str, Any]:
+        """在确定性汇聚屏障中按序写入并行教师回复并触发 ReConcile 群体共识与收敛指标计算。"""
+        for reply in replies:
+            pid = reply.get("persona_id")
+            if pid:
+                session.spoke_at[pid] = session.turn
+            session.log.append({"role": "teacher", **reply})
+        session.last_turn = list(replies)
+        self.engine._update_board(session, message, replies)
+        if replies and all("_vec" in r for r in replies):
+            metric = self.engine._metrics(session, replies)
+            session.metrics.append(metric)
+            return metric
+        return {}
+
 
 @dataclass
 class InterviewRecord:
@@ -226,7 +400,17 @@ class InterviewRecord:
     evidence: dict[str, dict[str, Any]] = field(default_factory=dict)
     result: dict[str, Any] | None = None
     last_student: str = ""
+    owner_id: str | None = None
+    user_id: str | None = None
+    project_id: str | None = None
+    orchestrator_enabled: bool | None = None
+    orchestrator_topology: str | None = None
+    orchestrator_trace: dict[str, Any] | None = None
     engine_session: Any = field(default=None, repr=False)
+
+    @property
+    def effective_owner(self) -> str:
+        return self.owner_id or self.access_id
 
     def snapshot(self) -> dict[str, Any]:
         return copy.deepcopy({
@@ -245,7 +429,7 @@ class InterviewRecord:
         })
 
     def persisted(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "snapshot": self.snapshot(),
             "accessId": self.access_id,
             "caseId": self.case_id,
@@ -253,6 +437,19 @@ class InterviewRecord:
             "result": self.result,
             "lastStudent": self.last_student,
         }
+        if self.owner_id:
+            data["ownerId"] = self.owner_id
+        if self.user_id:
+            data["userId"] = self.user_id
+        if self.project_id:
+            data["projectId"] = self.project_id
+        if self.orchestrator_enabled is not None:
+            data["orchestratorEnabled"] = self.orchestrator_enabled
+        if self.orchestrator_topology:
+            data["orchestratorTopology"] = self.orchestrator_topology
+        if self.orchestrator_trace is not None:
+            data["orchestratorTrace"] = copy.deepcopy(self.orchestrator_trace)
+        return data
 
     @classmethod
     def restore(cls, data: dict[str, Any]) -> "InterviewRecord":
@@ -264,14 +461,72 @@ class InterviewRecord:
             turns=snap["turns"], end_reason=snap["endReason"], failure=snap["failure"],
             evidence={item["id"]: item for item in data.get("evidence", [])},
             result=data.get("result"), last_student=data.get("lastStudent", ""),
+            owner_id=data.get("ownerId"), user_id=data.get("userId"),
+            project_id=data.get("projectId"),
+            orchestrator_enabled=data.get("orchestratorEnabled"),
+            orchestrator_topology=data.get("orchestratorTopology"),
+            orchestrator_trace=data.get("orchestratorTrace"),
         )
 
 
 class InterviewService:
-    def __init__(self, adapter: Any | None = None, storage_path: Path | None = None):
+    def __init__(
+        self,
+        adapter: Any | None = None,
+        storage_path: Path | None = None,
+        *,
+        server_store: ServerStore | None = None,
+        server_db_path: Path | None = None,
+        lepis_catalog: LepisPersonaCatalog | None = None,
+        orchestrator_bridge: RoundtableOrchestratorBridge | None = None,
+    ):
         self.adapter = adapter or RoundtableAdapter()
-        self.storage_path = storage_path or Path(
-            os.environ.get("COLLAB_MAS_FRONTEND_DB", BACKEND_ROOT / "artifacts" / "frontend" / "sessions.json")
+        env_server_db = os.environ.get("ZHIWU_SERVER_DB", "").strip()
+        storage_is_sqlite = storage_path is not None and str(storage_path).lower().endswith(
+            (".sqlite", ".sqlite3", ".db")
+        )
+        self.server_mode_active = bool(
+            is_server_mode()
+            or server_store is not None
+            or server_db_path is not None
+            or storage_is_sqlite
+            or env_server_db
+        )
+        self.use_sqlite_sessions = bool(
+            server_store is not None
+            or server_db_path is not None
+            or storage_is_sqlite
+            or (self.server_mode_active and storage_path is None)
+        )
+
+        if storage_path is not None:
+            self.storage_path = Path(storage_path)
+        elif self.use_sqlite_sessions:
+            self.storage_path = Path(
+                server_db_path
+                or env_server_db
+                or (BACKEND_ROOT / "artifacts" / "frontend" / "zhiwu_server.sqlite3")
+            )
+        else:
+            self.storage_path = Path(
+                os.environ.get("COLLAB_MAS_FRONTEND_DB", BACKEND_ROOT / "artifacts" / "frontend" / "sessions.json")
+            )
+
+        if server_store is not None:
+            self.server_store = server_store
+        elif server_db_path is not None:
+            self.server_store = ServerStore(server_db_path)
+        elif storage_is_sqlite or self.use_sqlite_sessions:
+            self.server_store = ServerStore(self.storage_path)
+        else:
+            self.server_store = ServerStore(self.storage_path.with_suffix(".sqlite3"))
+
+        self.lepis_catalog = lepis_catalog or LepisPersonaCatalog()
+        checkpoint_db_path = self.server_store.path.with_name(
+            f"{self.server_store.path.stem}_orchestrator.sqlite3"
+        )
+        self.orchestrator_bridge = orchestrator_bridge or RoundtableOrchestratorBridge(
+            checkpoint_db_path=checkpoint_db_path
         )
         self.lock = threading.RLock()
         self.records: dict[str, InterviewRecord] = {}
@@ -281,6 +536,36 @@ class InterviewService:
         self._load()
 
     def _load(self) -> None:
+        if self.use_sqlite_sessions:
+            try:
+                self.tokens = self.server_store.list_token_hashes()
+                self.idempotency = self.server_store.load_all_idempotency()
+                for item in self.server_store.load_all_sessions():
+                    record = InterviewRecord.restore(item)
+                    if record.status in {"queued", "running"}:
+                        record.status = "failed"
+                        record.failure = {
+                            "code": "service_restarted",
+                            "message": "服务已重新启动，可继续本场访谈。",
+                            "stage": record.stage,
+                            "retryable": True,
+                        }
+                        record.version += 1
+                        self.server_store.save_session(
+                            record.id,
+                            owner_id=record.effective_owner,
+                            user_id=record.user_id,
+                            access_id=record.access_id,
+                            case_id=record.case_id,
+                            status=record.status,
+                            version=record.version,
+                            persisted_payload=record.persisted(),
+                        )
+                    self.records[record.id] = record
+            except Exception:
+                logger.exception("无法读取 SQLite 服务端会话持久化库")
+            return
+
         if not self.storage_path.exists():
             return
         try:
@@ -302,7 +587,35 @@ class InterviewService:
         except Exception:
             logger.exception("无法读取前端会话持久化文件")
 
+    def _save_record_locked(self, record: InterviewRecord) -> None:
+        if self.use_sqlite_sessions:
+            self.server_store.save_session(
+                record.id,
+                owner_id=record.effective_owner,
+                user_id=record.user_id,
+                access_id=record.access_id,
+                case_id=record.case_id,
+                status=record.status,
+                version=record.version,
+                persisted_payload=record.persisted(),
+            )
+            return
+        self._save_locked()
+
     def _save_locked(self) -> None:
+        if self.use_sqlite_sessions:
+            for record in self.records.values():
+                self.server_store.save_session(
+                    record.id,
+                    owner_id=record.effective_owner,
+                    user_id=record.user_id,
+                    access_id=record.access_id,
+                    case_id=record.case_id,
+                    status=record.status,
+                    version=record.version,
+                    persisted_payload=record.persisted(),
+                )
+            return
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "tokens": sorted(self.tokens),
@@ -315,6 +628,99 @@ class InterviewService:
 
     def shutdown(self) -> None:
         self.executor.shutdown(wait=False, cancel_futures=False)
+
+    # ---- Server Info & Diagnostics ------------------------------------------
+
+    def server_info(self, *, probe: bool = True) -> dict[str, Any]:
+        qwen_url = resolve_local_qwen_base_url()
+        engine = getattr(self.adapter, "engine", None)
+        injected_llm = getattr(engine, "_llm", None) if engine is not None else None
+
+        if isinstance(injected_llm, OpenAICompatProvider):
+            probe_res = (
+                injected_llm.probe_health(timeout_s=0.8)
+                if probe
+                else {
+                    "healthy": False,
+                    "status": "unchecked",
+                    "baseUrl": injected_llm.base_url,
+                    "modelId": injected_llm.model_id,
+                    "availableModels": [],
+                    "detail": "",
+                    "latencyMs": 0.0,
+                }
+            )
+            model_info = {
+                "provider": injected_llm.name,
+                "backend": "openai_compat",
+                "modelId": injected_llm.model_id,
+                "baseUrl": injected_llm.base_url,
+                "deepseekDisabled": True,
+                **probe_res,
+            }
+        elif qwen_url:
+            probe_provider = build_local_qwen_provider(name="qwen_local_server", base_url=qwen_url)
+            probe_res = (
+                probe_provider.probe_health(timeout_s=0.8)
+                if probe
+                else {
+                    "healthy": False,
+                    "status": "unchecked",
+                    "baseUrl": probe_provider.base_url,
+                    "modelId": probe_provider.model_id,
+                    "availableModels": [],
+                    "detail": "",
+                    "latencyMs": 0.0,
+                }
+            )
+            model_info = {
+                "provider": "qwen_local_server",
+                "backend": "openai_compat",
+                "modelId": probe_provider.model_id,
+                "baseUrl": probe_provider.base_url,
+                "deepseekDisabled": True,
+                **probe_res,
+            }
+        else:
+            model_info = {
+                "provider": "local_hf",
+                "backend": "local_hf",
+                "modelId": ROUNDTABLE_LOCAL_HF_MODEL or DEFAULT_LOCAL_QWEN_MODEL,
+                "baseUrl": "",
+                "deepseekDisabled": not bool(os.environ.get("DEEPSEEK_API_KEY", "").strip()),
+                "healthy": True,
+                "status": "local_hf",
+                "availableModels": [],
+                "detail": "Set ZHIWU_LOCAL_QWEN_BASE_URL to enable local quantized Qwen4 Server Mode.",
+                "latencyMs": 0.0,
+            }
+
+        storage_info = {
+            "backend": "sqlite_wal" if self.use_sqlite_sessions else "json_hybrid",
+            "path": str(self.server_store.path),
+            "healthy": self.server_store.healthy(),
+            "schemaVersion": self.server_store.schema_version,
+        }
+        orchestrator_info = self.orchestrator_bridge.status()
+        mode_name = "server" if (self.server_mode_active or bool(qwen_url)) else "local"
+        return {
+            "mode": mode_name,
+            "serverMode": mode_name == "server",
+            "contract": "zhiwu-roundtable/v1",
+            "model": model_info,
+            "llm": model_info,
+            "storage": storage_info,
+            "orchestrator": orchestrator_info,
+            "features": {
+                "userAuth": True,
+                "persistentProfiles": True,
+                "persistentProjects": True,
+                "lepisPersonas": True,
+                "m9PhysicalIsolation": True,
+            },
+        }
+
+    # ---- Catalog & Tokens ---------------------------------------------------
 
     def catalog(self) -> dict[str, Any]:
         student = {
@@ -355,27 +761,91 @@ class InterviewService:
         return {"presets": presets, "roles": [student, *teachers], "fields": fields}
 
     def issue_token(self) -> str:
+        if self.use_sqlite_sessions:
+            token, token_hash = self.server_store.issue_anonymous_token()
+            with self.lock:
+                self.tokens.add(token_hash)
+            return token
         token = secrets.token_urlsafe(32)
+        token_hash = _digest(token)
         with self.lock:
-            self.tokens.add(_digest(token))
+            self.tokens.add(token_hash)
             self._save_locked()
+        self.server_store.register_anonymous_token_hash(token_hash)
         return token
 
-    def access_id(self, authorization: str) -> str:
+    def resolve_auth(self, authorization: str) -> dict[str, Any]:
         if not authorization.startswith("Bearer "):
             raise HTTPException(401, "请先建立实时访问凭据。")
-        access = _digest(authorization[7:].strip())
-        if access not in self.tokens:
+        raw_token = authorization[7:].strip()
+        if not raw_token:
             raise HTTPException(401, "访问凭据无效或已过期。")
-        return access
+        resolved = self.server_store.resolve_token(raw_token)
+        if resolved is not None:
+            return {
+                "accessId": resolved["tokenHash"],
+                "ownerId": resolved["ownerId"],
+                "userId": resolved["userId"],
+                "user": resolved["user"],
+                "tokenKind": resolved["tokenKind"],
+            }
+        access = _digest(raw_token)
+        if access in self.tokens:
+            return {
+                "accessId": access,
+                "ownerId": access,
+                "userId": None,
+                "user": None,
+                "tokenKind": "anonymous",
+            }
+        raise HTTPException(401, "访问凭据无效或已过期。")
 
-    def owned(self, session_id: str, access_id: str) -> InterviewRecord:
+    def access_id(self, authorization: str) -> str:
+        return self.resolve_auth(authorization)["ownerId"]
+
+    def require_user(self, authorization: str) -> dict[str, Any]:
+        auth = self.resolve_auth(authorization)
+        if not auth["userId"] or not auth["user"]:
+            raise HTTPException(401, "请先注册或登录账号以使用服务端个人档案与项目同步。")
+        return auth
+
+    def owned(self, session_id: str, owner_id: str) -> InterviewRecord:
         record = self.records.get(session_id)
-        if record is None or secrets.compare_digest(record.access_id, access_id) is False:
+        if record is None or secrets.compare_digest(record.effective_owner, owner_id) is False:
             raise HTTPException(404, "当前访谈不存在或无权访问。")
         return record
 
-    def create(self, body: CreateSessionModel, access_id: str, key: str) -> tuple[InterviewRecord, bool]:
+    # ---- Session Lifecycle (with Automatic Server-Mode Twin Sync) -----------
+
+    def _seed_engine_session_from_twin(self, engine_session: Any, user_id: str) -> None:
+        if not user_id or engine_session is None or not hasattr(engine_session, "memories"):
+            return
+        seeded = self.server_store.seed_memories_for_user(user_id)
+        if not seeded:
+            return
+        engine = getattr(self.adapter, "engine", None)
+        if engine is not None and hasattr(engine, "memory_bot"):
+            engine_session.memories = engine.memory_bot.merge(seeded, list(engine_session.memories))
+        else:
+            existing = list(engine_session.memories)
+            seen_keys = {m.get("key") for m in existing if isinstance(m, dict)}
+            engine_session.memories = [*[m for m in seeded if m["key"] not in seen_keys], *existing]
+
+    def create(
+        self,
+        body: CreateSessionModel,
+        auth_or_access: dict[str, Any] | str,
+        key: str,
+    ) -> tuple[InterviewRecord, bool]:
+        if isinstance(auth_or_access, str):
+            owner_id = auth_or_access
+            access_id = auth_or_access
+            user_id = None
+        else:
+            owner_id = auth_or_access["ownerId"]
+            access_id = auth_or_access["accessId"]
+            user_id = auth_or_access["userId"]
+
         roles = self.catalog()["roles"]
         selected = [next((role for role in roles if role["id"] == ident), None) for ident in body.roleIds]
         if any(role is None for role in selected) or len(set(body.roleIds)) != len(body.roleIds):
@@ -386,29 +856,62 @@ class InterviewService:
             raise HTTPException(422, "每场需要一位学生和一至五位不同教师。")
         if not key:
             raise HTTPException(400, "缺少 Idempotency-Key。")
+        if body.orchestratorTopology is not None and self.orchestrator_bridge.is_available():
+            try:
+                self.orchestrator_bridge.resolve_topology(body.orchestratorTopology)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
         selected = [students[0], *teachers]
         config = body.config.model_dump(exclude_none=True)
         fingerprint = _digest(json.dumps(body.model_dump(), ensure_ascii=False, sort_keys=True))
-        idem_key = f"{access_id}:{key}"
+        idem_key = f"{owner_id}:{key}"
+
         with self.lock:
             previous = self.idempotency.get(idem_key)
+            if previous is None and self.use_sqlite_sessions:
+                previous = self.server_store.idem_get(idem_key)
+                if previous:
+                    self.idempotency[idem_key] = previous
             if previous:
                 if previous["requestHash"] != fingerprint:
                     raise HTTPException(409, "同一幂等键不能用于不同配置。")
                 return self.records[previous["sessionId"]], False
+
             session_id = f"live-{uuid.uuid4().hex[:12]}"
             record = InterviewRecord(
-                id=session_id, access_id=access_id, case_id=body.caseId,
-                config=config, roles=copy.deepcopy(selected),
+                id=session_id,
+                access_id=access_id,
+                owner_id=owner_id,
+                user_id=user_id,
+                project_id=body.projectId,
+                case_id=body.caseId,
+                config=config,
+                roles=copy.deepcopy(selected),
                 progress={
                     "currentTopic": "明确诉求", "coveredTopics": [],
                     "openQuestions": [], "remainingTurns": config["maxTurns"],
                 },
+                orchestrator_enabled=body.orchestratorEnabled,
+                orchestrator_topology=body.orchestratorTopology,
             )
             record.engine_session = self.adapter.new_session(_opening(config), [role["id"] for role in teachers])
+            if user_id:
+                self._seed_engine_session_from_twin(record.engine_session, user_id)
+                self.server_store.sync_session_to_user_twin(
+                    user_id,
+                    session_id,
+                    config=config,
+                    kind="profile",
+                    summary=f"发起圆桌访谈：{config['goal'][:100]}",
+                )
+                if body.projectId:
+                    self.server_store.attach_session_to_project(user_id, body.projectId, session_id)
+
             self.records[session_id] = record
             self.idempotency[idem_key] = {"requestHash": fingerprint, "sessionId": session_id}
-            self._save_locked()
+            if self.use_sqlite_sessions:
+                self.server_store.idem_put(idem_key, fingerprint, session_id)
+            self._save_record_locked(record)
             self.executor.submit(self._run, session_id)
             return record, True
 
@@ -423,13 +926,17 @@ class InterviewService:
             record.version += 1
             if record.engine_session is None:
                 record.engine_session = self.adapter.restore_session(record)
-            self._save_locked()
+                if record.user_id:
+                    self._seed_engine_session_from_twin(record.engine_session, record.user_id)
+            self._save_record_locked(record)
             self.executor.submit(self._run, record.id)
             return record
 
     def _session(self, record: InterviewRecord) -> Any:
         if record.engine_session is None:
             record.engine_session = self.adapter.restore_session(record)
+            if record.user_id:
+                self._seed_engine_session_from_twin(record.engine_session, record.user_id)
         return record.engine_session
 
     def _choose_teacher(self, record: InterviewRecord) -> dict[str, Any]:
@@ -446,8 +953,15 @@ class InterviewService:
 
         return max(candidates, key=score)
 
-    def _append_turn(self, record: InterviewRecord, role: dict[str, Any], text: str,
-                     decision: dict[str, Any], topic: str, state_changes: list[dict] | None = None) -> None:
+    def _append_turn(
+        self,
+        record: InterviewRecord,
+        role: dict[str, Any],
+        text: str,
+        decision: dict[str, Any],
+        topic: str,
+        state_changes: list[dict] | None = None,
+    ) -> None:
         seq = len(record.turns) + 1
         turn_id = f"turn-{seq}"
         session = self._session(record)
@@ -465,7 +979,32 @@ class InterviewService:
         record.turns.append(turn)
         record.progress = progress
         record.version += 1
-        self._save_locked()
+        self._save_record_locked(record)
+
+        if record.user_id and role["type"] == "student":
+            try:
+                self.server_store.sync_session_to_user_twin(
+                    record.user_id,
+                    record.id,
+                    config=record.config,
+                    memories=list(getattr(session, "memories", []) or []),
+                    open_questions=open_questions,
+                    student_utterance=text,
+                    kind="turn",
+                    summary=text[:180],
+                    increment_turn=True,
+                )
+            except Exception:
+                logger.exception("同步学生话轮到服务端 StudentTwin 失败：%s", record.id)
+
+    def _should_use_orchestrator(self, record: InterviewRecord) -> bool:
+        if not self.orchestrator_bridge.is_available():
+            return False
+        if record.orchestrator_enabled is not None:
+            return bool(record.orchestrator_enabled)
+        if record.orchestrator_topology:
+            return True
+        return self.orchestrator_bridge.is_enabled()
 
     def _run(self, session_id: str) -> None:
         try:
@@ -476,60 +1015,80 @@ class InterviewService:
                 record.status = "running"
                 record.stage = "turn"
                 record.version += 1
-                self._save_locked()
-            while True:
+                self._save_record_locked(record)
+                use_orchestrator = self._should_use_orchestrator(record)
+
+            end_reason = "turn_limit"
+            if use_orchestrator:
+                run_res = self.orchestrator_bridge.run_session(
+                    record=record,
+                    adapter=self.adapter,
+                    get_session_cb=self._session,
+                    append_turn_cb=self._append_turn,
+                    evidence_public_cb=_evidence_public,
+                    opening_cb=_opening,
+                    grade_text_cb=_grade_text,
+                    record_lock=self.lock,
+                    topology_override=record.orchestrator_topology,
+                )
                 with self.lock:
-                    record = self.records[session_id]
-                    if len(record.turns) >= record.config["maxTurns"]:
-                        break
-                    seq = len(record.turns) + 1
-                    student_turn = seq == 1 or (seq % 2 == 1 and seq < record.config["maxTurns"])
-                    role = record.roles[0] if student_turn else self._choose_teacher(record)
-                    previous = next((turn["text"] for turn in reversed(record.turns)
-                                     if turn["roleId"] != record.roles[0]["id"]), "")
-                if student_turn:
-                    text = _opening(record.config) if seq == 1 else self.adapter.student_followup(
-                        self._session(record), record.config, previous,
-                    )
+                    record.orchestrator_trace = run_res.public_trace()
+                    self._save_record_locked(record)
+                end_reason = run_res.end_reason or "turn_limit"
+            else:
+                while True:
                     with self.lock:
-                        self.adapter.accept_student(self._session(record), text)
-                        record.last_student = text
-                        decision = {
-                            "action": "open" if seq == 1 else "ask",
-                            "reason": "主智能体安排学生先建立真实背景与讨论基准。" if seq == 1
-                            else "主智能体根据教师上一轮建议，安排学生追问可执行细节。",
-                            "evidenceIds": [],
-                        }
-                        changes = []
-                        if seq == 1:
-                            changes = [{
-                                "roleId": role["id"], "field": "专业与年级", "before": None,
-                                "after": f"{record.config['major']} · {_grade_text(record.config['grade'])}",
-                                "basisTurnId": f"turn-{seq}", "evidenceIds": [], "confidence": 1.0,
-                            }]
-                        self._append_turn(record, role, text, decision, "明确诉求" if seq == 1 else "学生追问", changes)
-                else:
-                    reply, used = self.adapter.speak(
-                        self._session(record), role["id"], record.last_student,
-                        speaker_idx=len(record.turns) % 2,
-                    )
-                    evidence_ids = []
-                    with self.lock:
-                        for item in used:
-                            public = _evidence_public(item)
-                            record.evidence[public["id"]] = public
-                            evidence_ids.append(public["id"])
-                        decision = {
-                            "action": "supplement",
-                            "reason": f"主智能体按当前问题相关度与未发言优先原则调度{role['name']}；Supervisor 已校验角色边界与发言归属。",
-                            "evidenceIds": evidence_ids,
-                        }
-                        self._append_turn(record, role, reply["text"], decision, role["expertise"])
+                        record = self.records[session_id]
+                        if len(record.turns) >= record.config["maxTurns"]:
+                            break
+                        seq = len(record.turns) + 1
+                        student_turn = seq == 1 or (seq % 2 == 1 and seq < record.config["maxTurns"])
+                        role = record.roles[0] if student_turn else self._choose_teacher(record)
+                        previous = next((turn["text"] for turn in reversed(record.turns)
+                                         if turn["roleId"] != record.roles[0]["id"]), "")
+                    if student_turn:
+                        text = _opening(record.config) if seq == 1 else self.adapter.student_followup(
+                            self._session(record), record.config, previous,
+                        )
+                        with self.lock:
+                            self.adapter.accept_student(self._session(record), text)
+                            record.last_student = text
+                            decision = {
+                                "action": "open" if seq == 1 else "ask",
+                                "reason": "主智能体安排学生先建立真实背景与讨论基准。" if seq == 1
+                                else "主智能体根据教师上一轮建议，安排学生追问可执行细节。",
+                                "evidenceIds": [],
+                            }
+                            changes = []
+                            if seq == 1:
+                                changes = [{
+                                    "roleId": role["id"], "field": "专业与年级", "before": None,
+                                    "after": f"{record.config['major']} · {_grade_text(record.config['grade'])}",
+                                    "basisTurnId": f"turn-{seq}", "evidenceIds": [], "confidence": 1.0,
+                                }]
+                            self._append_turn(record, role, text, decision, "明确诉求" if seq == 1 else "学生追问", changes)
+                    else:
+                        reply, used = self.adapter.speak(
+                            self._session(record), role["id"], record.last_student,
+                            speaker_idx=len(record.turns) % 2,
+                        )
+                        evidence_ids = []
+                        with self.lock:
+                            for item in used:
+                                public = _evidence_public(item)
+                                record.evidence[public["id"]] = public
+                                evidence_ids.append(public["id"])
+                            decision = {
+                                "action": "supplement",
+                                "reason": f"主智能体按当前问题相关度与未发言优先原则调度{role['name']}；Supervisor 已校验角色边界与发言归属。",
+                                "evidenceIds": evidence_ids,
+                            }
+                            self._append_turn(record, role, reply["text"], decision, role["expertise"])
             with self.lock:
                 record.stage = "finalize"
                 record.version += 1
-                self._save_locked()
-                self._finalize(record)
+                self._save_record_locked(record)
+                self._finalize(record, end_reason=end_reason)
         except Exception:
             logger.exception("前端实时圆桌生成失败：%s", session_id)
             with self.lock:
@@ -542,9 +1101,9 @@ class InterviewService:
                     "retryable": True,
                 }
                 record.version += 1
-                self._save_locked()
+                self._save_record_locked(record)
 
-    def _finalize(self, record: InterviewRecord) -> None:
+    def _finalize(self, record: InterviewRecord, *, end_reason: str = "turn_limit") -> None:
         student_id = record.roles[0]["id"]
         recommendations = []
         for index, turn in enumerate(turn for turn in record.turns if turn["roleId"] != student_id):
@@ -567,10 +1126,27 @@ class InterviewService:
         }
         record.status = "completed"
         record.stage = "done"
-        record.end_reason = "turn_limit"
+        record.end_reason = end_reason if end_reason in {"turn_limit", "topics_resolved"} else "turn_limit"
         record.failure = None
         record.version += 1
-        self._save_locked()
+        self._save_record_locked(record)
+
+        if record.user_id:
+            try:
+                session = record.engine_session
+                self.server_store.sync_session_to_user_twin(
+                    record.user_id,
+                    record.id,
+                    config=record.config,
+                    memories=list(getattr(session, "memories", []) or []) if session is not None else [],
+                    open_questions=list(record.progress["openQuestions"]),
+                    recommendations=recommendations,
+                    kind="turn",
+                    summary=f"完成圆桌访谈（{len(recommendations)} 条导师建议）：{record.config['goal'][:80]}",
+                    increment_turn=False,
+                )
+            except Exception:
+                logger.exception("同步圆桌最终结果到服务端 StudentTwin 失败：%s", record.id)
 
     def export(self, record: InterviewRecord) -> dict[str, Any]:
         if record.status != "completed" or not record.result:
@@ -599,7 +1175,8 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
         yield
         service.shutdown()
 
-    app = FastAPI(title="智晤圆桌 · 前后端统一实时服务", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="智晤圆桌 · 前后端统一实时服务", version="1.1.0", lifespan=lifespan)
+    app.state.service = service
     origins = [item.strip() for item in os.environ.get(
         "COLLAB_MAS_CORS_ORIGINS",
         "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:7100,http://localhost:7100",
@@ -608,7 +1185,7 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=origins,
         allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Accept", "Authorization", "Content-Type", "Idempotency-Key"],
         expose_headers=["Content-Disposition", "Idempotency-Replayed"],
         max_age=600,
@@ -631,7 +1208,138 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
 
     @app.get("/healthz")
     def healthz():
-        return {"status": "ok", "contract": "zhiwu-roundtable/v1", "sessions": len(service.records)}
+        return {
+            "status": "ok",
+            "contract": "zhiwu-roundtable/v1",
+            "mode": "server" if service.server_mode_active else "local",
+            "sessions": len(service.records),
+            "storageHealthy": service.server_store.healthy(),
+        }
+
+    # ---- Server-Mode Status & Read-Only LEPIS V4 Catalog --------------------
+
+    @app.get("/api/v1/server/info")
+    def server_info(probe: bool = Query(default=True)):
+        return service.server_info(probe=probe)
+
+    @app.get("/api/v1/server/orchestrator")
+    def get_orchestrator_config():
+        return service.orchestrator_bridge.status()
+
+    @app.post("/api/v1/server/orchestrator")
+    def update_orchestrator_config(body: OrchestratorConfigModel):
+        try:
+            return service.orchestrator_bridge.configure(enabled=body.enabled, topology=body.topology)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    @app.get("/api/v1/personas/lepis")
+    def lepis_personas():
+        return service.lepis_catalog.readonly_payload()
+
+    # ---- Server-Mode Multi-User Auth, Profiles & Projects -------------------
+
+    @app.post("/api/v1/users/register", status_code=201)
+    def register_user(body: RegisterUserModel):
+        try:
+            user, raw_token = service.server_store.register_user(
+                body.username, body.password, display_name=body.displayName
+            )
+        except ValueError as exc:
+            if str(exc) == "username_exists":
+                raise HTTPException(409, "该用户名已被注册。") from exc
+            raise HTTPException(400, str(exc)) from exc
+        return {"accessToken": raw_token, "tokenType": "Bearer", "user": user}
+
+    @app.post("/api/v1/users/login")
+    def login_user(body: LoginUserModel):
+        result = service.server_store.login_user(body.username, body.password)
+        if result is None:
+            raise HTTPException(401, "用户名或密码错误。")
+        user, raw_token = result
+        return {"accessToken": raw_token, "tokenType": "Bearer", "user": user}
+
+    @app.post("/api/v1/users/logout")
+    def logout_user(authorization: str = Header(default="", alias="Authorization")):
+        if authorization.startswith("Bearer "):
+            service.server_store.revoke_token(authorization[7:].strip())
+        return {"loggedOut": True}
+
+    @app.get("/api/v1/users/me")
+    def get_current_user(authorization: str = Header(default="", alias="Authorization")):
+        auth = service.require_user(authorization)
+        return {"user": auth["user"], "serverMode": service.server_mode_active}
+
+    @app.get("/api/v1/users/me/profile")
+    def get_my_profile(authorization: str = Header(default="", alias="Authorization")):
+        auth = service.require_user(authorization)
+        return service.server_store.get_user_profile(auth["userId"], lepis_catalog=service.lepis_catalog)
+
+    @app.put("/api/v1/users/me/profile")
+    def update_my_profile(
+        body: ProfileUpdateModel,
+        authorization: str = Header(default="", alias="Authorization"),
+    ):
+        auth = service.require_user(authorization)
+        try:
+            return service.server_store.update_user_profile(
+                auth["userId"],
+                display_name=body.displayName,
+                profile_updates=body.profile,
+                goal=body.goal,
+                courses=body.courses,
+                background=body.background,
+                constraints=body.constraints,
+                weekly_hours=body.weeklyHours,
+                preferred_role_ids=body.preferredRoleIds,
+                layered_updates=body.layeredPersona,
+                memory_note=body.memoryNote,
+                custom_personas=body.customPersonas,
+                lepis_catalog=service.lepis_catalog,
+            )
+        except Exception as exc:
+            raise HTTPException(422, f"个人画像校验失败：{exc}") from exc
+
+    @app.get("/api/v1/users/me/projects")
+    def list_my_projects(authorization: str = Header(default="", alias="Authorization")):
+        auth = service.require_user(authorization)
+        projects = service.server_store.list_projects(auth["userId"])
+        return {"projects": projects, "total": len(projects)}
+
+    @app.post("/api/v1/users/me/projects")
+    def create_or_update_project(
+        body: ProjectUpsertModel,
+        authorization: str = Header(default="", alias="Authorization"),
+    ):
+        auth = service.require_user(authorization)
+        try:
+            project, created = service.server_store.upsert_project(
+                auth["userId"], body.model_dump(exclude_none=True)
+            )
+        except PermissionError as exc:
+            raise HTTPException(404, "项目不存在或无权访问。") from exc
+        return JSONResponse({"project": project, **project}, status_code=201 if created else 200)
+
+    @app.delete("/api/v1/users/me/projects/{project_id}")
+    def delete_my_project(
+        project_id: str,
+        authorization: str = Header(default="", alias="Authorization"),
+    ):
+        auth = service.require_user(authorization)
+        deleted = service.server_store.delete_project(auth["userId"], project_id)
+        if not deleted:
+            raise HTTPException(404, "项目不存在或无权访问。")
+        return {"deleted": True, "projectId": project_id}
+
+    @app.get("/api/v1/users/me/sessions")
+    def list_my_sessions(authorization: str = Header(default="", alias="Authorization")):
+        auth = service.require_user(authorization)
+        sessions = service.server_store.list_user_sessions(auth["userId"])
+        return {"sessions": sessions, "total": len(sessions)}
+
+    # ---- Existing /api/v1 Roundtable Contract (100% Backward Compatible) ----
 
     @app.get("/api/v1/catalog")
     def catalog():
@@ -647,7 +1355,8 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
         authorization: str = Header(default="", alias="Authorization"),
         idempotency_key: str = Header(default="", alias="Idempotency-Key", max_length=120),
     ):
-        record, created = service.create(body, service.access_id(authorization), idempotency_key)
+        auth = service.resolve_auth(authorization)
+        record, created = service.create(body, auth, idempotency_key)
         with service.lock:
             snapshot = record.snapshot()
         return JSONResponse(
@@ -659,6 +1368,22 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
     def get_session(session_id: str, authorization: str = Header(default="", alias="Authorization")):
         with service.lock:
             return service.owned(session_id, service.access_id(authorization)).snapshot()
+
+    @app.get("/api/v1/sessions/{session_id}/orchestrator")
+    def get_session_orchestrator_trace(session_id: str, authorization: str = Header(default="", alias="Authorization")):
+        with service.lock:
+            record = service.owned(session_id, service.access_id(authorization))
+            trace = record.orchestrator_trace or service.orchestrator_bridge.get_session_trace(session_id)
+            if trace is not None:
+                return copy.deepcopy(trace)
+            return {
+                "topology": "legacy",
+                "endReason": record.end_reason,
+                "converged": False,
+                "interrupted": False,
+                "steps": len(record.turns),
+                "routingLog": [],
+            }
 
     @app.post("/api/v1/sessions/{session_id}/resume", status_code=202)
     def resume_session(session_id: str, body: ResumeModel, authorization: str = Header(default="", alias="Authorization")):

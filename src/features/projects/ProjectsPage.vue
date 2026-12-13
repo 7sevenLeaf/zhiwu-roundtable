@@ -10,6 +10,7 @@ import {
   Pin,
   Refresh,
   Search,
+  Server,
   Sparkles,
   Trash2,
   X,
@@ -27,10 +28,12 @@ import {
   getProjectSummary,
   renameProject,
   resetProjectSession,
+  syncProjectsWithServer,
   togglePinProject,
   type SidebarProject,
 } from '../../services/projects'
 import { defaultReplayCase, getReplayExport } from '../../services/replay'
+import { isServerAuthenticated, isServerMode, openServerModeDrawer } from '../../services/serverMode'
 import { configureStage } from '../../services/stageState'
 
 type FilterTab = 'all' | 'running' | 'completed'
@@ -156,6 +159,9 @@ onMounted(() => {
     condensedProgress: 0.72,
   })
   resetHeaderState('项目')
+  if (isServerAuthenticated.value) {
+    void syncProjectsWithServer().catch(() => {})
+  }
 })
 </script>
 
@@ -181,6 +187,16 @@ onMounted(() => {
           <AppIcon :icon="X" />
         </button>
       </div>
+
+      <button
+        type="button"
+        class="icon-btn"
+        :aria-label="isServerMode ? '服务器模式与同步设置' : '切换服务器模式'"
+        :title="isServerMode ? '服务器模式' : '本地模式'"
+        @click="openServerModeDrawer"
+      >
+        <AppIcon :icon="Server" />
+      </button>
 
       <button
         type="button"

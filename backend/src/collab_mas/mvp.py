@@ -466,5 +466,8 @@ class DomesticMVP:
         return chosen, 1, response.confidence, "blind_review" if winner is not None else "review_inconclusive"
 
     def _provider_for(self, role):
-        """导师绑定到各自 provider；未配置或缺少 Key 时回落 mvp_generator（最终落本地 Qwen）。"""
+        """Server Mode 优先绑定本地量化 Qwen4 服务；否则按导师配置回落 mvp_generator。"""
+        if getattr(self.registry, "server_mode", False):
+            target = getattr(role, "server_provider", None) or "qwen_local_server"
+            return self.registry.get(target)
         return self.registry.get(role.provider) if role.provider else self.registry.for_role("mvp_generator")

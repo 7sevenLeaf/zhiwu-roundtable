@@ -3,6 +3,7 @@ proposers:
     cn_name: 院校与专业定位导师
     focus: 核对国内院校与专业条件，比较考研和推免申请机会。
     provider: deepseek_chat
+    server_provider: qwen_local_server
     memory_route: top
     radar_scores: {positioning: 95, recommendation: 92, pathway: 66, preparation: 45, advisor: 50}
     allowed_topics: [positioning, recommendation, pathway]
@@ -17,6 +18,7 @@ proposers:
     cn_name: 升学路径导师
     focus: 比较考研、跨考、推免和读博路径，明确各自准备条件。
     provider: qwen_cloud_plus
+    server_provider: qwen_local_server_diverse
     memory_route: con
     radar_scores: {positioning: 78, recommendation: 72, pathway: 96, preparation: 55, advisor: 70}
     allowed_topics: [positioning, recommendation, pathway, advisor]
@@ -31,6 +33,7 @@ proposers:
     cn_name: 科研与复试导师
     focus: 基于学生已确认的经历，规划科研材料、复试和导师沟通。
     provider: openai_gpt4o_mini
+    server_provider: qwen_local_server_diverse
     memory_route: bot
     radar_scores: {positioning: 45, recommendation: 80, pathway: 65, preparation: 96, advisor: 90}
     allowed_topics: [recommendation, pathway, preparation, advisor]
@@ -45,6 +48,7 @@ proposers:
     cn_name: 申请进度与材料导师
     focus: 核对报考信息和申请进度，安排下一项可执行任务。
     provider: deepseek_chat
+    server_provider: qwen_local_server
     memory_route: con
     radar_scores: {positioning: 60, recommendation: 67, pathway: 75, preparation: 87, advisor: 55}
     allowed_topics: [positioning, recommendation, pathway, preparation]
