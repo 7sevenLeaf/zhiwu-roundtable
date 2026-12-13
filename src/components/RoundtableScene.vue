@@ -3,6 +3,7 @@ import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createSeminarRoom } from './seminar/room'
+import { createCampusSkins } from './seminar/campusSkins'
 import roomURL from '../assets/seminar/seminar-room.webp'
 import { createWhitePerson, loadWhitePerson, type WhitePersonTemplate } from './seminar/participant'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -275,7 +276,7 @@ function createRealisticTable(): THREE.Group {
   return group
 }
 
-// One shared smooth white character, seated at the existing ergonomic chair.
+const campusSkins = createCampusSkins()
 function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): CharacterRig {
   const span = Math.min(Math.PI * 1.57, Math.max(1.5, (total - 1) * 1.38))
   const angle = Math.PI + (total === 1 ? 0 : (0.5 - index / (total - 1)) * span)
@@ -342,6 +343,7 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
 
   const body = createWhitePerson(whitePersonTemplate!)
   group.add(body.object)
+  campusSkins.attach(body, role)
 
   // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
   if (role.type === 'teacher' && index % 2 === 0) {
@@ -1353,6 +1355,7 @@ watch(() => props.flyInToken, (val, prev) => {
 
 onUnmounted(() => {
   disposed = true
+  campusSkins.dispose()
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
   if (controls) {
@@ -1377,7 +1380,7 @@ onUnmounted(() => {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
     renderer.domElement.removeEventListener('pointermove', onPointerMove)
-    disposeObject(scene, false)
+    disposeObject(scene)
     if (whitePersonTemplate) disposeObject(whitePersonTemplate.object, false)
     roomPanorama.dispose()
     renderer.dispose()
