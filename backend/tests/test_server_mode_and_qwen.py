@@ -810,3 +810,75 @@ def test_grade_5_maps_consistently_to_yan1_and_project_timestamps_are_epoch_ms(t
             assert by_id[proj_id]["sessions"][0]["updatedAt"] >= 10**12
 
 
+def test_local_qwen_default_reasoning_effort_off_and_http_500_jinja_recovery(monkeypatch):
+    """Regression for verifier #48: local Qwen4 defaults reasoning_effort='off' and recovers from HTTP 500 Jinja conflict."""
+    from collab_mas.models.registry import build_local_qwen_provider
+
+    monkeypatch.setenv("ZHIWU_LOCAL_QWEN_BASE_URL", "http://127.0.0.1:18080/v1")
+    monkeypatch.delenv("ZHIWU_LOCAL_QWEN_REASONING_EFFORT", raising=False)
+    monkeypatch.delenv("LOCAL_QWEN_REASONING_EFFORT", raising=False)
+
+    # 1. Default reasoning_effort is "off" in both build_local_qwen_provider and ModelRegistry.from_yaml
+    direct = build_local_qwen_provider()
+    assert direct.reasoning_effort == "off"
+
+    registry = ModelRegistry.from_yaml(str(BACKEND / "configs" / "models.yaml"))
+    assert registry.for_role("mvp_generator").reasoning_effort == "off"
+    assert registry.get("qwen_local_server_diverse").reasoning_effort == "off"
+
+    # Explicit "none" or "default" omits reasoning_effort
+    monkeypatch.setenv("ZHIWU_LOCAL_QWEN_REASONING_EFFORT", "none")
+    assert build_local_qwen_provider().reasoning_effort is None
+    assert ModelRegistry.from_yaml(str(BACKEND / "configs" / "models.yaml")).for_role("mvp_generator").reasoning_effort is None
+
+    monkeypatch.setenv("ZHIWU_LOCAL_QWEN_REASONING_EFFORT", "default")
+    assert build_local_qwen_provider().reasoning_effort is None
+
+    # 2. HTTP 500 Conflicting thinking settings auto-retries once with reasoning_effort="off"
+    seen_payloads: list[dict[str, Any]] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, text: str = "", data: dict[str, Any] | None = None):
+            self.status_code = status_code
+            self.text = text
+            self._data = data or {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}: {self.text}")
+
+        def json(self):
+            return self._data
+
+    def fake_post(url, *, headers, json, timeout, **kwargs):
+        seen_payloads.append(dict(json))
+        if "reasoning_effort" not in json:
+            return FakeResp(
+                500,
+                text="Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.",
+            )
+        return FakeResp(
+            200,
+            data={
+                "choices": [{"message": {"role": "assistant", "content": "已自动切换为无思考模式回复。"}}],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 12, "total_tokens": 32},
+            },
+        )
+
+    monkeypatch.setattr("collab_mas.models.openai_compat.requests.post", fake_post)
+    prov = OpenAICompatProvider(
+        name="qwen_local_server",
+        model_id="qwen4-35b-a3b-iq2s",
+        family="qwen4_local",
+        base_url="http://127.0.0.1:18080/v1",
+        reasoning_effort=None,
+        local_server=True,
+    )
+    res = prov.generate([{"role": "user", "content": "测试"}], max_new_tokens=32)
+    assert len(seen_payloads) == 2
+    assert "reasoning_effort" not in seen_payloads[0]
+    assert seen_payloads[1]["reasoning_effort"] == "off"
+    assert res.text == "已自动切换为无思考模式回复。"
+
+
+

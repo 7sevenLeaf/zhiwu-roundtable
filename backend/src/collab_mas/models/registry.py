@@ -22,6 +22,20 @@ from .openai_compat import OpenAICompatProvider
 DEFAULT_LOCAL_QWEN_BASE_URL = "http://127.0.0.1:18080/v1"
 DEFAULT_LOCAL_QWEN_MODEL = "qwen4-35b-a3b-iq2s"
 DEFAULT_LOCAL_QWEN_TIMEOUT_S = 120.0
+DEFAULT_LOCAL_QWEN_REASONING_EFFORT = "off"
+
+
+def _normalize_reasoning_effort(raw: Any, default: Optional[str] = DEFAULT_LOCAL_QWEN_REASONING_EFFORT) -> Optional[str]:
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return "off" if raw is False else "low"
+    text = str(raw).strip()
+    if not text:
+        return default
+    if text.lower() in {"none", "default", "omit"}:
+        return None
+    return text
 
 
 def _first_env(*names: str) -> str:
@@ -69,11 +83,12 @@ def build_local_qwen_provider(
     env_timeout = _first_env("ZHIWU_LOCAL_QWEN_TIMEOUT_S", "LOCAL_QWEN_TIMEOUT_S")
     resolved_timeout = float(timeout_s if timeout_s is not None else (float(env_timeout) if env_timeout else DEFAULT_LOCAL_QWEN_TIMEOUT_S))
     resolved_timeout = max(90.0, resolved_timeout) if timeout_s is None and not env_timeout else max(1.0, resolved_timeout)
-    resolved_effort = (
+    raw_effort = (
         reasoning_effort
         if reasoning_effort is not None
         else _first_env("ZHIWU_LOCAL_QWEN_REASONING_EFFORT", "LOCAL_QWEN_REASONING_EFFORT") or None
     )
+    resolved_effort = _normalize_reasoning_effort(raw_effort, default=DEFAULT_LOCAL_QWEN_REASONING_EFFORT)
     return OpenAICompatProvider(
         name=name,
         model_id=resolved_model,
@@ -168,7 +183,11 @@ class ModelRegistry:
                     api_key = _first_env(*key_envs) or spec.get("default_api_key", "local-qwen4")
                     env_timeout = _first_env("ZHIWU_LOCAL_QWEN_TIMEOUT_S", "LOCAL_QWEN_TIMEOUT_S")
                     timeout_s = float(env_timeout) if env_timeout else float(spec.get("timeout_s", DEFAULT_LOCAL_QWEN_TIMEOUT_S))
-                    effort = _first_env("ZHIWU_LOCAL_QWEN_REASONING_EFFORT", "LOCAL_QWEN_REASONING_EFFORT") or spec.get("reasoning_effort")
+                    raw_effort = _first_env("ZHIWU_LOCAL_QWEN_REASONING_EFFORT", "LOCAL_QWEN_REASONING_EFFORT")
+                    effort = _normalize_reasoning_effort(
+                        raw_effort if raw_effort else spec.get("reasoning_effort"),
+                        default=DEFAULT_LOCAL_QWEN_REASONING_EFFORT,
+                    )
                     providers[pname] = OpenAICompatProvider(
                         name=pname,
                         model_id=model_id,

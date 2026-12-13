@@ -285,6 +285,13 @@ class OpenAICompatProvider(LLMProvider):
         if getattr(resp, "status_code", 200) == 400 and ("logprobs" in payload or "reasoning_effort" in payload):
             fallback_payload = {k: v for k, v in payload.items() if k not in {"logprobs", "reasoning_effort"}}
             resp = self._post_json(endpoint, headers=headers, payload=fallback_payload, timeout=eff_timeout)
+        # Safe fallback for llama-server Qwen4 Jinja template when server uses `--reasoning-effort off`
+        # and caller omitted `reasoning_effort`, triggering HTTP 500 Conflicting thinking settings.
+        if self.local_server and getattr(resp, "status_code", 200) == 500 and "reasoning_effort" not in payload:
+            err_body = str(getattr(resp, "text", "") or "").lower()
+            if "conflicting thinking settings" in err_body or "enable_thinking" in err_body:
+                retry_payload = {**payload, "reasoning_effort": "off"}
+                resp = self._post_json(endpoint, headers=headers, payload=retry_payload, timeout=eff_timeout)
         resp.raise_for_status()
 
         try:
