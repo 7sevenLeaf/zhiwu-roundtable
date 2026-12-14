@@ -24,6 +24,7 @@ param(
     [int]$RemotePort = 18000,
     [int]$QwenLocalPort = 18080,
     [int]$QwenRemotePort = 18080,
+    [string]$RemoteDir = "/gly/大创_智晤圆桌",
     [string]$BindAddress = "",
     [switch]$ForwardQwen,
     [switch]$PrintConfigOnly
@@ -101,6 +102,7 @@ Write-Host "  Zhiwu Roundtable - Campus Lab Server Connector" -ForegroundColor C
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host "  Detected Campus Bind IP : $wlanIp (bypasses DualRoute/sing-tun)" -ForegroundColor Green
 Write-Host "  Lab SSH Endpoint        : ${ServerUser}@${ServerHost}:${ServerPort}" -ForegroundColor White
+Write-Host "  Remote Deploy Folder    : `"$RemoteDir`"" -ForegroundColor White
 Write-Host "  Local Web UI URL        : http://127.0.0.1:${LocalPort}/" -ForegroundColor Yellow
 Write-Host "  Server Info API         : http://127.0.0.1:${LocalPort}/api/v1/server/info" -ForegroundColor Yellow
 if ($ForwardQwen) {
@@ -115,6 +117,7 @@ Write-Host "      User $ServerUser" -ForegroundColor Gray
 Write-Host "      BindAddress $wlanIp" -ForegroundColor Gray
 Write-Host "      LocalForward $LocalPort 127.0.0.1:$RemotePort" -ForegroundColor Gray
 Write-Host "      ServerAliveInterval 30" -ForegroundColor Gray
+Write-Host "  (After VS Code Remote-SSH connects, open folder: `"$RemoteDir`")" -ForegroundColor DarkGray
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host ""
 
