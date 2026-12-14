@@ -18,7 +18,12 @@ param(
     [string]$Topology = "supervisor",
     [string]$ServerDb = "",
     [string]$QwenStartScript = "C:\Users\Lenovo\qwen4_sandbox\start_qwen4_server.ps1",
+    [string]$PerfMonitorScript = "C:\Users\Lenovo\qwen4_sandbox\perf_monitor.py",
+    [bool]$MaxPerf = $true,
+    [int]$SafetyMarginMiB = 1000,
+    [int]$Threads = 0,
     [switch]$StartQwenIfDown,
+    [switch]$MonitorPerf,
     [switch]$BackendOnly
 )
 
@@ -61,9 +66,16 @@ if (-not $qwenReady) {
         if (-not (Test-Path $QwenStartScript)) {
             throw "Local Qwen4 server is down and launcher script not found: $QwenStartScript"
         }
-        Write-Host "[zhiwu-sandbox] Starting local Qwen4 server via $QwenStartScript ..." -ForegroundColor Yellow
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $QwenStartScript
-        if ($LASTEXITCODE -ne 0) {
+        $qwenParams = @{
+            MaxPerf = $MaxPerf
+            SafetyMarginMiB = $SafetyMarginMiB
+        }
+        if ($Threads -gt 0) {
+            $qwenParams["Threads"] = $Threads
+        }
+        Write-Host "[zhiwu-sandbox] Starting local Qwen4 server via $QwenStartScript (MaxPerf=$MaxPerf, SafetyMargin=${SafetyMarginMiB}MiB) ..." -ForegroundColor Yellow
+        & $QwenStartScript @qwenParams
+        if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
             throw "start_qwen4_server.ps1 exited with code $LASTEXITCODE"
         }
         $qwenReady = Test-UrlReady -Url $HealthUrl -TimeoutSec 5
@@ -90,13 +102,23 @@ $env:DEEPSEEK_API_KEY = ""
 $env:DEEPSEEK_BASE_URL = ""
 $env:QWEN_API_KEY = ""
 $env:OPENAI_API_KEY = ""
+$env:COLLAB_MAS_MAX_NEW_TOKENS = "448"
 $env:VITE_API_BASE_URL = "http://127.0.0.1:$Port/api/v1"
 
 $backendProc = $null
 $frontendProc = $null
+$monitorProc = $null
 
 try {
-    Write-Host "[zhiwu-sandbox] Starting FastAPI Server Mode on http://127.0.0.1:$Port (SQLite WAL: $ServerDb, Topology: $Topology) ..." -ForegroundColor Cyan
+    if ($MonitorPerf -and (Test-Path $PerfMonitorScript)) {
+        $monOut = Join-Path (Split-Path $PerfMonitorScript -Parent) "live_perf_telemetry.json"
+        $monitorProc = Start-Process -FilePath "python" `
+            -ArgumentList @($PerfMonitorScript, "--interval", "0.5", "--duration", "3600", "--out", $monOut) `
+            -PassThru -WindowStyle Hidden
+        Write-Host "[zhiwu-sandbox] Hardware telemetry monitor started PID=$($monitorProc.Id) -> $monOut" -ForegroundColor Cyan
+    }
+
+    Write-Host "[zhiwu-sandbox] Starting FastAPI Server Mode on http://127.0.0.1:$Port (SQLite WAL: $ServerDb, Topology: $Topology, MaxPerf=$MaxPerf) ..." -ForegroundColor Cyan
     $backendProc = Start-Process -FilePath "python" `
         -ArgumentList @("-m", "uvicorn", "collab_mas.frontend_api:create_app", "--factory", "--host", "127.0.0.1", "--port", "$Port") `
         -WorkingDirectory $BackendDir `
@@ -145,6 +167,9 @@ try {
         Start-Sleep -Seconds 1
     }
 } finally {
+    if ($monitorProc -and -not $monitorProc.HasExited) {
+        Stop-Process -Id $monitorProc.Id -Force -ErrorAction SilentlyContinue
+    }
     if ($frontendProc -and -not $frontendProc.HasExited) {
         Write-Host "[zhiwu-sandbox] Stopping frontend PID=$($frontendProc.Id) ..." -ForegroundColor Yellow
         & taskkill /PID $frontendProc.Id /T /F 2>$null | Out-Null
