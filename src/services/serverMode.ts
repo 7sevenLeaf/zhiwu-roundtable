@@ -152,21 +152,76 @@ interface PersistedAuth {
   user: ServerUser
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase()
+  return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1'
+}
+
+function isPrivateCampusHost(hostname: string): boolean {
+  const h = hostname.toLowerCase()
+  if (isLoopbackHost(h)) return true
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true
+  if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(h)) return true
+  if (h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.internal')) return true
+  return false
+}
+
+function browserHttpOrigin(): string {
+  if (typeof window === 'undefined' || !window.location) return ''
+  const { protocol, hostname, origin } = window.location
+  if ((protocol === 'http:' || protocol === 'https:') && hostname && origin && origin !== 'null') {
+    return origin.replace(/\/+$/, '')
+  }
+  return ''
+}
+
+function isRemoteWebServerOrigin(): boolean {
+  if (Capacitor.isNativePlatform()) return false
+  const origin = browserHttpOrigin()
+  if (!origin || typeof window === 'undefined') return false
+  return !isLoopbackHost(window.location.hostname)
+}
+
+function isSameOriginProductionSpa(): boolean {
+  if (Capacitor.isNativePlatform() || import.meta.env.DEV) return false
+  const origin = browserHttpOrigin()
+  if (!origin || typeof window === 'undefined') return false
+  if (!isLoopbackHost(window.location.hostname)) return true
+  // On loopback in production build, treat non-Vite-preview ports (e.g. FastAPI :8000/:8080) as single-origin SPA.
+  const port = window.location.port
+  return Boolean(port && port !== '5173' && port !== '4173')
+}
+
 function defaultEnvBaseUrl(): string {
   const raw = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
-  return normalizeApiBaseUrl(raw) || 'http://127.0.0.1:8000/api/v1'
+  const fromEnv = normalizeApiBaseUrl(raw)
+  if (fromEnv) return fromEnv
+  const origin = browserHttpOrigin()
+  if (origin && (isRemoteWebServerOrigin() || isSameOriginProductionSpa())) {
+    return `${origin}/api/v1`
+  }
+  return 'http://127.0.0.1:8000/api/v1'
 }
 
 export function normalizeApiBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '')
   if (!trimmed) return ''
   try {
-    const withPath = trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`
+    let candidate = trimmed
+    if (candidate.startsWith('/')) {
+      const origin = browserHttpOrigin()
+      if (!origin) return ''
+      candidate = `${origin}${candidate}`
+    }
+    const withPath = candidate.endsWith('/api/v1') ? candidate : `${candidate}/api/v1`
     const url = new URL(withPath)
-    const localHttp =
+    const origin = browserHttpOrigin()
+    const sameOriginHttp = Boolean(origin && url.protocol === 'http:' && url.origin === origin)
+    const allowedHttp =
       url.protocol === 'http:' &&
-      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-    const allowedProtocol = url.protocol === 'https:' || localHttp || (import.meta.env.DEV && url.protocol === 'http:')
+      (isPrivateCampusHost(url.hostname) || sameOriginHttp || import.meta.env.DEV)
+    const allowedProtocol = url.protocol === 'https:' || allowedHttp
     if (!allowedProtocol || url.username || url.password || url.search || url.hash) return ''
     return url.href.replace(/\/+$/, '')
   } catch {
@@ -222,8 +277,12 @@ function loadPersistedAuth(scope: string): PersistedAuth | null {
 function detectInitialMode(): AppRunMode {
   const saved = readStorageString(MODE_STORAGE_KEY)
   if (saved === 'local' || saved === 'server') return saved
+  const envDefaultMode = (import.meta.env.VITE_DEFAULT_SERVER_MODE ?? '').trim().toLowerCase()
+  if (envDefaultMode === 'server' || envDefaultMode === 'local') return envDefaultMode
   const envConfigured = Boolean(normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL ?? ''))
-  return envConfigured ? 'server' : 'local'
+  if (envConfigured) return 'server'
+  if (isRemoteWebServerOrigin() || isSameOriginProductionSpa()) return 'server'
+  return 'local'
 }
 
 function detectInitialBaseUrl(): string {

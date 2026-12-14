@@ -28,7 +28,13 @@ from ..substrate.reasoning_memory import CuratedDiversifiedMemoryRouter, RankedR
 from ..substrate.world_model import SharedWorldModel, WorldPatch
 from .concern_tree import TreeOfConcernsCritic
 from .critique_loop import ConstructiveRefiner, DualModeJudge
-from .moa_layer import ComparativeReviewer, MoALayerExecutor, ensure_clean_sentence_ending
+from .moa_layer import (
+    DEFAULT_COLLAB_MAX_NEW_TOKENS,
+    ComparativeReviewer,
+    MoALayerExecutor,
+    ensure_clean_sentence_ending,
+    resolve_max_new_tokens,
+)
 from .protocols import EvidenceItem, TurnResult
 
 
@@ -191,7 +197,12 @@ class CollaborationOrchestrator:
                 msgs.append({"role": "user", "content": h["user"]})
                 msgs.append({"role": "assistant", "content": h["assistant"]})
             msgs.append({"role": "user", "content": user_message})
-            resp = prov.generate(messages=msgs, max_new_tokens=200, temperature=0.0)
+            baseline_tokens = resolve_max_new_tokens(
+                DEFAULT_COLLAB_MAX_NEW_TOKENS,
+                registry=self.registry,
+                server_default=DEFAULT_COLLAB_MAX_NEW_TOKENS,
+            )
+            resp = prov.generate(messages=msgs, max_new_tokens=baseline_tokens, temperature=0.0)
             energy.record_llm_call(resp.usage.total_tokens, resp.latency_ms, resp.cost_usd)
             reply_txt = ensure_clean_sentence_ending(resp.text)
             wm.history_summaries.append({"user": user_message[:120], "assistant": reply_txt[:160]})
@@ -236,9 +247,14 @@ class CollaborationOrchestrator:
             + (f"参考真实升学案例：\n{ev_block}\n" if ev_block else "")
             + "请用中文分1、2、3点回答（定位判断、路径对比、时间节点），严禁编造五本或曲解西医综合306，句末标点完整。"
         )
+        fast_tokens = resolve_max_new_tokens(
+            DEFAULT_COLLAB_MAX_NEW_TOKENS,
+            registry=self.registry,
+            server_default=DEFAULT_COLLAB_MAX_NEW_TOKENS,
+        )
         r0 = fast_prov.generate(
             messages=[{"role": "system", "content": fast_sys}, {"role": "user", "content": task_query}],
-            max_new_tokens=210,
+            max_new_tokens=fast_tokens,
             temperature=0.0,
         )
         energy.record_llm_call(r0.usage.total_tokens, r0.latency_ms, r0.cost_usd)
@@ -297,6 +313,11 @@ class CollaborationOrchestrator:
         # LEVEL 1: MoA Isolated Parallel Proposers + Vote-First Consensus
         # ------------------------------------------------------------------
         energy.record_round()
+        moa_tokens = resolve_max_new_tokens(
+            384,
+            registry=self.registry,
+            server_default=DEFAULT_COLLAB_MAX_NEW_TOKENS,
+        )
         proposals_l1 = self.moa_executor.run_layer(
             layer=1,
             query=task_query,
@@ -306,7 +327,7 @@ class CollaborationOrchestrator:
             energy_pool=energy,
             causal_graph=session.causal_graph,
             turn_index=turn_idx,
-            max_new_tokens=190,
+            max_new_tokens=moa_tokens,
         )
         self.reviewer.review_and_commit(task_query, proposals_l1, memory, energy)
 
@@ -391,6 +412,11 @@ class CollaborationOrchestrator:
                 break
 
             # Constructive Refinement using Specific + Actionable Panel-endorsed concerns & ReM-MoA memory
+            refine_tokens = resolve_max_new_tokens(
+                DEFAULT_COLLAB_MAX_NEW_TOKENS,
+                registry=self.registry,
+                server_default=DEFAULT_COLLAB_MAX_NEW_TOKENS,
+            )
             curr_draft, curr_conf = self.refiner.refine(
                 query=task_query,
                 current_draft=curr_draft,
@@ -399,6 +425,7 @@ class CollaborationOrchestrator:
                 evidence_items=evidence,
                 memory=memory,
                 energy_pool=energy,
+                max_new_tokens=refine_tokens,
             )
 
             # Re-verify after refinement! (Fixes audit P0-5: never return unverified regeneration!)

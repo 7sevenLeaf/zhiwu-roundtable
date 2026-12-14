@@ -11,6 +11,7 @@ import {
   clearServerAuth,
   getActiveServerBaseUrl,
   getServerAuthToken,
+  normalizeApiBaseUrl,
   serverModeState,
 } from './serverMode'
 
@@ -20,16 +21,7 @@ const errorSchema = z.object({
 const accessSchema = z.object({ accessToken: z.string().min(1) })
 
 function configuredBase() {
-  try {
-    const url = new URL(import.meta.env.VITE_API_BASE_URL ?? '')
-    const localDevelopment = import.meta.env.DEV && url.protocol === 'http:' &&
-      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-    if ((url.protocol === 'https:' || localDevelopment) && !url.username && !url.password && !url.search && !url.hash &&
-      url.pathname.replace(/\/$/, '') === '/api/v1') return url.href.replace(/\/$/, '')
-  } catch {
-    // The bundled replay can run without an API address.
-  }
-  return ''
+  return normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL ?? '')
 }
 
 export const liveBaseUrl = configuredBase()

@@ -31,7 +31,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -1167,8 +1167,28 @@ class InterviewService:
         }
 
 
-def create_app(service: InterviewService | None = None) -> FastAPI:
+def create_app(
+    service: InterviewService | None = None,
+    *,
+    frontend_dist: Path | str | None = None,
+) -> FastAPI:
     service = service or InterviewService()
+
+    raw_dist = (
+        str(frontend_dist).strip()
+        if frontend_dist is not None
+        else os.environ.get("ZHIWU_SERVE_FRONTEND_DIST", "").strip()
+    )
+    spa_dist_dir: Path | None = None
+    spa_index_html: Path | None = None
+    if raw_dist:
+        candidate_dir = Path(raw_dist).expanduser().resolve()
+        candidate_index = candidate_dir / "index.html"
+        if candidate_dir.is_dir() and candidate_index.is_file():
+            spa_dist_dir = candidate_dir
+            spa_index_html = candidate_index
+        else:
+            logger.warning("ZHIWU_SERVE_FRONTEND_DIST 无效或缺少 index.html：%s", candidate_dir)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -1177,6 +1197,7 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
 
     app = FastAPI(title="智晤圆桌 · 前后端统一实时服务", version="1.1.0", lifespan=lifespan)
     app.state.service = service
+    app.state.frontend_dist = spa_dist_dir
     origins = [item.strip() for item in os.environ.get(
         "COLLAB_MAS_CORS_ORIGINS",
         "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:7100,http://localhost:7100",
@@ -1184,7 +1205,12 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+        allow_origin_regex=(
+            r"^https?://(localhost|127\.0\.0\.1|\[::1\]|"
+            r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
+            r"172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|"
+            r"192\.168\.\d{1,3}\.\d{1,3})(:\d+)?$"
+        ),
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Accept", "Authorization", "Content-Type", "Idempotency-Key"],
         expose_headers=["Content-Disposition", "Idempotency-Replayed"],
@@ -1220,7 +1246,11 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
 
     @app.get("/api/v1/server/info")
     def server_info(probe: bool = Query(default=True)):
-        return service.server_info(probe=probe)
+        payload = service.server_info(probe=probe)
+        features = dict(payload.get("features") or {})
+        features["singleOriginSpa"] = spa_dist_dir is not None
+        payload["features"] = features
+        return payload
 
     @app.get("/api/v1/server/orchestrator")
     def get_orchestrator_config():
@@ -1414,5 +1444,39 @@ def create_app(service: InterviewService | None = None) -> FastAPI:
             record = service.owned(session_id, service.access_id(authorization))
             body = service.export(record)
         return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="{session_id}.json"'})
+
+    # ---- Optional Single-Origin Production SPA Serving ----------------------
+    # Strictly registered last and explicitly excludes backend prefixes so
+    # /api/*, /healthz, /metrics, /docs, /redoc, /openapi.json are NEVER shadowed.
+    if spa_dist_dir is not None and spa_index_html is not None:
+        _reserved_roots = frozenset({"api", "healthz", "metrics", "docs", "redoc", "openapi.json"})
+        _static_asset_roots = frozenset({"assets", "draco", "models", "licenses"})
+        _static_exts = frozenset({
+            ".js", ".mjs", ".css", ".map", ".wasm", ".glb", ".gltf",
+            ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico",
+            ".woff", ".woff2", ".ttf", ".eot", ".json", ".txt", ".xml",
+        })
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_frontend_spa(full_path: str):
+            rel = full_path.lstrip("/")
+            first_seg = rel.split("/", 1)[0] if rel else ""
+            if first_seg in _reserved_roots:
+                raise HTTPException(404, "Not Found")
+
+            if rel:
+                candidate = (spa_dist_dir / rel).resolve()
+                if not candidate.is_relative_to(spa_dist_dir):
+                    raise HTTPException(404, "Not Found")
+                if candidate.is_file():
+                    return FileResponse(candidate)
+                if first_seg in _static_asset_roots or candidate.suffix.lower() in _static_exts:
+                    raise HTTPException(404, "Not Found")
+
+            return FileResponse(
+                spa_index_html,
+                media_type="text/html; charset=utf-8",
+                headers={"Cache-Control": "no-cache"},
+            )
 
     return app

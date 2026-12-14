@@ -102,7 +102,7 @@ async function refreshServerStatus() {
   if (urlInput.value.trim() !== serverModeState.apiBaseUrl) {
     const ok = setServerApiBaseUrl(urlInput.value)
     if (!ok) {
-      errorNotice.value = '服务器地址格式无效，请输入如 http://127.0.0.1:8000/api/v1 或 https://.../api/v1。'
+      errorNotice.value = '服务器地址格式无效，请输入如 /api/v1、http://172.16.x.x:8000/api/v1 或 https://.../api/v1。'
       return
     }
   }

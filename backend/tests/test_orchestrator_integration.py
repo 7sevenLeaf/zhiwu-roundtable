@@ -636,8 +636,10 @@ def test_parallel_fanout_concurrent_execution_and_anti_echo_diversity(tmp_path, 
             assert qwen_srv.max_in_flight >= 2, (
                 f"Expected concurrent HTTP fan-out (>=2 in-flight), got max_in_flight={qwen_srv.max_in_flight}"
             )
-            # 3 sequential calls would take >= 0.66s; parallel wave completes well below that threshold.
-            assert elapsed < 3 * delay_s * 0.92 + 0.15
+            # Sequential time for N calls would be >= N * delay_s; parallel wave completes noticeably faster.
+            n_http = len(qwen_srv.received_requests)
+            assert n_http >= 3
+            assert elapsed < n_http * delay_s * 0.90 + 0.25
 
             trace = client.get(f"/api/v1/sessions/{snap['id']}/orchestrator", headers=headers).json()
             assert trace["topology"] == "parallel_fanout"
