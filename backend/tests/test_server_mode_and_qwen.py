@@ -881,4 +881,214 @@ def test_local_qwen_default_reasoning_effort_off_and_http_500_jinja_recovery(mon
     assert res.text == "已自动切换为无思考模式回复。"
 
 
+def test_domestic_mvp_json_schema_parity_and_payload(monkeypatch, tmp_path):
+    """Ensure DomesticMVP sends native llama-server json_schema matching DraftSegment and >=256 tokens in Server Mode."""
+    from typing import get_args
+
+    from collab_mas.collaboration.protocols import EvidenceItem
+    from collab_mas.collaboration.response_verifier import DraftSegment
+    from collab_mas.models.registry import ModelRegistry
+    from collab_mas.mvp import (
+        DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT,
+        DRAFTS,
+        SERVER_MODE_MVP_MIN_MAX_NEW_TOKENS,
+        DomesticMVP,
+    )
+    from collab_mas.substrate.causal_graph import SharedCausalGraph
+    from collab_mas.substrate.world_model import SharedWorldModel, StudentProfileState
+
+    # 1. Schema parity guard against DraftSegment Pydantic fields/literals
+    assert DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT["type"] == "json_schema"
+    js_spec = DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT["json_schema"]
+    assert js_spec["strict"] is True
+    item_schema = js_spec["schema"]["items"]
+    assert set(item_schema["required"]) == set(DraftSegment.model_fields.keys())
+    assert item_schema["additionalProperties"] is False
+    expected_topics = set(get_args(DraftSegment.model_fields["topic"].annotation))
+    assert set(item_schema["properties"]["topic"]["enum"]) == expected_topics
+    claims_key_type = get_args(DraftSegment.model_fields["profile_claims"].annotation)[0]
+    assert set(item_schema["properties"]["profile_claims"]["properties"].keys()) == set(get_args(claims_key_type))
+    assert item_schema["properties"]["profile_claims"]["additionalProperties"] is False
+
+    # 2. Live HTTP payload verification through DomesticMVP.run() in Server Mode
+    captured_payloads: list[dict[str, Any]] = []
+
+    class FakeResp:
+        status_code = 200
+        text = ""
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                [
+                                    {
+                                        "text": "大三计算机建议先按考研408节奏梳理数据结构与操作系统，再同步联系保研夏令营导师。",
+                                        "topic": "pathway",
+                                        "evidence_refs": [],
+                                        "profile_claims": {"专业": "计算机", "年级": "大三"},
+                                    }
+                                ],
+                                ensure_ascii=False,
+                            ),
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 58, "total_tokens": 178},
+            }
+
+    def fake_post(url, *, headers, json, timeout, **kwargs):
+        captured_payloads.append(dict(json))
+        return FakeResp()
+
+    monkeypatch.setenv("ZHIWU_SERVER_MODE", "true")
+    monkeypatch.setenv("ZHIWU_LOCAL_QWEN_BASE_URL", "http://127.0.0.1:18080/v1")
+    monkeypatch.setenv("ZHIWU_LOCAL_QWEN_MODEL", "qwen-local-server")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setattr("collab_mas.models.openai_compat.requests.post", fake_post)
+
+    registry = ModelRegistry.from_yaml(str(BACKEND / "configs" / "models.yaml"))
+    assert registry.get("qwen_local_server").supports_json_schema is True
+
+    def fake_retrieve(query, role_id=None):
+        return [
+            EvidenceItem(
+                evidence_id="KB_TEST_1",
+                source="研招网公开资料",
+                lang="zh",
+                admissions_stage="pathway",
+                relevance_sim=0.88,
+                student_context="计算机大三均分86",
+                mentor_response="计算机专业建议同步规划408复习与夏令营材料。",
+                kb_scope="public_admissions",
+                mentor_persona_id="public",
+                source_url="https://example.edu/admissions",
+                policy_year="2026",
+            )
+        ]
+
+    mvp = DomesticMVP(registry=registry, retrieve=fake_retrieve)
+    world = SharedWorldModel(
+        session_id="json-schema-test",
+        session_goal="计算机升学路径规划",
+        mentor_ids=["PathwayStrategyAgent"],
+        profile=StudentProfileState(
+            school_tier="211",
+            major="计算机",
+            grade="大三",
+            avg_score=86.0,
+            target_paths=["考研", "保研"],
+            target_region="华东",
+            time_constraint="每周20小时",
+            experience="有一段大创科研项目经历",
+        ),
+    )
+    result = mvp.run("我目前大三计算机均分86，考研和保研怎么兼顾？", world, SharedCausalGraph(), "u-schema-1", mode="single")
+    assert result.stop_reason == "single", f"unexpected stop_reason={result.stop_reason}"
+    assert result.segments
+    assert len(captured_payloads) >= 1
+    first = captured_payloads[0]
+    assert first["response_format"] == DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT
+    assert first["max_tokens"] >= SERVER_MODE_MVP_MIN_MAX_NEW_TOKENS
+    assert first["reasoning_effort"] == "off"
+    # Confirm raw output conforms to DRAFTS TypeAdapter directly
+    validated = DRAFTS.validate_json(FakeResp().json()["choices"][0]["message"]["content"])
+    assert len(validated) == 1
+
+
+def test_openai_compat_response_format_fallback_and_jinja_preservation(monkeypatch):
+    """Verify HTTP 400/422 graceful fallback when server rejects json_schema, and preservation across 500 Jinja recovery."""
+    from collab_mas.mvp import DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT
+
+    class FakeResp:
+        def __init__(self, status_code: int, text: str = "", data: dict[str, Any] | None = None):
+            self.status_code = status_code
+            self.text = text
+            self._data = data or {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}: {self.text}")
+
+        def json(self):
+            return self._data
+
+    # Case A: Server returns 422 on response_format -> strips response_format and succeeds cleanly
+    seen_a: list[dict[str, Any]] = []
+
+    def fake_post_reject_rf(url, *, headers, json, timeout, **kwargs):
+        seen_a.append(dict(json))
+        if "response_format" in json:
+            return FakeResp(422, text="Unsupported response_format json_schema")
+        return FakeResp(
+            200,
+            data={
+                "choices": [{"message": {"role": "assistant", "content": '[{"text":"ok","topic":"pathway","evidence_refs":[],"profile_claims":{}}]'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
+            },
+        )
+
+    monkeypatch.setattr("collab_mas.models.openai_compat.requests.post", fake_post_reject_rf)
+    prov = OpenAICompatProvider(
+        name="compat_no_rf",
+        model_id="test-model",
+        family="test",
+        base_url="http://127.0.0.1:18080/v1",
+        reasoning_effort="off",
+        local_server=True,
+        supports_json_schema=True,
+    )
+    res_a = prov.generate(
+        [{"role": "user", "content": "测试"}],
+        max_new_tokens=64,
+        response_format=DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT,
+    )
+    assert len(seen_a) == 2
+    assert "response_format" in seen_a[0]
+    assert "response_format" not in seen_a[1]
+    assert res_a.text.startswith("[")
+
+    # Case B: HTTP 500 Conflicting thinking settings recovery preserves response_format
+    seen_b: list[dict[str, Any]] = []
+
+    def fake_post_jinja_500(url, *, headers, json, timeout, **kwargs):
+        seen_b.append(dict(json))
+        if "reasoning_effort" not in json:
+            return FakeResp(500, text="Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.")
+        return FakeResp(
+            200,
+            data={
+                "choices": [{"message": {"role": "assistant", "content": '[{"text":"ok","topic":"pathway","evidence_refs":[],"profile_claims":{}}]'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
+            },
+        )
+
+    monkeypatch.setattr("collab_mas.models.openai_compat.requests.post", fake_post_jinja_500)
+    prov_b = OpenAICompatProvider(
+        name="qwen_local_server",
+        model_id="qwen-local-server",
+        family="qwen4_local",
+        base_url="http://127.0.0.1:18080/v1",
+        reasoning_effort=None,
+        local_server=True,
+        supports_json_schema=True,
+    )
+    res_b = prov_b.generate(
+        [{"role": "user", "content": "测试"}],
+        max_new_tokens=64,
+        response_format=DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT,
+    )
+    assert len(seen_b) == 2
+    assert seen_b[1]["reasoning_effort"] == "off"
+    assert seen_b[1]["response_format"] == DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT
+    assert res_b.text.startswith("[")
+
+
+
 

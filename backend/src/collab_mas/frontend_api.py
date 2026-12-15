@@ -1249,6 +1249,7 @@ def create_app(
         payload = service.server_info(probe=probe)
         features = dict(payload.get("features") or {})
         features["singleOriginSpa"] = spa_dist_dir is not None
+        features["strictJsonSchema"] = True
         payload["features"] = features
         return payload
 

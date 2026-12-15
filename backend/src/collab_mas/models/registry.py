@@ -102,6 +102,7 @@ def build_local_qwen_provider(
         strip_thinking=True,
         local_server=True,
         default_temperature=temperature,
+        supports_json_schema=True,
     )
 
 
@@ -201,6 +202,7 @@ class ModelRegistry:
                         strip_thinking=bool(spec.get("strip_thinking", True)),
                         local_server=True,
                         default_temperature=float(spec["temperature"]) if "temperature" in spec else None,
+                        supports_json_schema=bool(spec.get("supports_json_schema", True)),
                     )
                 else:
                     # STRICT SERVER-MODE GUARANTEE: zero external DeepSeek / cloud providers loaded!
@@ -218,6 +220,7 @@ class ModelRegistry:
                             supports_logprobs=bool(spec.get("supports_logprobs", False)),
                             cost_per_1k_tokens_usd=float(spec.get("cost_per_1k_tokens_usd", 0.0005)),
                             timeout_s=float(spec.get("timeout_s", 45.0)),
+                            supports_json_schema=bool(spec.get("supports_json_schema", True)),
                         )
 
         if server_mode and not providers:

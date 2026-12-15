@@ -25,6 +25,7 @@ providers:
     api_key_fallback_envs: [LOCAL_QWEN_API_KEY]
     default_api_key: local-qwen4
     supports_logprobs: false
+    supports_json_schema: true
     strip_thinking: true
     reasoning_effort: "off"
     timeout_s: 120.0
@@ -45,6 +46,7 @@ providers:
     api_key_fallback_envs: [LOCAL_QWEN_API_KEY]
     default_api_key: local-qwen4
     supports_logprobs: false
+    supports_json_schema: true
     strip_thinking: true
     reasoning_effort: "off"
     temperature: 0.55

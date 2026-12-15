@@ -128,6 +128,7 @@ class OpenAICompatProvider(LLMProvider):
         max_context_chars: int = 32000,
         local_server: bool = False,
         default_temperature: Optional[float] = None,
+        supports_json_schema: bool = True,
     ):
         super().__init__(
             name=name,
@@ -144,6 +145,7 @@ class OpenAICompatProvider(LLMProvider):
         self.max_context_chars = int(max_context_chars)
         self.local_server = bool(local_server or _is_loopback_url(self.base_url))
         self.default_temperature = default_temperature
+        self.supports_json_schema = bool(supports_json_schema)
 
     def _post_json(
         self,
@@ -272,6 +274,9 @@ class OpenAICompatProvider(LLMProvider):
             payload["frequency_penalty"] = float(kwargs["frequency_penalty"])
         if kwargs.get("stop"):
             payload["stop"] = kwargs["stop"]
+        response_format = kwargs.get("response_format")
+        if isinstance(response_format, dict) and self.supports_json_schema:
+            payload["response_format"] = response_format
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -280,17 +285,22 @@ class OpenAICompatProvider(LLMProvider):
         eff_timeout = min(self.timeout_s, max(0.05, float(kwargs.get("timeout_s", self.timeout_s))))
         endpoint = f"{self.base_url}/chat/completions"
 
-        resp = self._post_json(endpoint, headers=headers, payload=payload, timeout=eff_timeout)
-        # Safe fallback: some local servers return 400 when `logprobs=True` or `reasoning_effort` is unsupported.
-        if getattr(resp, "status_code", 200) == 400 and ("logprobs" in payload or "reasoning_effort" in payload):
-            fallback_payload = {k: v for k, v in payload.items() if k not in {"logprobs", "reasoning_effort"}}
-            resp = self._post_json(endpoint, headers=headers, payload=fallback_payload, timeout=eff_timeout)
+        active_payload = payload
+        resp = self._post_json(endpoint, headers=headers, payload=active_payload, timeout=eff_timeout)
+        # Safe fallback: some servers return 400 when `logprobs=True` or `reasoning_effort` is unsupported.
+        if getattr(resp, "status_code", 200) == 400 and ("logprobs" in active_payload or "reasoning_effort" in active_payload):
+            active_payload = {k: v for k, v in active_payload.items() if k not in {"logprobs", "reasoning_effort"}}
+            resp = self._post_json(endpoint, headers=headers, payload=active_payload, timeout=eff_timeout)
+        # Safe fallback: some external OpenAI-compatible servers reject native `response_format=json_schema` (400/422).
+        if getattr(resp, "status_code", 200) in {400, 422} and "response_format" in active_payload:
+            active_payload = {k: v for k, v in active_payload.items() if k != "response_format"}
+            resp = self._post_json(endpoint, headers=headers, payload=active_payload, timeout=eff_timeout)
         # Safe fallback for llama-server Qwen4 Jinja template when server uses `--reasoning-effort off`
         # and caller omitted `reasoning_effort`, triggering HTTP 500 Conflicting thinking settings.
-        if self.local_server and getattr(resp, "status_code", 200) == 500 and "reasoning_effort" not in payload:
+        if self.local_server and getattr(resp, "status_code", 200) == 500 and "reasoning_effort" not in active_payload:
             err_body = str(getattr(resp, "text", "") or "").lower()
             if "conflicting thinking settings" in err_body or "enable_thinking" in err_body:
-                retry_payload = {**payload, "reasoning_effort": "off"}
+                retry_payload = {**active_payload, "reasoning_effort": "off"}
                 resp = self._post_json(endpoint, headers=headers, payload=retry_payload, timeout=eff_timeout)
         resp.raise_for_status()
 

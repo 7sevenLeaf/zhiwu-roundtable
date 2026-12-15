@@ -30,6 +30,47 @@ from .substrate.world_model import SpeechRecord
 
 ROOT = Path(__file__).resolve().parents[2]
 DRAFTS = TypeAdapter(list[DraftSegment])
+# Native llama-server / OpenAI GBNF strict JSON schema matching DraftSegment (extra="forbid").
+DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "domestic_mvp_drafts",
+        "strict": True,
+        "schema": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string", "minLength": 1, "maxLength": 800},
+                    "topic": {
+                        "type": "string",
+                        "enum": ["positioning", "recommendation", "pathway", "preparation", "advisor"],
+                    },
+                    "evidence_refs": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "maxItems": 8,
+                    },
+                    "profile_claims": {
+                        "type": "object",
+                        "properties": {
+                            "院校层次": {"type": "string"},
+                            "年级": {"type": "string"},
+                            "专业": {"type": "string"},
+                            "升学路径": {"type": "string"},
+                        },
+                        "additionalProperties": False,
+                    },
+                },
+                "required": ["text", "topic", "evidence_refs", "profile_claims"],
+                "additionalProperties": False,
+            },
+        },
+    },
+}
+SERVER_MODE_MVP_MIN_MAX_NEW_TOKENS = 256
 SLOTS = dict(school_tier="院校层次", major="专业", grade="年级", academic_record="均分、绩点或排名", target_paths="目标升学路径")
 # 没有 token logprob 时的替代置信度：全片段有依据才放行，否则低于门限触发盲评。
 VERIFIED_CONFIDENCE = 0.90
@@ -284,7 +325,7 @@ class DomesticMVP:
         def stopped():
             return cancelled() or time.monotonic() >= deadline
 
-        def call(provider, instruction, payload, output):
+        def call(provider, instruction, payload, output, response_format=None):
             if stopped():
                 return None
             content = json.dumps(payload, ensure_ascii=False)
@@ -295,6 +336,14 @@ class DomesticMVP:
             t0 = time.monotonic()
             breaker = self._breaker_for(provider)
             attempts = 0
+            gen_kwargs = {
+                "max_new_tokens": output,
+                "temperature": 0.0,
+                "should_stop": stopped,
+                "timeout_s": max(0.05, deadline - t0),
+            }
+            if response_format is not None:
+                gen_kwargs["response_format"] = response_format
             while True:
                 if not breaker.allow():
                     self.stats["llm_circuit_open_total"] += 1
@@ -306,8 +355,7 @@ class DomesticMVP:
                 try:
                     response = provider.generate(
                         [{"role": "system", "content": instruction}, {"role": "user", "content": content}],
-                        max_new_tokens=output, temperature=0.0, should_stop=stopped,
-                        timeout_s=max(0.05, deadline - t0))
+                        **gen_kwargs)
                     breaker.record_success()
                     break
                 except (RuntimeError, ValueError, OSError) as exc:
@@ -356,7 +404,17 @@ class DomesticMVP:
                 # 圆桌时把前序导师观点作为上下文，避免重复并形成递进讨论。
                 prompt += "\n只补充你的独特视角，避免重复已发言导师的内容。"
                 payload["peers"] = peers
-            response = call(self._provider_for(role), prompt, payload, self.cfg["max_new_tokens"])
+            provider = self._provider_for(role)
+            max_out = int(self.cfg["max_new_tokens"])
+            if getattr(self.registry, "server_mode", False) or getattr(provider, "local_server", False):
+                max_out = max(max_out, SERVER_MODE_MVP_MIN_MAX_NEW_TOKENS)
+            response = call(
+                provider,
+                prompt,
+                payload,
+                max_out,
+                response_format=DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT,
+            )
             if response is None or not response.text.strip():
                 return None
             raw = response.text.strip()
