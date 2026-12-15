@@ -43,11 +43,11 @@ domestic_mvp:
   confidence_threshold: 0.78
   coverage_threshold: 0.78
   min_relevance_sim: 0.75
-  deadline_s: 15
+  deadline_s: 30
   local_review_reserve_s: 8
   max_calls: 6                    # FGI 圆桌最多 4 位导师发言，另留盲评余量
   max_tokens: 6000
-  max_new_tokens: 112
+  max_new_tokens: 220
   max_cost_usd: 0.02
   scheduler:
     # 动态调度按主题缺口、信息增益、导师专长与重复惩罚重排圆桌发言顺序

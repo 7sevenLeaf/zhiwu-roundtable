@@ -1,0 +1,1027 @@
+{
+  "schema": "zhiwu_4d_emotion_trigger_v1_22_1",
+  "version": "v1.22.1",
+  "dimensions": [
+    "joy",
+    "anger",
+    "sadness",
+    "fear"
+  ],
+  "dimension_cn": {
+    "joy": "喜",
+    "anger": "怒",
+    "sadness": "哀",
+    "fear": "惧"
+  },
+  "baseline": {
+    "joy": 5.0,
+    "anger": 1.0,
+    "sadness": 1.0,
+    "fear": 1.0
+  },
+  "intercept": {
+    "joy": 0.0854,
+    "anger": -0.0079,
+    "sadness": 0.0022,
+    "fear": 0.0016
+  },
+  "training": {
+    "total_raw_dialogues": 6303,
+    "active_training_samples": 3295,
+    "train_size": 2636,
+    "val_size": 329,
+    "test_size": 330,
+    "vocab_size": 138,
+    "best_ridge_alpha": 0.1,
+    "val_mse": 0.0513,
+    "test_dominant_accuracy": 0.9606,
+    "test_per_dim": {
+      "joy": {
+        "mae": 0.1732,
+        "rmse": 0.3431,
+        "r2": 0.9615,
+        "pearson_r": 0.9808
+      },
+      "anger": {
+        "mae": 0.034,
+        "rmse": 0.0523,
+        "r2": 0.9941,
+        "pearson_r": 0.9971
+      },
+      "sadness": {
+        "mae": 0.0618,
+        "rmse": 0.1418,
+        "r2": 0.9782,
+        "pearson_r": 0.9897
+      },
+      "fear": {
+        "mae": 0.06,
+        "rmse": 0.1321,
+        "r2": 0.9848,
+        "pearson_r": 0.9925
+      }
+    }
+  },
+  "qa_emotion_mapping": {
+    "joy": {
+      "sample_count": 1888,
+      "empirical_answer_strategies": [
+        {
+          "strategy": "objective_policy_anchor",
+          "ratio": 0.3872
+        },
+        {
+          "strategy": "constructive_encouragement",
+          "ratio": 0.2346
+        },
+        {
+          "strategy": "deescalate_boundary",
+          "ratio": 0.035
+        }
+      ],
+      "empirical_answer_4d_delta": {
+        "joy": 0.8859,
+        "anger": -0.1303,
+        "sadness": -0.1473,
+        "fear": -0.0713
+      },
+      "label": "喜 · 积极投入",
+      "tone_mode": "encouraging_and_structured",
+      "guidance": "学生情绪积极且目标感强，保持真诚肯定与清爽节奏，直接给出进阶核查项与可落地优化建议，避免泼冷水但也不要盲目承诺。"
+    },
+    "anger": {
+      "sample_count": 119,
+      "empirical_answer_strategies": [
+        {
+          "strategy": "objective_policy_anchor",
+          "ratio": 0.4622
+        },
+        {
+          "strategy": "deescalate_boundary",
+          "ratio": 0.4202
+        },
+        {
+          "strategy": "empathetic_reassure",
+          "ratio": 0.2269
+        }
+      ],
+      "empirical_answer_4d_delta": {
+        "joy": 0.1969,
+        "anger": 0.2629,
+        "sadness": 0.1214,
+        "fear": 0.3238
+      },
+      "label": "怒 · 质疑/烦躁",
+      "tone_mode": "deescalate_calm_objective",
+      "guidance": "学生存在不满、质疑或急躁情绪，先冷静降压、不争辩不说教，用公开客观事实与明确规则边界直接给结论。"
+    },
+    "sadness": {
+      "sample_count": 99,
+      "empirical_answer_strategies": [
+        {
+          "strategy": "constructive_encouragement",
+          "ratio": 0.3737
+        },
+        {
+          "strategy": "empathetic_reassure",
+          "ratio": 0.2626
+        },
+        {
+          "strategy": "objective_policy_anchor",
+          "ratio": 0.1414
+        }
+      ],
+      "empirical_answer_4d_delta": {
+        "joy": 0.1577,
+        "anger": -0.0856,
+        "sadness": 0.7562,
+        "fear": 0.1081
+      },
+      "label": "哀 · 失落/迷茫",
+      "tone_mode": "warm_empathetic_minimal_step",
+      "guidance": "学生处于失落、疲惫或自我怀疑状态，语气温和共情、肯定其已有付出，先帮其减压，再给出最小可执行的第一步。"
+    },
+    "fear": {
+      "sample_count": 571,
+      "empirical_answer_strategies": [
+        {
+          "strategy": "objective_policy_anchor",
+          "ratio": 0.3625
+        },
+        {
+          "strategy": "constructive_encouragement",
+          "ratio": 0.1699
+        },
+        {
+          "strategy": "risk_boundary_serious",
+          "ratio": 0.0858
+        }
+      ],
+      "empirical_answer_4d_delta": {
+        "joy": 0.2393,
+        "anger": -0.0566,
+        "sadness": 0.1275,
+        "fear": 0.5793
+      },
+      "label": "惧 · 焦虑/担忧风险",
+      "tone_mode": "grounding_then_candid_risk_control",
+      "guidance": "学生对竞争、时间或失利风险感到担忧，先客观拆解真实门槛消除未知感，再坦诚划清时间红线、保底梯度与止损标准。"
+    },
+    "neutral": {
+      "sample_count": 3626,
+      "empirical_answer_strategies": [
+        {
+          "strategy": "objective_policy_anchor",
+          "ratio": 0.3963
+        },
+        {
+          "strategy": "constructive_encouragement",
+          "ratio": 0.1561
+        },
+        {
+          "strategy": "deescalate_boundary",
+          "ratio": 0.0361
+        }
+      ],
+      "empirical_answer_4d_delta": {
+        "joy": 0.4927,
+        "anger": -0.0738,
+        "sadness": -0.0834,
+        "fear": -0.0787
+      },
+      "label": "平稳 · 理性咨询",
+      "tone_mode": "clear_candid_practical",
+      "guidance": "学生处于理性平静咨询状态，语气自然友好、直奔主题，结合具体背景给出务实对比、核心门槛与可执行计划。"
+    }
+  },
+  "token_weights": {
+    "一名": {
+      "joy": 0.1021,
+      "anger": 0.0109,
+      "sadness": -0.0104,
+      "fear": -0.0448
+    },
+    "一直": {
+      "joy": -0.0799,
+      "anger": 0.0199,
+      "sadness": 0.0182,
+      "fear": 0.0277
+    },
+    "一起": {
+      "joy": 0.1024,
+      "anger": -0.005,
+      "sadness": -0.025,
+      "fear": -0.0617
+    },
+    "上岸": {
+      "joy": 1.9293,
+      "anger": -0.3383,
+      "sadness": -0.6065,
+      "fear": -0.4979
+    },
+    "不公平": {
+      "joy": -1.1121,
+      "anger": 0.4854,
+      "sadness": 0.4748,
+      "fear": 0.3029
+    },
+    "不确定": {
+      "joy": -0.4178,
+      "anger": -0.0346,
+      "sadness": 0.4018,
+      "fear": 1.3948
+    },
+    "不稳": {
+      "joy": -0.5,
+      "anger": 0.0,
+      "sadness": 0.25,
+      "fear": 0.95
+    },
+    "不耐烦": {
+      "joy": -0.65,
+      "anger": 1.1,
+      "sadness": 0.1,
+      "fear": 0.05
+    },
+    "不靠谱": {
+      "joy": -0.6418,
+      "anger": 0.6632,
+      "sadness": 0.223,
+      "fear": -0.0048
+    },
+    "二战": {
+      "joy": -0.6684,
+      "anger": 0.125,
+      "sadness": 1.015,
+      "fear": 1.6502
+    },
+    "以下": {
+      "joy": -0.108,
+      "anger": -0.0059,
+      "sadness": 0.0348,
+      "fear": 0.0372
+    },
+    "优势": {
+      "joy": 1.2047,
+      "anger": -0.092,
+      "sadness": -0.3846,
+      "fear": -0.4324
+    },
+    "优秀": {
+      "joy": 0.6875,
+      "anger": -0.0438,
+      "sadness": 0.3456,
+      "fear": -0.0352
+    },
+    "伤心": {
+      "joy": -1.0,
+      "anger": 0.05,
+      "sadness": 1.4,
+      "fear": 0.1
+    },
+    "保底": {
+      "joy": -0.15,
+      "anger": 0.0,
+      "sadness": 0.05,
+      "fear": 0.5
+    },
+    "保护": {
+      "joy": -0.0134,
+      "anger": 0.0676,
+      "sadness": -0.0057,
+      "fear": 0.0127
+    },
+    "催什么": {
+      "joy": -0.65,
+      "anger": 1.15,
+      "sadness": 0.05,
+      "fear": 0.05
+    },
+    "其他": {
+      "joy": -0.0631,
+      "anger": 0.0031,
+      "sadness": 0.0363,
+      "fear": 0.0131
+    },
+    "农艺": {
+      "joy": 0.0758,
+      "anger": 0.0093,
+      "sadness": -0.0005,
+      "fear": 0.0326
+    },
+    "凭什么": {
+      "joy": -0.5177,
+      "anger": 0.3485,
+      "sadness": 0.2527,
+      "fear": 0.0321
+    },
+    "别废话": {
+      "joy": -0.6418,
+      "anger": 0.6632,
+      "sadness": 0.223,
+      "fear": -0.0048
+    },
+    "加油": {
+      "joy": 1.3605,
+      "anger": -0.2301,
+      "sadness": -0.4499,
+      "fear": -0.465
+    },
+    "危机": {
+      "joy": -0.65,
+      "anger": 0.05,
+      "sadness": 0.35,
+      "fear": 1.1
+    },
+    "压分": {
+      "joy": -1.3247,
+      "anger": 1.6833,
+      "sadness": 0.5689,
+      "fear": 1.0627
+    },
+    "压力": {
+      "joy": -1.1835,
+      "anger": 0.2617,
+      "sadness": 0.8686,
+      "fear": 2.0649
+    },
+    "压力大": {
+      "joy": -0.4249,
+      "anger": 0.2194,
+      "sadness": 0.5311,
+      "fear": -0.8422
+    },
+    "参加": {
+      "joy": 0.1414,
+      "anger": -0.0066,
+      "sadness": -0.0126,
+      "fear": -0.0139
+    },
+    "受教": {
+      "joy": 0.9,
+      "anger": -0.25,
+      "sadness": -0.15,
+      "fear": -0.2
+    },
+    "后悔": {
+      "joy": -0.2441,
+      "anger": -0.0253,
+      "sadness": 0.5113,
+      "fear": -0.1524
+    },
+    "哪个": {
+      "joy": -0.0786,
+      "anger": 0.0103,
+      "sadness": 0.022,
+      "fear": 0.0011
+    },
+    "喜欢": {
+      "joy": 1.3267,
+      "anger": -0.2749,
+      "sadness": -0.3685,
+      "fear": -0.3248
+    },
+    "困难": {
+      "joy": -0.8484,
+      "anger": 0.1238,
+      "sadness": 1.2384,
+      "fear": 0.8623
+    },
+    "坑人": {
+      "joy": -0.8,
+      "anger": 1.25,
+      "sadness": 0.15,
+      "fear": 0.2
+    },
+    "备考": {
+      "joy": 0.0438,
+      "anger": -0.007,
+      "sadness": -0.0753,
+      "fear": 0.0053
+    },
+    "大学": {
+      "joy": -0.082,
+      "anger": 0.0038,
+      "sadness": 0.0627,
+      "fear": 0.0694
+    },
+    "失利": {
+      "joy": -1.6777,
+      "anger": 0.2559,
+      "sadness": 2.1831,
+      "fear": 0.9613
+    },
+    "失落": {
+      "joy": -1.4784,
+      "anger": 0.116,
+      "sadness": 1.9363,
+      "fear": 0.3108
+    },
+    "失败": {
+      "joy": -1.5673,
+      "anger": 0.2363,
+      "sadness": 2.422,
+      "fear": 0.8433
+    },
+    "委屈": {
+      "joy": -0.85,
+      "anger": 0.35,
+      "sadness": 1.25,
+      "fear": 0.15
+    },
+    "学位证": {
+      "joy": 0.0645,
+      "anger": 0.0023,
+      "sadness": 0.0057,
+      "fear": -0.0111
+    },
+    "学历": {
+      "joy": -0.098,
+      "anger": 0.0271,
+      "sadness": 0.0392,
+      "fear": 0.0597
+    },
+    "学科": {
+      "joy": 0.0387,
+      "anger": -0.0663,
+      "sadness": -0.0356,
+      "fear": -0.0228
+    },
+    "害怕": {
+      "joy": -1.9104,
+      "anger": -0.043,
+      "sadness": 0.9194,
+      "fear": 2.5566
+    },
+    "就是": {
+      "joy": -0.0668,
+      "anger": 0.0048,
+      "sadness": 0.0307,
+      "fear": 0.0435
+    },
+    "属于": {
+      "joy": -0.0711,
+      "anger": -0.0009,
+      "sadness": 0.0202,
+      "fear": 0.0232
+    },
+    "崩溃": {
+      "joy": -1.545,
+      "anger": 0.3148,
+      "sadness": 1.6429,
+      "fear": 1.2646
+    },
+    "希望": {
+      "joy": 0.1024,
+      "anger": -0.0484,
+      "sadness": -0.0685,
+      "fear": -0.0685
+    },
+    "应届生": {
+      "joy": 0.0903,
+      "anger": -0.0055,
+      "sadness": -0.0259,
+      "fear": -0.0142
+    },
+    "废话": {
+      "joy": -1.1596,
+      "anger": 1.0117,
+      "sadness": 0.4757,
+      "fear": 0.0273
+    },
+    "开心": {
+      "joy": 1.8078,
+      "anger": -0.7915,
+      "sadness": -0.6525,
+      "fear": -0.455
+    },
+    "录取": {
+      "joy": 1.4276,
+      "anger": -0.1155,
+      "sadness": -0.2404,
+      "fear": -0.2344
+    },
+    "忽悠": {
+      "joy": -0.6418,
+      "anger": 0.6632,
+      "sadness": 0.223,
+      "fear": -0.0048
+    },
+    "怕": {
+      "joy": -1.0587,
+      "anger": 0.0085,
+      "sadness": 0.3625,
+      "fear": 1.4628
+    },
+    "恐惧": {
+      "joy": -1.0,
+      "anger": 0.0,
+      "sadness": 0.35,
+      "fear": 1.5
+    },
+    "恭喜": {
+      "joy": 1.1,
+      "anger": -0.2,
+      "sadness": -0.3,
+      "fear": -0.2
+    },
+    "感兴趣": {
+      "joy": 1.1929,
+      "anger": -0.227,
+      "sadness": -0.2442,
+      "fear": -0.1247
+    },
+    "感谢": {
+      "joy": 1.8478,
+      "anger": -0.4556,
+      "sadness": -0.3477,
+      "fear": -0.4367
+    },
+    "愤怒": {
+      "joy": -1.05,
+      "anger": 1.5,
+      "sadness": 0.1,
+      "fear": 0.0
+    },
+    "慌": {
+      "joy": -1.6232,
+      "anger": 0.1388,
+      "sadness": 0.9048,
+      "fear": 2.2411
+    },
+    "成绩": {
+      "joy": -0.0841,
+      "anger": -0.0038,
+      "sadness": 0.0111,
+      "fear": 0.007
+    },
+    "扎实": {
+      "joy": 0.7,
+      "anger": -0.05,
+      "sadness": -0.15,
+      "fear": -0.25
+    },
+    "投诉": {
+      "joy": -0.75,
+      "anger": 1.2,
+      "sadness": 0.1,
+      "fear": 0.05
+    },
+    "担心": {
+      "joy": -1.5205,
+      "anger": 0.0329,
+      "sadness": 0.741,
+      "fear": 2.3604
+    },
+    "挂科": {
+      "joy": -1.5502,
+      "anger": 0.1094,
+      "sadness": 1.544,
+      "fear": 2.1917
+    },
+    "按照": {
+      "joy": 0.096,
+      "anger": -0.0012,
+      "sadness": -0.0073,
+      "fear": -0.0086
+    },
+    "接受": {
+      "joy": -0.0774,
+      "anger": 0.0103,
+      "sadness": 0.0467,
+      "fear": 0.0119
+    },
+    "提前": {
+      "joy": 0.0827,
+      "anger": -0.0052,
+      "sadness": -0.0185,
+      "fear": 0.0187
+    },
+    "收获": {
+      "joy": 1.6251,
+      "anger": -0.2348,
+      "sadness": -0.387,
+      "fear": -0.4196
+    },
+    "放弃": {
+      "joy": -0.9937,
+      "anger": 0.0866,
+      "sadness": 1.3781,
+      "fear": 0.5676
+    },
+    "放心": {
+      "joy": 0.85,
+      "anger": -0.15,
+      "sadness": -0.2,
+      "fear": -0.65
+    },
+    "教育": {
+      "joy": -0.0772,
+      "anger": 0.0069,
+      "sadness": 0.022,
+      "fear": 0.0089
+    },
+    "数学": {
+      "joy": -0.1041,
+      "anger": 0.0006,
+      "sadness": 0.0145,
+      "fear": 0.0653
+    },
+    "敷衍": {
+      "joy": -0.5177,
+      "anger": 0.3485,
+      "sadness": 0.2527,
+      "fear": 0.0321
+    },
+    "无助": {
+      "joy": 4.3543,
+      "anger": 0.0085,
+      "sadness": -6.1398,
+      "fear": -1.5258
+    },
+    "无语": {
+      "joy": -0.6418,
+      "anger": 0.6632,
+      "sadness": 0.223,
+      "fear": -0.0048
+    },
+    "时间": {
+      "joy": 0.0673,
+      "anger": -0.0123,
+      "sadness": -0.0582,
+      "fear": -0.0421
+    },
+    "明白": {
+      "joy": 0.55,
+      "anger": -0.1,
+      "sadness": -0.1,
+      "fear": -0.2
+    },
+    "有希望": {
+      "joy": 0.95,
+      "anger": -0.1,
+      "sadness": -0.35,
+      "fear": -0.4
+    },
+    "期待": {
+      "joy": 1.4879,
+      "anger": -0.2357,
+      "sadness": -0.4622,
+      "fear": -0.3807
+    },
+    "机会": {
+      "joy": 0.8428,
+      "anger": -0.0991,
+      "sadness": -0.1482,
+      "fear": -0.1834
+    },
+    "来不及": {
+      "joy": -1.1688,
+      "anger": 0.2202,
+      "sadness": 0.8008,
+      "fear": 2.0916
+    },
+    "校内": {
+      "joy": -0.0921,
+      "anger": 0.0412,
+      "sadness": 0.0376,
+      "fear": 0.0319
+    },
+    "校区": {
+      "joy": 0.0887,
+      "anger": -0.0126,
+      "sadness": -0.0287,
+      "fear": 0.0246
+    },
+    "歧视": {
+      "joy": -1.7837,
+      "anger": 2.5941,
+      "sadness": 1.0028,
+      "fear": 0.6683
+    },
+    "气死": {
+      "joy": -0.5177,
+      "anger": 0.3485,
+      "sadness": 0.2527,
+      "fear": 0.0321
+    },
+    "没希望": {
+      "joy": -1.4222,
+      "anger": 0.2216,
+      "sadness": 0.602,
+      "fear": 0.8784
+    },
+    "没有": {
+      "joy": -0.0894,
+      "anger": -0.0026,
+      "sadness": -0.0179,
+      "fear": 0.0101
+    },
+    "浪费时间": {
+      "joy": -0.6418,
+      "anger": 0.6632,
+      "sadness": 0.223,
+      "fear": -0.0048
+    },
+    "淘汰": {
+      "joy": -1.5083,
+      "anger": 0.2709,
+      "sadness": 1.4059,
+      "fear": 2.2628
+    },
+    "清晰": {
+      "joy": 0.03,
+      "anger": -0.077,
+      "sadness": 0.0398,
+      "fear": -0.152
+    },
+    "满意": {
+      "joy": 0.6775,
+      "anger": 0.0333,
+      "sadness": -0.0048,
+      "fear": 0.2251
+    },
+    "激烈": {
+      "joy": -0.2504,
+      "anger": 0.1023,
+      "sadness": 0.1647,
+      "fear": 0.6054
+    },
+    "烦躁": {
+      "joy": -0.7,
+      "anger": 1.05,
+      "sadness": 0.25,
+      "fear": 0.35
+    },
+    "焦虑": {
+      "joy": -1.4449,
+      "anger": 0.228,
+      "sadness": 1.22,
+      "fear": 2.7563
+    },
+    "特别": {
+      "joy": -0.083,
+      "anger": 0.0755,
+      "sadness": 0.1108,
+      "fear": 0.1064
+    },
+    "生气": {
+      "joy": -1.1121,
+      "anger": 0.4854,
+      "sadness": 0.4748,
+      "fear": 0.3029
+    },
+    "疲惫": {
+      "joy": -0.7092,
+      "anger": 0.1568,
+      "sadness": 2.1127,
+      "fear": -0.2944
+    },
+    "痛苦": {
+      "joy": -1.2247,
+      "anger": 0.3967,
+      "sadness": 0.1389,
+      "fear": 1.1073
+    },
+    "的话": {
+      "joy": -0.0736,
+      "anger": 0.0128,
+      "sadness": 0.0233,
+      "fear": 0.0058
+    },
+    "看到": {
+      "joy": 0.1095,
+      "anger": -0.05,
+      "sadness": -0.0356,
+      "fear": -0.0138
+    },
+    "祝好": {
+      "joy": 1.411,
+      "anger": -0.3132,
+      "sadness": -0.3359,
+      "fear": -0.3278
+    },
+    "种业": {
+      "joy": -0.0858,
+      "anger": 0.0083,
+      "sadness": 0.0111,
+      "fear": -0.014
+    },
+    "竞争": {
+      "joy": -0.6879,
+      "anger": 0.1073,
+      "sadness": 0.2539,
+      "fear": 1.5856
+    },
+    "糊弄": {
+      "joy": -0.5177,
+      "anger": 0.3485,
+      "sadness": 0.2527,
+      "fear": 0.0321
+    },
+    "紧张": {
+      "joy": -0.9724,
+      "anger": 0.1507,
+      "sadness": 0.4119,
+      "fear": 2.0133
+    },
+    "累": {
+      "joy": -0.7889,
+      "anger": 0.2278,
+      "sadness": 1.6986,
+      "fear": 0.2549
+    },
+    "纠结": {
+      "joy": -1.0348,
+      "anger": 0.1251,
+      "sadness": 1.5459,
+      "fear": 1.5101
+    },
+    "绝望": {
+      "joy": -1.2,
+      "anger": 0.1,
+      "sadness": 1.5,
+      "fear": 0.9
+    },
+    "网上": {
+      "joy": -0.0995,
+      "anger": 0.008,
+      "sadness": 0.0474,
+      "fear": 0.0288
+    },
+    "考不上": {
+      "joy": -0.9887,
+      "anger": 0.0486,
+      "sadness": 1.0443,
+      "fear": 0.421
+    },
+    "自信": {
+      "joy": 0.1408,
+      "anger": -0.0026,
+      "sadness": -0.8319,
+      "fear": -0.8554
+    },
+    "自卑": {
+      "joy": -1.9864,
+      "anger": 0.1029,
+      "sadness": 2.571,
+      "fear": 1.3105
+    },
+    "落差": {
+      "joy": -1.2247,
+      "anger": 0.3967,
+      "sadness": 0.1389,
+      "fear": 1.1073
+    },
+    "落榜": {
+      "joy": -1.8823,
+      "anger": 0.2387,
+      "sadness": 2.2089,
+      "fear": 1.1597
+    },
+    "讨厌": {
+      "joy": -0.75,
+      "anger": 1.1,
+      "sadness": 0.2,
+      "fear": 0.05
+    },
+    "调剂": {
+      "joy": -0.4831,
+      "anger": -0.0006,
+      "sadness": 0.3389,
+      "fear": 1.2381
+    },
+    "谢谢": {
+      "joy": 1.7665,
+      "anger": -0.4574,
+      "sadness": -0.3452,
+      "fear": -0.3392
+    },
+    "质疑": {
+      "joy": -0.1628,
+      "anger": 1.827,
+      "sadness": 0.3097,
+      "fear": 0.334
+    },
+    "跨考": {
+      "joy": -0.2782,
+      "anger": 0.0093,
+      "sadness": 0.1082,
+      "fear": 1.0357
+    },
+    "踏实": {
+      "joy": 0.9323,
+      "anger": -0.1948,
+      "sadness": 0.6189,
+      "fear": 0.8159
+    },
+    "踏空": {
+      "joy": 2.9997,
+      "anger": 0.1991,
+      "sadness": -0.425,
+      "fear": -6.5306
+    },
+    "踩坑": {
+      "joy": 1.5312,
+      "anger": 0.2417,
+      "sadness": -0.0836,
+      "fear": -6.1654
+    },
+    "还有": {
+      "joy": -0.0683,
+      "anger": 0.0123,
+      "sadness": 0.0368,
+      "fear": 0.0191
+    },
+    "进入": {
+      "joy": -0.0662,
+      "anger": 0.0225,
+      "sadness": 0.0164,
+      "fear": 0.0131
+    },
+    "迷茫": {
+      "joy": -1.9185,
+      "anger": 0.1123,
+      "sadness": 2.1551,
+      "fear": 1.3451
+    },
+    "通过": {
+      "joy": 0.7887,
+      "anger": -0.1004,
+      "sadness": -0.1247,
+      "fear": -0.3224
+    },
+    "遗憾": {
+      "joy": -1.233,
+      "anger": 0.1006,
+      "sadness": 2.3472,
+      "fear": 0.3967
+    },
+    "院校": {
+      "joy": 0.1149,
+      "anger": -0.0095,
+      "sadness": -0.0055,
+      "fear": -0.0125
+    },
+    "难受": {
+      "joy": -0.7481,
+      "anger": 0.2697,
+      "sadness": 0.1996,
+      "fear": 0.229
+    },
+    "难过": {
+      "joy": -1.4222,
+      "anger": 0.2216,
+      "sadness": 0.602,
+      "fear": 0.8784
+    },
+    "靠谱": {
+      "joy": -0.6418,
+      "anger": 0.6632,
+      "sadness": 0.223,
+      "fear": -0.0048
+    },
+    "面试": {
+      "joy": -0.0746,
+      "anger": 0.0009,
+      "sadness": 0.0321,
+      "fear": -0.0082
+    },
+    "顺利": {
+      "joy": 1.4521,
+      "anger": -0.3419,
+      "sadness": -0.3797,
+      "fear": -0.6184
+    },
+    "顾虑": {
+      "joy": -0.4,
+      "anger": 0.0,
+      "sadness": 0.25,
+      "fear": 0.85
+    },
+    "风险": {
+      "joy": -1.5798,
+      "anger": 0.0025,
+      "sadness": 0.5253,
+      "fear": 2.0278
+    },
+    "骗人": {
+      "joy": -0.9,
+      "anger": 1.4,
+      "sadness": 0.15,
+      "fear": 0.05
+    },
+    "高兴": {
+      "joy": 1.15,
+      "anger": -0.25,
+      "sadness": -0.35,
+      "fear": -0.25
+    },
+    "黑幕": {
+      "joy": -1.1121,
+      "anger": 0.4854,
+      "sadness": 0.4748,
+      "fear": 0.3029
+    }
+  }
+}

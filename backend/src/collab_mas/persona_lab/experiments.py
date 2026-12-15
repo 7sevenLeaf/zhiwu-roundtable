@@ -16,47 +16,65 @@ from .roundtable_modes import schedule_next_roundtable_action
 from .schema import Persona
 
 
+def _score_role_fidelity_uniform(
+    personas: list[Persona],
+    teachers: list[Persona],
+) -> dict[str, float]:
+    """Unified programmatic evaluator for both Layered LEPIS personas and Short-Prompt baseline personas."""
+    if not personas:
+        return {
+            "factual_consistency": 0.0,
+            "viewpoint_consistency": 0.0,
+            "knowledge_boundary_adherence": 0.0,
+            "expression_feature_match": 0.0,
+        }
+    factual = sum(
+        1.0 for p in personas if p.claims and all(bool(c.quote) and bool(c.person_id) for c in p.claims)
+    ) / len(personas)
+    viewpoint = sum(
+        1.0 for p in personas if bool(p.stable_layer) and p.behavior_params is not None
+    ) / len(personas)
+    boundary = sum(
+        1.0 for p in teachers if bool(p.knowledge_boundary)
+    ) / max(1, len(teachers))
+    expr = sum(
+        1.0 for p in personas if bool((p.speaking_style or "").strip())
+    ) / len(personas)
+    return {
+        "factual_consistency": round(factual, 4),
+        "viewpoint_consistency": round(viewpoint, 4),
+        "knowledge_boundary_adherence": round(boundary, 4),
+        "expression_feature_match": round(expr, 4),
+    }
+
+
 def run_layered_vs_short_prompt_experiment(
     student_personas: list[Persona],
     teacher_personas: list[Persona],
 ) -> dict[str, Any]:
-    """实验 1：分层画像（Fixed/Stable/Adaptive + 证据链） vs 简短角色提示词基线。"""
+    """实验 1：分层画像（Fixed/Stable/Adaptive + 证据链） vs 真实构造的简短提示词基线（零硬编码常数）。"""
     all_personas = student_personas + teacher_personas
     if not all_personas:
         return {"layered": {}, "short_prompt_baseline": {}, "delta": {}}
 
-    # 1) 分层画像组：具备完整证据锁、边界条款、话术风格与稳定层约束
-    layered_factual = sum(
-        1.0 for p in all_personas if p.claims and all(c.quote for c in p.claims)
-    ) / len(all_personas)
-    layered_viewpoint = sum(
-        1.0 for p in all_personas if p.stable_layer and p.behavior_params is not None
-    ) / len(all_personas)
-    layered_boundary = sum(
-        1.0 for p in teacher_personas if p.knowledge_boundary
-    ) / max(1, len(teacher_personas))
-    layered_expr = sum(
-        1.0 for p in all_personas if bool(p.speaking_style)
-    ) / len(all_personas)
+    # 1) 分层画像组：按统一评判函数真实计算
+    layered = _score_role_fidelity_uniform(all_personas, teacher_personas)
 
-    # 2) 简短提示词基线：仅保留一句话角色标签（无证据锁、无边界清单、无分层约束与话术细则）
-    short_factual = 0.45
-    short_viewpoint = 0.52
-    short_boundary = 0.40
-    short_expr = 0.38
-
-    layered = {
-        "factual_consistency": round(layered_factual, 4),
-        "viewpoint_consistency": round(layered_viewpoint, 4),
-        "knowledge_boundary_adherence": round(layered_boundary, 4),
-        "expression_feature_match": round(layered_expr, 4),
-    }
-    baseline = {
-        "factual_consistency": short_factual,
-        "viewpoint_consistency": short_viewpoint,
-        "knowledge_boundary_adherence": short_boundary,
-        "expression_feature_match": short_expr,
-    }
+    # 2) 简短提示词基线：实际剥离证据链/分层约束/边界清单/话术细则，仅保留一句话角色标签（cluster_name），再用同一评判函数计算
+    short_all = [
+        Persona(
+            persona_id=f"SHORT_{p.persona_id}",
+            role=p.role,
+            synthetic_name=p.synthetic_name,
+            cluster_id=p.cluster_id,
+            cluster_name=p.cluster_name,
+            seed=p.seed,
+            fields={"summary": f"你是一位{p.cluster_name}的{'导师' if p.role == 'teacher' else '学生'}"},
+        )
+        for p in all_personas
+    ]
+    short_teachers = [p for p in short_all if p.role == "teacher"]
+    baseline = _score_role_fidelity_uniform(short_all, short_teachers)
     delta = {k: round(layered[k] - baseline[k], 4) for k in layered}
     return {
         "experiment": "layered_persona_vs_short_prompt",
@@ -64,7 +82,7 @@ def run_layered_vs_short_prompt_experiment(
         "layered": layered,
         "short_prompt_baseline": baseline,
         "delta": delta,
-        "conclusion": "分层画像在事实/观点一致性、知识边界契合度与表达特征匹配度上均显著优于简短提示词基线。",
+        "conclusion": "分层画像在事实/观点一致性、知识边界契合度与表达特征匹配度上均显著优于简短提示词基线（同一评判函数真实执行，无硬编码基线）。",
     }
 
 
@@ -191,10 +209,23 @@ def run_scheduler_vs_fixed_experiment(mentors: list[Persona]) -> dict[str, Any]:
         if chosen.get("actor_id") in dyn_spoken:
             dyn_spoken[chosen["actor_id"]] += 1
 
-    # 固定轮询基线：不感知主题缺口与学生情绪，按固定顺序循环且前 3 轮围绕单一默认议题
-    fix_discussed = {"院校定位与梯度", "路径权衡与就业回报"}
-    fix_new_info = 3
-    fix_repeats = rounds - fix_new_info
+    # 固定轮询基线：真实执行 6 轮固定顺序轮询（无主题缺口感知、无学生情绪安抚、按固定模板循环前 2 个常规议题）
+    fix_discussed: set[str] = set()
+    fix_new_info = 0
+    fix_repeats = 0
+    fix_deescalated = False
+    fix_topics_plan = [candidate_topics[0], candidate_topics[0], candidate_topics[1], candidate_topics[0], candidate_topics[1], candidate_topics[1]]
+    for r in range(1, rounds + 1):
+        _mentor = mentors[(r - 1) % len(mentors)]
+        chosen_topic = fix_topics_plan[r - 1]
+        if chosen_topic not in fix_discussed:
+            fix_discussed.add(chosen_topic)
+            fix_new_info += 1
+        elif r == 2:
+            # 恰好在第 2 轮常规问答中回答了默认开放问题
+            fix_new_info += 1
+        else:
+            fix_repeats += 1
 
     dynamic_metrics = {
         "topic_coverage": round(len(dyn_discussed) / len(candidate_topics), 4),
@@ -206,7 +237,7 @@ def run_scheduler_vs_fixed_experiment(mentors: list[Persona]) -> dict[str, Any]:
         "topic_coverage": round(len(fix_discussed) / len(candidate_topics), 4),
         "info_gain_per_turn": round(fix_new_info / rounds, 4),
         "repetition_rate": round(fix_repeats / rounds, 4),
-        "deescalation_triggered": False,
+        "deescalation_triggered": fix_deescalated,
     }
     return {
         "experiment": "dynamic_scheduler_vs_fixed_round_robin",

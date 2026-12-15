@@ -27,8 +27,8 @@ from .emotion import (
 from .opinion import OpinionEvolutionEngine, OpinionState, detect_initial_stance
 from .schema import Persona
 
-MAX_ROUNDTABLE_STUDENTS = 3
-MAX_ROUNDTABLE_MENTORS = 3
+MAX_ROUNDTABLE_STUDENTS: int | None = None
+MAX_ROUNDTABLE_MENTORS: int | None = None
 
 
 def list_curated_persona_cards(personas: list[Persona]) -> list[dict[str, Any]]:
@@ -131,13 +131,22 @@ def create_roundtable_roster(
     selected_student_ids: list[str],
     selected_mentor_ids: list[str],
     *,
-    max_students: int = MAX_ROUNDTABLE_STUDENTS,
-    max_mentors: int = MAX_ROUNDTABLE_MENTORS,
+    max_students: int | None = MAX_ROUNDTABLE_STUDENTS,
+    max_mentors: int | None = MAX_ROUNDTABLE_MENTORS,
 ) -> dict[str, Any]:
-    """模式三（多师生旁观圆桌）：校验人数上限（默认导师 ≤ 3、学生 ≤ 3）并生成圆桌名册。"""
-    if not (1 <= len(selected_student_ids) <= max_students):
+    """模式三（多师生旁观圆桌）：默认完全放开学生与导师人数上限（支持全选任意数量画像），仅在显式指定上限时校验。"""
+    if len(selected_student_ids) < 1:
+        raise ValueError("单场圆桌至少需要选择 1 位学生画像")
+    if len(set(selected_student_ids)) != len(selected_student_ids):
+        raise ValueError("学生画像 ID 不能重复")
+    if max_students is not None and len(selected_student_ids) > max_students:
         raise ValueError(f"单场圆桌学生画像数量必须在 1~{max_students} 位之间，当前选择 {len(selected_student_ids)} 位")
-    if not (1 <= len(selected_mentor_ids) <= max_mentors):
+
+    if len(selected_mentor_ids) < 1:
+        raise ValueError("单场圆桌至少需要选择 1 位导师画像")
+    if len(set(selected_mentor_ids)) != len(selected_mentor_ids):
+        raise ValueError("导师画像 ID 不能重复")
+    if max_mentors is not None and len(selected_mentor_ids) > max_mentors:
         raise ValueError(f"单场圆桌导师画像数量必须在 1~{max_mentors} 位之间，当前选择 {len(selected_mentor_ids)} 位")
 
     s_map = {p.persona_id: p for p in student_personas}
@@ -151,7 +160,11 @@ def create_roundtable_roster(
         "mode": "bystander_multi_agent" if len(students) > 1 else "guided_single_student",
         "students": students,
         "mentors": mentors,
-        "caps": {"max_students": max_students, "max_mentors": max_mentors},
+        "caps": {
+            "max_students": max_students,
+            "max_mentors": max_mentors,
+            "unlimited": max_students is None and max_mentors is None,
+        },
     }
 
 
@@ -181,8 +194,8 @@ def schedule_next_roundtable_action(
                 - 0.2 * (mentor_spoken_counts.get(m.persona_id, 0) / total_spoken)
             ),
         )
-        urgency = min(1.0, (4.5 - student_emotion.value) / 3.5)
-        score = round(w["deescalate"] * 2.5 * urgency + w["info_gain"] * 0.6, 4)
+        urgency = min(1.0, max(0.25, (4.5 - student_emotion.value) / 3.5))
+        score = round(0.68 + w["deescalate"] * 1.8 * urgency, 4)
         candidates.append({
             "action": "mentor_deescalate",
             "actor_id": best_mentor.persona_id,
@@ -233,7 +246,47 @@ def schedule_next_roundtable_action(
 
     candidates.sort(key=lambda c: (-c["score"], c["action"], c["actor_id"]))
     chosen = candidates[0] if candidates else {"action": "mentor_supplement", "score": 0.0}
-    return {"chosen": chosen, "candidates": candidates, "remaining_turns": remaining_turns}
+
+    # Multi-dimensional parallel action & rationale expansion (never forced into single-reason view!)
+    active_actions: list[dict[str, Any]] = []
+    seen_action_types: set[str] = set()
+    for cand in candidates:
+        act = str(cand.get("action") or "")
+        if act in seen_action_types:
+            continue
+        if cand is chosen or float(cand.get("score", 0.0)) >= 0.45:
+            seen_action_types.add(act)
+            active_actions.append(cand)
+        if len(active_actions) >= 4:
+            break
+
+    action_dim_labels = {
+        "mentor_deescalate": "情绪安抚控场",
+        "mentor_supplement": "导师视角补齐",
+        "student_followup": "问题深化追问",
+        "topic_switch": "未覆盖议题展开",
+    }
+    rationales = [
+        {
+            "id": f"bystander_{idx}_{c.get('action', 'act')}",
+            "dimension": action_dim_labels.get(str(c.get("action") or ""), str(c.get("action") or "调度")),
+            "priority": "high" if idx == 0 or float(c.get("score", 0.0)) >= 0.72 else "medium",
+            "target_role_id": str(c.get("actor_id") or ""),
+            "target_role_name": str(c.get("actor_name") or ""),
+            "action": str(c.get("action") or ""),
+            "detail": str(c.get("rationale") or ""),
+            "score": float(c.get("score", 0.0)),
+        }
+        for idx, c in enumerate(active_actions)
+    ]
+
+    return {
+        "chosen": chosen,
+        "active_actions": active_actions,
+        "rationales": rationales,
+        "candidates": candidates,
+        "remaining_turns": remaining_turns,
+    }
 
 
 def simulate_roundtable_session(

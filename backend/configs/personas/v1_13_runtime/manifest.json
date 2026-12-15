@@ -1,0 +1,35 @@
+{
+  "persona_version": "v1.13",
+  "runtime_gate_version": "v1.13_checklist_counterfactual",
+  "derived_from": "configs/personas/v1_12_runtime/personas_v1_12_canonical.json",
+  "docker_packaged_dir": "configs/personas/v1_13_runtime",
+  "human_signoff_status": "A01_A02_CONFIRMED_PENDING_11_ANNUAL_CATALOG_CHECK",
+  "counts": {
+    "canonical_personas": 18,
+    "production_personas": 15,
+    "review_required_personas": 3,
+    "active_production_rules": 21,
+    "rewritten_distorted_demand_profiles": 9,
+    "pure_action_capsule_avg_chars": 44.7,
+    "action_plus_reason_capsule_avg_chars": 69.6,
+    "annual_verification_production_rules": 11
+  },
+  "files": {
+    "personas_v1_13_canonical.json": {
+      "bytes": 541935,
+      "sha256": "cdef4b45b57fab796fd0c84dc08e4643f09b665accf218748f94a172e9bd3059"
+    },
+    "v1_13_whitening_mu.npy": {
+      "bytes": 3200,
+      "sha256": "f16522656d987450c1e29709aea7598dda1ccb61d8c6629fc3f98d0a27593af9"
+    },
+    "v1_13_whitening_W.npy": {
+      "bytes": 393344,
+      "sha256": "dcb60c7081920996a92b62c6dcd67c02b5a9d6a07950c7927c2a92e097b6b030"
+    },
+    "v1_13_persona_centroids_joint.npy": {
+      "bytes": 12080,
+      "sha256": "96d33354be8ec9358e335aad30a91dbdca2183cf557abcedd2e9aabaa9e3df9a"
+    }
+  }
+}
