@@ -193,6 +193,31 @@ function isSameOriginProductionSpa(): boolean {
   return Boolean(port && port !== '5173' && port !== '4173')
 }
 
+export const isThinClientMode: boolean =
+  (import.meta.env.VITE_THIN_CLIENT ?? '').trim().toLowerCase() === 'true' ||
+  isSameOriginProductionSpa()
+
+const scopeChangeListeners = new Set<() => void>()
+let lepisCatalogScope = ''
+
+export function onServerScopeChanged(listener: () => void): () => void {
+  scopeChangeListeners.add(listener)
+  return () => {
+    scopeChangeListeners.delete(listener)
+  }
+}
+
+function notifyServerScopeChanged(): void {
+  lepisCatalogScope = ''
+  for (const listener of scopeChangeListeners) {
+    try {
+      listener()
+    } catch {
+      // Ignore listener errors.
+    }
+  }
+}
+
 function defaultEnvBaseUrl(): string {
   const raw = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
   const fromEnv = normalizeApiBaseUrl(raw)
@@ -275,6 +300,7 @@ function loadPersistedAuth(scope: string): PersistedAuth | null {
 }
 
 function detectInitialMode(): AppRunMode {
+  if (isThinClientMode) return 'server'
   const saved = readStorageString(MODE_STORAGE_KEY)
   if (saved === 'local' || saved === 'server') return saved
   const envDefaultMode = (import.meta.env.VITE_DEFAULT_SERVER_MODE ?? '').trim().toLowerCase()
@@ -286,6 +312,10 @@ function detectInitialMode(): AppRunMode {
 }
 
 function detectInitialBaseUrl(): string {
+  const origin = browserHttpOrigin()
+  if (isThinClientMode && isSameOriginProductionSpa() && origin) {
+    return `${origin}/api/v1`
+  }
   const saved = normalizeApiBaseUrl(readStorageString(BASE_URL_STORAGE_KEY))
   return saved || defaultEnvBaseUrl()
 }
@@ -341,10 +371,11 @@ export function closeServerModeDrawer(): void {
 }
 
 export function setAppRunMode(mode: AppRunMode): void {
-  serverModeState.mode = mode
+  const effectiveMode: AppRunMode = isThinClientMode ? 'server' : mode
+  serverModeState.mode = effectiveMode
   serverModeState.lastError = ''
-  writeStorageString(MODE_STORAGE_KEY, mode)
-  if (mode === 'server') {
+  writeStorageString(MODE_STORAGE_KEY, effectiveMode)
+  if (effectiveMode === 'server') {
     const auth = loadPersistedAuth(serverModeState.apiBaseUrl)
     serverModeState.accessToken = auth?.accessToken ?? ''
     serverModeState.user = auth?.user ?? null
@@ -364,6 +395,7 @@ export function setServerApiBaseUrl(rawUrl: string): boolean {
     serverModeState.serverInfo = null
     serverModeState.profileData = null
     serverModeState.lepisCatalog = null
+    notifyServerScopeChanged()
   }
   return true
 }
@@ -384,6 +416,7 @@ export function clearServerAuth(): void {
   serverModeState.user = null
   serverModeState.profileData = null
   removeStorageKey(AUTH_STORAGE_KEY)
+  notifyServerScopeChanged()
 }
 
 async function serverRequest<T = Record<string, unknown>>(
@@ -826,7 +859,11 @@ export async function deleteMyServerProject(projectId: string): Promise<void> {
   })
 }
 
-export async function fetchLepisPersonas(): Promise<LepisCatalogResponse> {
+export async function fetchLepisPersonas(force = false): Promise<LepisCatalogResponse> {
+  const currentScope = serverModeState.apiBaseUrl
+  if (!force && serverModeState.lepisCatalog && lepisCatalogScope === currentScope) {
+    return serverModeState.lepisCatalog
+  }
   const raw = await serverRequest<Record<string, unknown>>('/personas/lepis', {
     method: 'GET',
   })
@@ -867,5 +904,6 @@ export async function fetchLepisPersonas(): Promise<LepisCatalogResponse> {
     }),
   }
   serverModeState.lepisCatalog = catalog
+  lepisCatalogScope = currentScope
   return catalog
 }

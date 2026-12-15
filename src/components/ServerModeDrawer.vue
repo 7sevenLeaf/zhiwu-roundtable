@@ -23,6 +23,7 @@ import {
   fetchServerInfo,
   isServerAuthenticated,
   isServerMode,
+  isThinClientMode,
   loginServerUser,
   logoutServerUser,
   registerServerUser,
@@ -74,6 +75,19 @@ const GRADE_LABELS = ['', '大一', '大二', '大三', '大四', '研一']
 const coveragePercent = computed(() =>
   Math.round((serverModeState.profileData?.twin.coverage ?? 0) * 100),
 )
+
+const serverConcurrency = computed<{ sessionWorkers: number; activeSessions: number; queuedSessions: number } | null>(() => {
+  const raw = serverModeState.serverInfo?.raw?.concurrency
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const c = raw as Record<string, unknown>
+  const workers = typeof c.sessionWorkers === 'number' ? c.sessionWorkers : 0
+  if (workers <= 0) return null
+  return {
+    sessionWorkers: workers,
+    activeSessions: typeof c.activeSessions === 'number' ? c.activeSessions : 0,
+    queuedSessions: typeof c.queuedSessions === 'number' ? c.queuedSessions : 0,
+  }
+})
 
 function hydrateProfileForm() {
   const data = serverModeState.profileData
@@ -285,9 +299,15 @@ watch(
             <div class="server-drawer-title-wrap">
               <AppIcon :icon="isServerMode ? Server : Cloud" />
               <div>
-                <h2 class="server-drawer-title">运行模式与服务器</h2>
+                <h2 class="server-drawer-title">{{ isThinClientMode ? '远端服务器与账号' : '运行模式与服务器' }}</h2>
                 <p class="server-drawer-subtitle">
-                  {{ isServerMode ? '服务器模式 · 本地量化 Qwen4 + 云端画像' : '本地离线模式 · 浏览器 localStorage' }}
+                  {{
+                    isThinClientMode
+                      ? '精简客户端 · 远端量化模型与云端学生画像'
+                      : isServerMode
+                        ? '服务器模式 · 本地量化 Qwen4 + 云端画像'
+                        : '本地离线模式 · 浏览器 localStorage'
+                  }}
                 </p>
               </div>
             </div>
@@ -343,7 +363,7 @@ watch(
           <div class="server-drawer-body">
             <!-- TAB 1: Mode & Live Server Telemetry -->
             <template v-if="activeTab === 'connection'">
-              <div class="server-block">
+              <div v-if="!isThinClientMode" class="server-block">
                 <label class="server-label">客户端运行模式</label>
                 <div class="mode-segmented" role="radiogroup" aria-label="客户端运行模式">
                   <button
@@ -427,6 +447,9 @@ watch(
                   <p v-if="serverModeState.serverInfo.storage.path" class="telemetry-meta">
                     {{ serverModeState.serverInfo.storage.path }}
                   </p>
+                  <span v-if="serverConcurrency" class="mini-chip">
+                    并发会话池：{{ serverConcurrency.sessionWorkers }} 路（活跃 {{ serverConcurrency.activeSessions }} / 排队 {{ serverConcurrency.queuedSessions }}）
+                  </span>
                 </article>
 
                 <article class="telemetry-card">

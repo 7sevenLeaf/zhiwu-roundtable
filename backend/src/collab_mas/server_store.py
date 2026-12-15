@@ -288,10 +288,12 @@ class ServerStore:
             db.commit()
         self.schema_version = self._migrate()
 
-    def _connect(self, timeout: float = 5.0) -> sqlite3.Connection:
+    def _connect(self, timeout: float = 30.0) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=timeout)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA busy_timeout = 5000")
+        db.execute("PRAGMA busy_timeout = 30000")
+        db.execute("PRAGMA temp_store = MEMORY")
+        db.execute("PRAGMA cache_size = -32000")
         db.execute("PRAGMA foreign_keys = ON")
         return db
 

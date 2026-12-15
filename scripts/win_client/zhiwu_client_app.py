@@ -42,7 +42,7 @@ import paramiko
 import requests
 
 APP_TITLE = "智晤圆桌客户端"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 DEFAULT_SSH_HOST = "172.16.33.129"
 DEFAULT_SSH_PORT = 30678
@@ -281,6 +281,10 @@ def open_bound_tcp_socket(
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(timeout)
         try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception:
+            pass
+        try:
             if bind_ip:
                 sock.bind((bind_ip, 0))
             sock.connect((remote_host, remote_port))
@@ -323,6 +327,10 @@ class _ForwardHandler(socketserver.BaseRequestHandler):
         if not transport.is_active():
             return
         try:
+            self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception:
+            pass
+        try:
             chan = transport.open_channel(
                 "direct-tcpip",
                 (srv.remote_host, srv.remote_port),
@@ -339,12 +347,12 @@ class _ForwardHandler(socketserver.BaseRequestHandler):
                 if not transport.is_active():
                     break
                 if self.request in rlist:
-                    data = self.request.recv(16384)
+                    data = self.request.recv(65536)
                     if not data:
                         break
                     chan.sendall(data)
                 if chan in rlist:
-                    data = chan.recv(16384)
+                    data = chan.recv(65536)
                     if not data:
                         break
                     self.request.sendall(data)
@@ -561,6 +569,7 @@ def probe_zhiwu_server(base_url: str, *, timeout_s: float = 8.0) -> dict[str, An
     orch = info_json.get("orchestrator") or {}
     storage = info_json.get("storage") or {}
     features = info_json.get("features") or {}
+    conc = info_json.get("concurrency") or {}
     return {
         "root_url": root,
         "info_status": info_resp.status_code,
@@ -578,6 +587,8 @@ def probe_zhiwu_server(base_url: str, *, timeout_s: float = 8.0) -> dict[str, An
         "orchestrator_enabled": bool(orch.get("enabled", False)),
         "orchestrator_topology": str(orch.get("topology") or "legacy"),
         "single_origin_spa": bool(features.get("singleOriginSpa", spa_ok)),
+        "session_workers": int(conc.get("sessionWorkers") or 0),
+        "active_sessions": int(conc.get("activeSessions") or 0),
     }
 
 
@@ -832,7 +843,7 @@ def launch_gui() -> int:
     ).pack(anchor="w")
     tk.Label(
         title_col,
-        text="一键直连实验室 8×RTX 3090 远端服务（自动绕开 DualRoute）或本机/直连服务",
+        text="精简前端客户端 — 所有模型、画像与数据均在远端服务器运行（自动绕开 DualRoute）",
         bg=BG,
         fg=SUBTEXT,
         font=("Microsoft YaHei UI", 9),
@@ -1062,7 +1073,9 @@ def launch_gui() -> int:
             f"{probe['model_id']} · {m_status} · 推理探测 {probe['model_latency_ms']:.1f}ms / 隧道 RTT {probe['probe_rtt_ms']:.0f}ms"
         )
         orch_tag = f"{probe['orchestrator_topology']} (已启用)" if probe["orchestrator_enabled"] else "legacy (旁路)"
-        tele_vars["orch"].set(f"编排器: {orch_tag} · 存储: {probe['storage_backend']}")
+        workers_n = int(probe.get("session_workers") or 0)
+        workers_tag = f" · 并发会话池: {workers_n} 路" if workers_n > 0 else ""
+        tele_vars["orch"].set(f"编排器: {orch_tag} · 存储: {probe['storage_backend']}{workers_tag}")
         ds_tag = "零 DeepSeek 外呼（100% 本地量化模型）" if probe["deepseek_disabled"] else "注意：检测到外部 API 开关"
         spa_tag = "单源 SPA 就绪" if probe["single_origin_spa"] else "仅 API 模式"
         tele_vars["security"].set(f"{ds_tag} · {spa_tag}")

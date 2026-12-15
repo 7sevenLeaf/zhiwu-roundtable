@@ -12,8 +12,23 @@ import {
   getActiveServerBaseUrl,
   getServerAuthToken,
   normalizeApiBaseUrl,
+  onServerScopeChanged,
   serverModeState,
 } from './serverMode'
+
+type CatalogData = z.infer<typeof catalogSchema>
+
+const snapshotEtagCache = new Map<string, { etag: string; snapshot: SessionSnapshot }>()
+const catalogCache = new Map<string, { etag: string; data: CatalogData }>()
+
+export function clearLiveCaches(): void {
+  snapshotEtagCache.clear()
+  catalogCache.clear()
+}
+
+onServerScopeChanged(() => {
+  clearLiveCaches()
+})
 
 const errorSchema = z.object({
   error: z.object({ message: z.string(), fieldErrors: z.record(z.string(), z.string()).optional() }),
@@ -78,10 +93,28 @@ async function save(record: LiveStorage) {
   }
 }
 
-async function request(
+function readHeaderCaseInsensitive(headers: Record<string, string> | Headers | undefined, name: string): string {
+  if (!headers) return ''
+  if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+    return headers.get(name) ?? ''
+  }
+  const lower = name.toLowerCase()
+  for (const [k, v] of Object.entries(headers as Record<string, string>)) {
+    if (k.toLowerCase() === lower) return v ?? ''
+  }
+  return ''
+}
+
+async function requestWithMeta(
   path: string,
-  { method = 'GET', data, token, key }: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string } = {},
-) {
+  {
+    method = 'GET',
+    data,
+    token,
+    key,
+    ifNoneMatch,
+  }: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string; ifNoneMatch?: string } = {},
+): Promise<{ status: number; body: unknown; etag: string }> {
   const base = activeLiveBaseUrl()
   if (!base) throw new LiveError('当前处于本地模式或实时服务地址尚未配置。')
   const url = base + path
@@ -89,9 +122,11 @@ async function request(
   if (data !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = 'Bearer ' + token
   if (key) headers['Idempotency-Key'] = key
+  if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch
 
   let status: number
   let body: unknown
+  let etag = ''
   try {
     if (Capacitor.isNativePlatform()) {
       const response = await CapacitorHttp.request({
@@ -100,21 +135,27 @@ async function request(
       })
       status = response.status
       body = response.data
+      etag = readHeaderCaseInsensitive(response.headers, 'etag')
     } else {
       const response = await fetch(url, {
         method, headers, body: data === undefined ? undefined : JSON.stringify(data),
         redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
       })
       status = response.status
-      body = await response.text()
+      etag = response.headers.get('etag') ?? ''
+      body = status === 304 ? undefined : await response.text()
     }
   } catch {
     throw new LiveError('实时服务暂时无法连接，请检查网络后重试。')
+  }
+  if (status === 304) {
+    return { status: 304, body: undefined, etag: etag || ifNoneMatch || '' }
   }
   if (typeof body === 'string') {
     try { body = JSON.parse(body) } catch { body = undefined }
   }
   if (status === 401 && token) {
+    clearLiveCaches()
     if (getServerAuthToken() === token) {
       clearServerAuth()
       latestLiveSnapshot.value = undefined
@@ -130,7 +171,14 @@ async function request(
     const fallback = status === 404 ? '当前访谈或资料无法访问。' : '请求未完成，请重试。'
     throw new LiveError(error.data?.error.message || fallback, status, error.data?.error.fieldErrors)
   }
-  return body
+  return { status, body, etag }
+}
+
+async function request(
+  path: string,
+  opts: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string } = {},
+) {
+  return (await requestWithMeta(path, opts)).body
 }
 
 async function authorized(path: string, method: 'GET' | 'POST' = 'GET', data?: unknown) {
@@ -139,9 +187,16 @@ async function authorized(path: string, method: 'GET' | 'POST' = 'GET', data?: u
   return request(path, { method, data, token: state.accessToken })
 }
 
-export async function getCatalog() {
-  const parsed = catalogSchema.safeParse(await request('/catalog'))
+export async function getCatalog(force = false) {
+  const base = activeLiveBaseUrl()
+  const cached = base ? catalogCache.get(base) : undefined
+  if (!force && cached) return cached.data
+
+  const res = await requestWithMeta('/catalog', { ifNoneMatch: cached?.etag })
+  if (res.status === 304 && cached) return cached.data
+  const parsed = catalogSchema.safeParse(res.body)
   if (!parsed.success) throw new ContractError('场景目录的字段与契约不符。')
+  if (base) catalogCache.set(base, { etag: res.etag, data: parsed.data })
   return parsed.data
 }
 
@@ -170,10 +225,13 @@ async function sendCreate(input: CreateSession, forceNew = false) {
     ? previous.key : crypto.randomUUID()
   if (key !== previous?.key) await save({ ...state, pending: { key, request: requestBody } })
   try {
-    const body = await request('/sessions', {
+    const res = await requestWithMeta('/sessions', {
       method: 'POST', data: requestBody, token: state.accessToken, key,
     })
-    const snapshot = readSnapshot(body, 'live')
+    const snapshot = readSnapshot(res.body, 'live')
+    if (res.etag) {
+      snapshotEtagCache.set(`${state.scope}::${snapshot.id}`, { etag: res.etag, snapshot })
+    }
     await save({ scope: state.scope, accessToken: state.accessToken, sessionId: snapshot.id })
     return rememberLiveSnapshot(snapshot)
   } catch (error) {
@@ -202,7 +260,23 @@ export function rememberLiveSnapshot(next: SessionSnapshot) {
 }
 
 export async function getLiveSnapshot(id: string) {
-  return readSnapshot(await authorized(sessionPath(id)), 'live', id)
+  const state = await stored()
+  if (!state) throw new LiveError('本机没有此访谈的访问凭据，请重新开始。', 401)
+  const cacheKey = `${state.scope}::${id}`
+  const cached = snapshotEtagCache.get(cacheKey)
+  const res = await requestWithMeta(sessionPath(id), {
+    method: 'GET',
+    token: state.accessToken,
+    ifNoneMatch: cached?.etag,
+  })
+  if (res.status === 304 && cached) {
+    return cached.snapshot
+  }
+  const snapshot = readSnapshot(res.body, 'live', id)
+  if (res.etag) {
+    snapshotEtagCache.set(cacheKey, { etag: res.etag, snapshot })
+  }
+  return snapshot
 }
 
 export async function resumeLive(id: string, expectedVersion: number) {

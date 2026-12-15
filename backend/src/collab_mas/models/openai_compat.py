@@ -20,8 +20,12 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from .base import LLMProvider, LLMResponse, TokenUsage
+
+_ORIG_REQUESTS_POST = requests.post
+_ORIG_REQUESTS_GET = requests.get
 
 _THINK_BLOCK_RE = re.compile(
     r"<(?:think|thought|\|thought\|)>.*?</(?:think|thought|\|thought\|)>",
@@ -146,6 +150,12 @@ class OpenAICompatProvider(LLMProvider):
         self.local_server = bool(local_server or _is_loopback_url(self.base_url))
         self.default_temperature = default_temperature
         self.supports_json_schema = bool(supports_json_schema)
+        self._http_session = requests.Session()
+        if self.local_server:
+            self._http_session.trust_env = False
+        adapter = HTTPAdapter(pool_connections=32, pool_maxsize=64)
+        self._http_session.mount("http://", adapter)
+        self._http_session.mount("https://", adapter)
 
     def _post_json(
         self,
@@ -154,6 +164,16 @@ class OpenAICompatProvider(LLMProvider):
         payload: Dict[str, Any],
         timeout: float,
     ) -> Any:
+        if requests.post is _ORIG_REQUESTS_POST:
+            if self.local_server and _is_loopback_url(url):
+                return self._http_session.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=timeout,
+                    proxies={"http": None, "https": None},
+                )
+            return self._http_session.post(url, headers=headers, json=payload, timeout=timeout)
         if self.local_server and _is_loopback_url(url) and _accepts_proxies_kwarg(requests.post):
             return requests.post(
                 url,
@@ -168,6 +188,15 @@ class OpenAICompatProvider(LLMProvider):
         headers = {"Accept": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        if requests.get is _ORIG_REQUESTS_GET:
+            if self.local_server and _is_loopback_url(url):
+                return self._http_session.get(
+                    url,
+                    headers=headers,
+                    timeout=timeout,
+                    proxies={"http": None, "https": None},
+                )
+            return self._http_session.get(url, headers=headers, timeout=timeout)
         if self.local_server and _is_loopback_url(url) and _accepts_proxies_kwarg(requests.get):
             return requests.get(
                 url,

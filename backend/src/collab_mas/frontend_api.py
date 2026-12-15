@@ -31,7 +31,8 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -150,6 +151,67 @@ class ProjectUpsertModel(BaseModel):
 
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _resolve_session_workers(override: int | None = None) -> int:
+    if override is not None:
+        raw = int(override)
+    else:
+        env_raw = os.environ.get("ZHIWU_SESSION_WORKERS", "").strip()
+        try:
+            raw = int(env_raw) if env_raw else 16
+        except ValueError:
+            raw = 16
+    return max(1, min(64, raw))
+
+
+def _etag_matches(if_none_match: str, etag: str) -> bool:
+    """RFC 7232 weak ETag comparison supporting `*` and comma-separated header lists."""
+    if not if_none_match or not etag:
+        return False
+    target = etag.strip()
+    if target.startswith("W/"):
+        target = target[2:].strip()
+    for part in if_none_match.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if token == "*":
+            return True
+        if token.startswith("W/"):
+            token = token[2:].strip()
+        if token == target:
+            return True
+    return False
+
+
+_FILE_SHA256_LOCK = threading.Lock()
+_FILE_SHA256_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def _cached_file_sha256(path: Path) -> str:
+    st = path.stat()
+    key = (str(path), int(st.st_mtime_ns), int(st.st_size))
+    with _FILE_SHA256_LOCK:
+        cached = _FILE_SHA256_CACHE.get(key)
+        if cached is not None:
+            return cached
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    with _FILE_SHA256_LOCK:
+        _FILE_SHA256_CACHE[key] = digest
+    return digest
+
+
+def _resolve_client_exe_path() -> Path | None:
+    raw = os.environ.get("ZHIWU_CLIENT_EXE_PATH", "").strip()
+    if not raw:
+        return None
+    candidate = Path(raw).expanduser().resolve()
+    return candidate if candidate.is_file() else None
 
 
 def _grade_text(grade: int) -> str:
@@ -407,6 +469,7 @@ class InterviewRecord:
     orchestrator_topology: str | None = None
     orchestrator_trace: dict[str, Any] | None = None
     engine_session: Any = field(default=None, repr=False)
+    _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
 
     @property
     def effective_owner(self) -> str:
@@ -479,6 +542,7 @@ class InterviewService:
         server_db_path: Path | None = None,
         lepis_catalog: LepisPersonaCatalog | None = None,
         orchestrator_bridge: RoundtableOrchestratorBridge | None = None,
+        max_workers: int | None = None,
     ):
         self.adapter = adapter or RoundtableAdapter()
         env_server_db = os.environ.get("ZHIWU_SERVER_DB", "").strip()
@@ -529,10 +593,12 @@ class InterviewService:
             checkpoint_db_path=checkpoint_db_path
         )
         self.lock = threading.RLock()
+        self._json_save_lock = threading.RLock()
         self.records: dict[str, InterviewRecord] = {}
         self.tokens: set[str] = set()
         self.idempotency: dict[str, dict[str, str]] = {}
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zhiwu-roundtable")
+        self.max_workers = _resolve_session_workers(max_workers)
+        self.executor = ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="zhiwu-roundtable")
         self._load()
 
     def _load(self) -> None:
@@ -588,6 +654,7 @@ class InterviewService:
             logger.exception("无法读取前端会话持久化文件")
 
     def _save_record_locked(self, record: InterviewRecord) -> None:
+        """Persist a single record (caller holds `record._lock`; never requires global `self.lock` in SQLite mode)."""
         if self.use_sqlite_sessions:
             self.server_store.save_session(
                 record.id,
@@ -604,27 +671,35 @@ class InterviewService:
 
     def _save_locked(self) -> None:
         if self.use_sqlite_sessions:
-            for record in self.records.values():
-                self.server_store.save_session(
-                    record.id,
-                    owner_id=record.effective_owner,
-                    user_id=record.user_id,
-                    access_id=record.access_id,
-                    case_id=record.case_id,
-                    status=record.status,
-                    version=record.version,
-                    persisted_payload=record.persisted(),
-                )
+            with self.lock:
+                records_list = list(self.records.values())
+            for record in records_list:
+                with record._lock:
+                    self.server_store.save_session(
+                        record.id,
+                        owner_id=record.effective_owner,
+                        user_id=record.user_id,
+                        access_id=record.access_id,
+                        case_id=record.case_id,
+                        status=record.status,
+                        version=record.version,
+                        persisted_payload=record.persisted(),
+                    )
             return
-        self.storage_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "tokens": sorted(self.tokens),
-            "idempotency": self.idempotency,
-            "sessions": [record.persisted() for record in self.records.values()],
-        }
-        temporary = self.storage_path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(self.storage_path)
+        with self._json_save_lock:
+            with self.lock:
+                tokens_snap = sorted(self.tokens)
+                idem_snap = copy.deepcopy(self.idempotency)
+                records_snap = list(self.records.values())
+            self.storage_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "tokens": tokens_snap,
+                "idempotency": idem_snap,
+                "sessions": [record.persisted() for record in records_snap],
+            }
+            temporary = self.storage_path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(self.storage_path)
 
     def shutdown(self) -> None:
         self.executor.shutdown(wait=False, cancel_futures=False)
@@ -702,6 +777,10 @@ class InterviewService:
             "schemaVersion": self.server_store.schema_version,
         }
         orchestrator_info = self.orchestrator_bridge.status()
+        with self.lock:
+            all_records = list(self.records.values())
+        active_sessions = sum(1 for r in all_records if r.status == "running")
+        queued_sessions = sum(1 for r in all_records if r.status == "queued")
         mode_name = "server" if (self.server_mode_active or bool(qwen_url)) else "local"
         return {
             "mode": mode_name,
@@ -711,6 +790,11 @@ class InterviewService:
             "llm": model_info,
             "storage": storage_info,
             "orchestrator": orchestrator_info,
+            "concurrency": {
+                "sessionWorkers": self.max_workers,
+                "activeSessions": active_sessions,
+                "queuedSessions": queued_sessions,
+            },
             "features": {
                 "userAuth": True,
                 "persistentProfiles": True,
@@ -770,7 +854,7 @@ class InterviewService:
         token_hash = _digest(token)
         with self.lock:
             self.tokens.add(token_hash)
-            self._save_locked()
+        self._save_locked()
         self.server_store.register_anonymous_token_hash(token_hash)
         return token
 
@@ -894,9 +978,14 @@ class InterviewService:
                 orchestrator_enabled=body.orchestratorEnabled,
                 orchestrator_topology=body.orchestratorTopology,
             )
+            self.records[session_id] = record
+            self.idempotency[idem_key] = {"requestHash": fingerprint, "sessionId": session_id}
+
+        with record._lock:
             record.engine_session = self.adapter.new_session(_opening(config), [role["id"] for role in teachers])
             if user_id:
                 self._seed_engine_session_from_twin(record.engine_session, user_id)
+            if user_id:
                 self.server_store.sync_session_to_user_twin(
                     user_id,
                     session_id,
@@ -906,17 +995,14 @@ class InterviewService:
                 )
                 if body.projectId:
                     self.server_store.attach_session_to_project(user_id, body.projectId, session_id)
-
-            self.records[session_id] = record
-            self.idempotency[idem_key] = {"requestHash": fingerprint, "sessionId": session_id}
             if self.use_sqlite_sessions:
                 self.server_store.idem_put(idem_key, fingerprint, session_id)
             self._save_record_locked(record)
-            self.executor.submit(self._run, session_id)
-            return record, True
+        self.executor.submit(self._run, session_id)
+        return record, True
 
     def resume(self, record: InterviewRecord, expected_version: int) -> InterviewRecord:
-        with self.lock:
+        with record._lock:
             if record.version != expected_version:
                 raise HTTPException(409, "访谈版本已变化，请重新读取。")
             if record.status != "failed" or not record.failure or not record.failure["retryable"]:
@@ -929,8 +1015,8 @@ class InterviewService:
                 if record.user_id:
                     self._seed_engine_session_from_twin(record.engine_session, record.user_id)
             self._save_record_locked(record)
-            self.executor.submit(self._run, record.id)
-            return record
+        self.executor.submit(self._run, record.id)
+        return record
 
     def _session(self, record: InterviewRecord) -> Any:
         if record.engine_session is None:
@@ -1007,9 +1093,10 @@ class InterviewService:
         return self.orchestrator_bridge.is_enabled()
 
     def _run(self, session_id: str) -> None:
+        with self.lock:
+            record = self.records[session_id]
         try:
-            with self.lock:
-                record = self.records[session_id]
+            with record._lock:
                 if record.status != "queued":
                     return
                 record.status = "running"
@@ -1028,17 +1115,16 @@ class InterviewService:
                     evidence_public_cb=_evidence_public,
                     opening_cb=_opening,
                     grade_text_cb=_grade_text,
-                    record_lock=self.lock,
+                    record_lock=record._lock,
                     topology_override=record.orchestrator_topology,
                 )
-                with self.lock:
+                with record._lock:
                     record.orchestrator_trace = run_res.public_trace()
                     self._save_record_locked(record)
                 end_reason = run_res.end_reason or "turn_limit"
             else:
                 while True:
-                    with self.lock:
-                        record = self.records[session_id]
+                    with record._lock:
                         if len(record.turns) >= record.config["maxTurns"]:
                             break
                         seq = len(record.turns) + 1
@@ -1046,11 +1132,15 @@ class InterviewService:
                         role = record.roles[0] if student_turn else self._choose_teacher(record)
                         previous = next((turn["text"] for turn in reversed(record.turns)
                                          if turn["roleId"] != record.roles[0]["id"]), "")
+                        session = self._session(record)
+                        config_copy = copy.deepcopy(record.config)
+                        last_student = record.last_student
+                        speaker_idx = len(record.turns) % 2
                     if student_turn:
-                        text = _opening(record.config) if seq == 1 else self.adapter.student_followup(
-                            self._session(record), record.config, previous,
+                        text = _opening(config_copy) if seq == 1 else self.adapter.student_followup(
+                            session, config_copy, previous,
                         )
-                        with self.lock:
+                        with record._lock:
                             self.adapter.accept_student(self._session(record), text)
                             record.last_student = text
                             decision = {
@@ -1069,11 +1159,11 @@ class InterviewService:
                             self._append_turn(record, role, text, decision, "明确诉求" if seq == 1 else "学生追问", changes)
                     else:
                         reply, used = self.adapter.speak(
-                            self._session(record), role["id"], record.last_student,
-                            speaker_idx=len(record.turns) % 2,
+                            session, role["id"], last_student,
+                            speaker_idx=speaker_idx,
                         )
                         evidence_ids = []
-                        with self.lock:
+                        with record._lock:
                             for item in used:
                                 public = _evidence_public(item)
                                 record.evidence[public["id"]] = public
@@ -1084,15 +1174,14 @@ class InterviewService:
                                 "evidenceIds": evidence_ids,
                             }
                             self._append_turn(record, role, reply["text"], decision, role["expertise"])
-            with self.lock:
+            with record._lock:
                 record.stage = "finalize"
                 record.version += 1
                 self._save_record_locked(record)
                 self._finalize(record, end_reason=end_reason)
         except Exception:
             logger.exception("前端实时圆桌生成失败：%s", session_id)
-            with self.lock:
-                record = self.records[session_id]
+            with record._lock:
                 record.status = "failed"
                 record.failure = {
                     "code": "generation_failed",
@@ -1148,6 +1237,16 @@ class InterviewService:
             except Exception:
                 logger.exception("同步圆桌最终结果到服务端 StudentTwin 失败：%s", record.id)
 
+        # Release live numpy vectors / session memory once finalized so multi-user RAM stays bounded.
+        finished_session = record.engine_session
+        record.engine_session = None
+        if finished_session is not None:
+            engine = getattr(self.adapter, "engine", None)
+            sessions_map = getattr(engine, "sessions", None)
+            sess_id = getattr(finished_session, "id", None)
+            if isinstance(sessions_map, dict) and sess_id in sessions_map:
+                sessions_map.pop(sess_id, None)
+
     def export(self, record: InterviewRecord) -> dict[str, Any]:
         if record.status != "completed" or not record.result:
             raise HTTPException(409, "访谈尚未完成。")
@@ -1202,6 +1301,7 @@ def create_app(
         "COLLAB_MAS_CORS_ORIGINS",
         "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:7100,http://localhost:7100",
     ).split(",") if item.strip()]
+    app.add_middleware(GZipMiddleware, minimum_size=512)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -1212,8 +1312,8 @@ def create_app(
             r"192\.168\.\d{1,3}\.\d{1,3})(:\d+)?$"
         ),
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Accept", "Authorization", "Content-Type", "Idempotency-Key"],
-        expose_headers=["Content-Disposition", "Idempotency-Replayed"],
+        allow_headers=["Accept", "Authorization", "Content-Type", "Idempotency-Key", "If-None-Match"],
+        expose_headers=["Content-Disposition", "Idempotency-Replayed", "ETag", "X-File-SHA256"],
         max_age=600,
     )
 
@@ -1244,14 +1344,37 @@ def create_app(
 
     # ---- Server-Mode Status & Read-Only LEPIS V4 Catalog --------------------
 
+    # Cached immutable JSON payloads & ETags for heavy read-only endpoints (/personas/lepis, /catalog)
+    _lepis_cache_lock = threading.Lock()
+    _lepis_cache: dict[str, Any] = {"bytes": None, "etag": None}
+    _catalog_cache_lock = threading.Lock()
+    _catalog_cache: dict[str, Any] = {"key": None, "bytes": None, "etag": None}
+
     @app.get("/api/v1/server/info")
     def server_info(probe: bool = Query(default=True)):
         payload = service.server_info(probe=probe)
         features = dict(payload.get("features") or {})
         features["singleOriginSpa"] = spa_dist_dir is not None
         features["strictJsonSchema"] = True
+        features["clientDownload"] = _resolve_client_exe_path() is not None
         payload["features"] = features
         return payload
+
+    @app.get("/api/v1/client/download")
+    def download_thin_client():
+        exe_path = _resolve_client_exe_path()
+        if exe_path is None:
+            raise HTTPException(404, "客户端安装包暂未配置。")
+        sha256 = _cached_file_sha256(exe_path)
+        headers = {
+            "Content-Disposition": (
+                'attachment; filename="zhiwu-roundtable-client.exe"; '
+                "filename*=UTF-8''%E6%99%BA%E6%99%A4%E5%9C%86%E6%A1%8C%E5%AE%A2%E6%88%B7%E7%AB%AF.exe"
+            ),
+            "X-File-SHA256": sha256,
+            "Cache-Control": "no-cache",
+        }
+        return FileResponse(exe_path, media_type="application/octet-stream", headers=headers)
 
     @app.get("/api/v1/server/orchestrator")
     def get_orchestrator_config():
@@ -1267,8 +1390,23 @@ def create_app(
             raise HTTPException(503, str(exc)) from exc
 
     @app.get("/api/v1/personas/lepis")
-    def lepis_personas():
-        return service.lepis_catalog.readonly_payload()
+    def lepis_personas(if_none_match: str = Header(default="", alias="If-None-Match")):
+        with _lepis_cache_lock:
+            if _lepis_cache["bytes"] is None:
+                raw = json.dumps(
+                    service.lepis_catalog.readonly_payload(),
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+                _lepis_cache["bytes"] = raw
+                _lepis_cache["etag"] = f'W/"lepis-{hashlib.sha256(raw).hexdigest()[:16]}"'
+            cached_bytes: bytes = _lepis_cache["bytes"]
+            etag: str = _lepis_cache["etag"]
+
+        resp_headers = {"ETag": etag, "Cache-Control": "public, max-age=300"}
+        if _etag_matches(if_none_match, etag):
+            return Response(status_code=304, headers=resp_headers)
+        return Response(content=cached_bytes, media_type="application/json", headers=resp_headers)
 
     # ---- Server-Mode Multi-User Auth, Profiles & Projects -------------------
 
@@ -1373,8 +1511,25 @@ def create_app(
     # ---- Existing /api/v1 Roundtable Contract (100% Backward Compatible) ----
 
     @app.get("/api/v1/catalog")
-    def catalog():
-        return service.catalog()
+    def catalog(if_none_match: str = Header(default="", alias="If-None-Match")):
+        persona_key = tuple(p.id for p in service.adapter.personas)
+        with _catalog_cache_lock:
+            if _catalog_cache["key"] != persona_key or _catalog_cache["bytes"] is None:
+                raw = json.dumps(
+                    service.catalog(),
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+                _catalog_cache["key"] = persona_key
+                _catalog_cache["bytes"] = raw
+                _catalog_cache["etag"] = f'W/"catalog-{hashlib.sha256(raw).hexdigest()[:16]}"'
+            cached_bytes: bytes = _catalog_cache["bytes"]
+            etag: str = _catalog_cache["etag"]
+
+        resp_headers = {"ETag": etag, "Cache-Control": "public, max-age=300"}
+        if _etag_matches(if_none_match, etag):
+            return Response(status_code=304, headers=resp_headers)
+        return Response(content=cached_bytes, media_type="application/json", headers=resp_headers)
 
     @app.post("/api/v1/access-sessions", status_code=201)
     def access_session():
@@ -1388,22 +1543,40 @@ def create_app(
     ):
         auth = service.resolve_auth(authorization)
         record, created = service.create(body, auth, idempotency_key)
-        with service.lock:
+        with record._lock:
             snapshot = record.snapshot()
+            etag = f'W/"{record.id}-v{record.version}"'
         return JSONResponse(
             snapshot, status_code=202 if created else 200,
-            headers={"Idempotency-Replayed": "false" if created else "true"},
+            headers={
+                "Idempotency-Replayed": "false" if created else "true",
+                "ETag": etag,
+                "Cache-Control": "no-cache",
+            },
         )
 
     @app.get("/api/v1/sessions/{session_id}")
-    def get_session(session_id: str, authorization: str = Header(default="", alias="Authorization")):
+    def get_session(
+        session_id: str,
+        authorization: str = Header(default="", alias="Authorization"),
+        if_none_match: str = Header(default="", alias="If-None-Match"),
+    ):
+        owner_id = service.access_id(authorization)
         with service.lock:
-            return service.owned(session_id, service.access_id(authorization)).snapshot()
+            record = service.owned(session_id, owner_id)
+        with record._lock:
+            etag = f'W/"{record.id}-v{record.version}"'
+            if _etag_matches(if_none_match, etag):
+                return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+            snapshot = record.snapshot()
+        return JSONResponse(snapshot, headers={"ETag": etag, "Cache-Control": "no-cache"})
 
     @app.get("/api/v1/sessions/{session_id}/orchestrator")
     def get_session_orchestrator_trace(session_id: str, authorization: str = Header(default="", alias="Authorization")):
+        owner_id = service.access_id(authorization)
         with service.lock:
-            record = service.owned(session_id, service.access_id(authorization))
+            record = service.owned(session_id, owner_id)
+        with record._lock:
             trace = record.orchestrator_trace or service.orchestrator_bridge.get_session_trace(session_id)
             if trace is not None:
                 return copy.deepcopy(trace)
@@ -1418,22 +1591,29 @@ def create_app(
 
     @app.post("/api/v1/sessions/{session_id}/resume", status_code=202)
     def resume_session(session_id: str, body: ResumeModel, authorization: str = Header(default="", alias="Authorization")):
+        owner_id = service.access_id(authorization)
         with service.lock:
-            record = service.owned(session_id, service.access_id(authorization))
-            return service.resume(record, body.expectedVersion).snapshot()
+            record = service.owned(session_id, owner_id)
+        resumed = service.resume(record, body.expectedVersion)
+        with resumed._lock:
+            return resumed.snapshot()
 
     @app.get("/api/v1/sessions/{session_id}/result")
     def get_result(session_id: str, authorization: str = Header(default="", alias="Authorization")):
+        owner_id = service.access_id(authorization)
         with service.lock:
-            record = service.owned(session_id, service.access_id(authorization))
+            record = service.owned(session_id, owner_id)
+        with record._lock:
             if record.status != "completed" or not record.result:
                 raise HTTPException(409, "访谈尚未完成。")
             return copy.deepcopy(record.result)
 
     @app.get("/api/v1/sessions/{session_id}/evidence/{evidence_id}")
     def get_evidence(session_id: str, evidence_id: str, authorization: str = Header(default="", alias="Authorization")):
+        owner_id = service.access_id(authorization)
         with service.lock:
-            record = service.owned(session_id, service.access_id(authorization))
+            record = service.owned(session_id, owner_id)
+        with record._lock:
             evidence = record.evidence.get(evidence_id)
             if evidence is None:
                 raise HTTPException(404, "资料不存在或无权访问。")
@@ -1441,8 +1621,10 @@ def create_app(
 
     @app.get("/api/v1/sessions/{session_id}/export")
     def export_session(session_id: str, authorization: str = Header(default="", alias="Authorization")):
+        owner_id = service.access_id(authorization)
         with service.lock:
-            record = service.owned(session_id, service.access_id(authorization))
+            record = service.owned(session_id, owner_id)
+        with record._lock:
             body = service.export(record)
         return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="{session_id}.json"'})
 
@@ -1470,6 +1652,11 @@ def create_app(
                 if not candidate.is_relative_to(spa_dist_dir):
                     raise HTTPException(404, "Not Found")
                 if candidate.is_file():
+                    if first_seg == "assets":
+                        return FileResponse(
+                            candidate,
+                            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+                        )
                     return FileResponse(candidate)
                 if first_seg in _static_asset_roots or candidate.suffix.lower() in _static_exts:
                     raise HTTPException(404, "Not Found")
