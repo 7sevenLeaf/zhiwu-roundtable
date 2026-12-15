@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import copy
 import importlib
+import json
 import logging
 import os
 import re
@@ -37,11 +38,42 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .models.openai_compat import OpenAICompatProvider
+
 logger = logging.getLogger(__name__)
 
 VALID_TOPOLOGIES: tuple[str, ...] = ("supervisor", "selector", "parallel_fanout", "swarm")
 DEFAULT_TOPOLOGY = "supervisor"
 DEFAULT_CONVERGE_THRESHOLD = 0.85
+
+SPEAKER_GATE_RESPONSE_FORMAT: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "roundtable_speaker_gate",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "role_id": {"type": "string"},
+                            "should_speak": {"type": "boolean"},
+                            "priority": {"type": "integer"},
+                            "reason": {"type": "string"},
+                        },
+                        "required": ["role_id", "should_speak", "priority", "reason"],
+                        "additionalProperties": False,
+                    },
+                }
+            },
+            "required": ["decisions"],
+            "additionalProperties": False,
+        },
+    },
+}
 
 _EMOTION_DISTRESS_RE = re.compile(
     r"(焦虑|崩溃|压力(?:很大|太大|山大)|失眠|拖延|迷茫|学不下去|心态(?:崩|炸|不好)|"
@@ -90,6 +122,7 @@ class OrchestrationRunResult:
     steps: int = 0
     routing_log: list[dict[str, Any]] = field(default_factory=list)
     parallel_batches: list[dict[str, Any]] = field(default_factory=list)
+    speaker_gate_log: list[dict[str, Any]] = field(default_factory=list)
     emotion_escalated: bool = False
     elapsed_ms: float = 0.0
 
@@ -105,6 +138,7 @@ class OrchestrationRunResult:
             "steps": self.steps,
             "routingLog": copy.deepcopy(self.routing_log),
             "parallelBatches": copy.deepcopy(self.parallel_batches),
+            "speakerGateLog": copy.deepcopy(self.speaker_gate_log),
             "emotionEscalated": self.emotion_escalated,
             "elapsedMs": round(self.elapsed_ms, 2),
         }
@@ -358,6 +392,242 @@ class RoundtableOrchestratorBridge:
             emotion_escalated = True
         return ranked, emotion_escalated
 
+    @classmethod
+    def _evaluate_speaker_gate(
+        cls,
+        *,
+        teachers: list[dict[str, Any]],
+        turns: list[dict[str, Any]],
+        student_id: str,
+        message: str,
+        adapter: Any,
+        last_teacher_id: str = "",
+        wave_index: int = 1,
+    ) -> dict[str, Any]:
+        """Explicitly judge for EVERY seated teacher: '当前对话用不用我来说话?'
+
+        Uses a single fast native `response_format=json_schema` call when an OpenAI-compatible
+        server LLM (e.g. local quantized Qwen4) is wired onto the engine, falling back cleanly
+        to deterministic keyword + E5 semantic relevance gating for mock/offline adapters.
+        Always preserves:
+          - Every seated teacher gets an explicit `{roleId, name, shouldSpeak, priority, reason}`.
+          - Distress guardrail (`T10_wellbeing` promoted to priority 1 when anxiety/stress detected).
+          - Zero-speaker guardrail (at least 1 highest-relevance teacher speaks per student turn).
+        """
+        ranked, emotion_escalated = cls._rank_teachers(
+            teachers=teachers,
+            turns=turns,
+            student_id=student_id,
+            message=message,
+            adapter=adapter,
+            last_teacher_id=last_teacher_id,
+            allow_repeat=True,
+        )
+        rank_pos = {role["id"]: idx for idx, role in enumerate(ranked)}
+        teacher_by_id = {role["id"]: role for role in teachers}
+        personas_by_id = {p.id: p for p in getattr(adapter, "personas", [])}
+        distress = detect_student_distress(message)
+
+        decisions_map: dict[str, dict[str, Any]] = {}
+        source = "heuristic_gate"
+
+        # 1. Single-call LLM Speaker Gate (when OpenAICompatProvider with JSON schema is active).
+        engine = getattr(adapter, "engine", None)
+        llm = getattr(engine, "_llm", None) if engine is not None else None
+        if isinstance(llm, OpenAICompatProvider) and getattr(llm, "supports_json_schema", False):
+            roster_lines: list[str] = []
+            for role in teachers:
+                rid = role["id"]
+                persona = personas_by_id.get(rid)
+                kws = "、".join((getattr(persona, "keywords", []) or [])[:6])
+                boundary = role.get("knowledgeBoundary") or getattr(persona, "boundary", "")
+                roster_lines.append(
+                    f"- role_id={rid} | {role['name']} | 专长：{role.get('expertise', '')} | "
+                    f"边界：{boundary[:60]} | 关键词：{kws}"
+                )
+            prior_teacher_turns = [t for t in turns if t.get("roleId") != student_id]
+            prior_summary = (
+                "；".join(
+                    f"{teacher_by_id.get(t['roleId'], {}).get('name', t['roleId'])}：{str(t.get('text', ''))[:42]}"
+                    for t in prior_teacher_turns[-3:]
+                )
+                if prior_teacher_turns
+                else "尚未有导师发言"
+            )
+            system_prompt = (
+                "你是多导师圆桌的发言资格评审器。请站在在座每一位导师各自的专长与边界立场，"
+                "明确判断针对学生当前这句发言，「当前对话到底用不用这位老师来说话」。\n"
+                "判定规则：\n"
+                "1. 必须为在座的每一位导师都输出一条决策（role_id 原样返回，不得遗漏）。\n"
+                "2. 只有当学生的问题真正涉及该导师的专长、或该导师能补充必要且独特的现实约束时，"
+                "才设 should_speak=true，并按紧迫性与相关度给出 priority（1 最优先，依次递增）。\n"
+                "3. 若当前对话未涉及某位导师的领域（例如大二学生只问课程项目或就业、未提及读博/跨考/复试/套磁），"
+                "必须果断设 should_speak=false，不要硬凑无关发言，并在 reason 中用 15 字内说明为何暂不发言。\n"
+                "4. 若学生流露明显焦虑/崩溃/压力大且心态导师在场，心态导师必须 should_speak=true 且 priority=1。\n"
+                "5. 至少保证 1 位最相关导师 should_speak=true。严格输出 JSON。"
+            )
+            user_prompt = (
+                f"学生当前发言：\n{message[:500]}\n\n"
+                f"此前导师发言摘要：{prior_summary}\n\n"
+                f"在座全部导师：\n" + "\n".join(roster_lines)
+            )
+            try:
+                resp = llm.generate(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    max_new_tokens=512,
+                    temperature=0.0,
+                    top_p=0.9,
+                    response_format=SPEAKER_GATE_RESPONSE_FORMAT,
+                    reasoning_effort="off",
+                    timeout_s=30.0,
+                )
+                parsed = json.loads((resp.text or "").strip())
+                raw_decisions = parsed.get("decisions") if isinstance(parsed, dict) else None
+                if isinstance(raw_decisions, list) and raw_decisions:
+                    valid_hits = 0
+                    for item in raw_decisions:
+                        if not isinstance(item, dict):
+                            continue
+                        rid = str(item.get("role_id") or "").strip()
+                        if rid not in teacher_by_id:
+                            continue
+                        valid_hits += 1
+                        should = bool(item.get("should_speak", False))
+                        try:
+                            prio = int(item.get("priority", 99))
+                        except (TypeError, ValueError):
+                            prio = 99
+                        reason = str(item.get("reason") or "").strip()[:80]
+                        if not reason:
+                            reason = "与当前学生问题高度相关，需要发言" if should else "当前话题未涉及该领域，暂不发言"
+                        decisions_map[rid] = {
+                            "roleId": rid,
+                            "name": teacher_by_id[rid]["name"],
+                            "shouldSpeak": should,
+                            "priority": max(1, prio),
+                            "reason": reason,
+                        }
+                    if valid_hits > 0:
+                        source = "llm_gate"
+                        for role in teachers:
+                            rid = role["id"]
+                            if rid not in decisions_map:
+                                decisions_map[rid] = {
+                                    "roleId": rid,
+                                    "name": role["name"],
+                                    "shouldSpeak": False,
+                                    "priority": 90 + rank_pos.get(rid, 0),
+                                    "reason": "本轮未列入优先发言名单，暂不发言",
+                                }
+            except Exception as exc:
+                logger.debug("LLM 发言举手评审退回启发式门控：%s", exc)
+                decisions_map = {}
+
+        # 2. Deterministic Keyword + E5 Semantic Heuristic Fallback (for unit tests / offline adapters).
+        if not decisions_map:
+            source = "heuristic_gate"
+            msg_lower = message.lower()
+            kw_matches: dict[str, list[str]] = {}
+            for role in teachers:
+                rid = role["id"]
+                persona = personas_by_id.get(rid)
+                kws = getattr(persona, "keywords", []) if persona is not None else []
+                kw_matches[rid] = [kw for kw in kws if kw.lower() in msg_lower]
+
+            sem_scores: dict[str, float] = {}
+            embedder_ok = False
+            if engine is not None and hasattr(engine, "embedder") and hasattr(engine, "persona_vecs"):
+                embedder_ok = bool(getattr(engine.embedder, "ok", False))
+                if embedder_ok:
+                    try:
+                        msg_vec = engine.embedder.encode([message])[0]
+                        for idx, persona in enumerate(engine.personas):
+                            if persona.id in teacher_by_id:
+                                sem_scores[persona.id] = float(engine.persona_vecs[idx] @ msg_vec)
+                    except Exception:
+                        sem_scores = {}
+                        embedder_ok = False
+
+            any_kw = any(bool(v) for v in kw_matches.values())
+            max_sem = max(sem_scores.values()) if sem_scores else 0.0
+            sem_spread = (max_sem - min(sem_scores.values())) if len(sem_scores) >= 2 else 0.0
+
+            for idx, role in enumerate(ranked):
+                rid = role["id"]
+                hits = kw_matches.get(rid, [])
+                sem = sem_scores.get(rid, 0.0)
+                if distress and rid == "T10_wellbeing":
+                    should = True
+                    reason = "检测到学生焦虑/压力信号，需优先情绪疏导"
+                elif any_kw:
+                    if hits:
+                        should = True
+                        reason = f"命中学生关注点（{'、'.join(hits[:3])}），需要发言"
+                    elif embedder_ok and sem >= max_sem - 0.03:
+                        should = True
+                        reason = f"语义高度相关（{sem:.2f}），补充互补视角"
+                    else:
+                        should = False
+                        reason = "当前对话未涉及该导师核心领域，暂不发言"
+                elif embedder_ok and len(teachers) >= 3 and sem_spread >= 0.025:
+                    if sem >= max_sem - 0.035:
+                        should = True
+                        reason = f"语义匹配当前诉求（{sem:.2f}），需要发言"
+                    else:
+                        should = False
+                        reason = f"语义相关度较低（{sem:.2f}），暂不发言"
+                else:
+                    should = True
+                    reason = "综合议题相关度评估需要补充该方向视角"
+                decisions_map[rid] = {
+                    "roleId": rid,
+                    "name": role["name"],
+                    "shouldSpeak": should,
+                    "priority": idx + 1,
+                    "reason": reason,
+                }
+
+        # 3. Mandatory Guardrails: Distress Promotion & Zero-Speaker Protection.
+        if distress and "T10_wellbeing" in decisions_map:
+            decisions_map["T10_wellbeing"]["shouldSpeak"] = True
+            decisions_map["T10_wellbeing"]["priority"] = 0
+            if "情绪" not in decisions_map["T10_wellbeing"]["reason"] and "焦虑" not in decisions_map["T10_wellbeing"]["reason"]:
+                decisions_map["T10_wellbeing"]["reason"] = "检测到学生焦虑/压力信号，优先情绪疏导"
+            emotion_escalated = True
+
+        ordered = sorted(
+            decisions_map.values(),
+            key=lambda d: (0 if d["shouldSpeak"] else 1, d["priority"], rank_pos.get(d["roleId"], 99)),
+        )
+        if not any(d["shouldSpeak"] for d in ordered) and ordered:
+            top_id = ranked[0]["id"]
+            decisions_map[top_id]["shouldSpeak"] = True
+            decisions_map[top_id]["priority"] = 1
+            decisions_map[top_id]["reason"] = "兜底保留最相关导师回应学生核心问题"
+            ordered = sorted(
+                decisions_map.values(),
+                key=lambda d: (0 if d["shouldSpeak"] else 1, d["priority"], rank_pos.get(d["roleId"], 99)),
+            )
+
+        # Re-normalize sequential priority numbers for readability.
+        for idx, item in enumerate(ordered, start=1):
+            item["priority"] = idx
+
+        speakers = [d["roleId"] for d in ordered if d["shouldSpeak"]]
+        skipped = [d for d in ordered if not d["shouldSpeak"]]
+        return {
+            "wave": wave_index,
+            "source": source,
+            "messagePreview": message[:80],
+            "speakers": speakers,
+            "skippedRoleIds": [d["roleId"] for d in skipped],
+            "decisions": ordered,
+            "emotionEscalated": emotion_escalated,
+        }
+
     def _evaluate_convergence(
         self,
         *,
@@ -469,9 +739,104 @@ class RoundtableOrchestratorBridge:
         run_lock = threading.RLock()
         recent_teacher_replies: list[dict[str, Any]] = []
         parallel_batches: list[dict[str, Any]] = []
+        speaker_gate_log: list[dict[str, Any]] = []
         prepared_batches: dict[str, dict[str, Any]] = {}
         emotion_flags = {"escalated": False}
         convergence_info = {"converged": False, "reason": ""}
+        wave_state: dict[str, Any] = {
+            "student_turn_seq": 0,
+            "queue": [],
+            "decisions_by_id": {},
+            "skipped_labels": [],
+            "wave_index": 0,
+        }
+
+        def _refresh_wave_gate_if_needed(*, force: bool = False) -> dict[str, Any] | None:
+            """Run explicit per-teacher '当前对话用不用我来说话' gate once per student message."""
+            with record_lock:
+                turns_copy = list(record.turns)
+                last_stu_seq = 0
+                last_stu_text = record.last_student or record.config["goal"]
+                for t in reversed(turns_copy):
+                    if t["roleId"] == student_role["id"]:
+                        last_stu_seq = int(t["seq"])
+                        last_stu_text = str(t["text"])
+                        break
+                already_spoke_in_wave = {
+                    t["roleId"]
+                    for t in turns_copy
+                    if int(t["seq"]) > last_stu_seq and t["roleId"] != student_role["id"]
+                }
+                last_teacher = next(
+                    (t["roleId"] for t in reversed(turns_copy) if t["roleId"] != student_role["id"]),
+                    "",
+                )
+
+            if last_stu_seq <= 0:
+                return None
+
+            with run_lock:
+                if not force and wave_state["student_turn_seq"] == last_stu_seq:
+                    return None
+                next_wave_idx = wave_state["wave_index"] + 1
+
+            gate = self._evaluate_speaker_gate(
+                teachers=teachers,
+                turns=turns_copy,
+                student_id=student_role["id"],
+                message=last_stu_text,
+                adapter=adapter,
+                last_teacher_id=last_teacher,
+                wave_index=next_wave_idx,
+            )
+            if gate.get("emotionEscalated"):
+                emotion_flags["escalated"] = True
+
+            remaining_queue = [
+                rid for rid in gate["speakers"] if rid not in already_spoke_in_wave
+            ]
+            skipped_labels = [
+                f"{d['name'].split('·')[0].strip()}（{d['reason'][:18]}）"
+                for d in gate["decisions"]
+                if not d["shouldSpeak"]
+            ]
+            with run_lock:
+                wave_state["student_turn_seq"] = last_stu_seq
+                wave_state["queue"] = list(remaining_queue)
+                wave_state["decisions_by_id"] = {d["roleId"]: d for d in gate["decisions"]}
+                wave_state["skipped_labels"] = skipped_labels
+                wave_state["wave_index"] = next_wave_idx
+                speaker_gate_log.append(gate)
+            return gate
+
+        def _pop_wave_teacher(allowed_ids: set[str] | None = None) -> tuple[str | None, dict[str, Any] | None]:
+            with run_lock:
+                queue: list[str] = wave_state["queue"]
+                for idx, rid in enumerate(queue):
+                    if allowed_ids is None or rid in allowed_ids:
+                        queue.pop(idx)
+                        return rid, wave_state["decisions_by_id"].get(rid)
+                return None, None
+
+        def _remove_from_wave(role_id: str) -> None:
+            with run_lock:
+                wave_state["queue"] = [rid for rid in wave_state["queue"] if rid != role_id]
+
+        def _wave_queue_len() -> int:
+            with run_lock:
+                return len(wave_state["queue"])
+
+        def _format_gate_reason(role_id: str, base_reason: str) -> str:
+            with run_lock:
+                dec = wave_state["decisions_by_id"].get(role_id)
+                skipped = list(wave_state["skipped_labels"])
+            parts: list[str] = []
+            if dec and dec.get("reason"):
+                parts.append(f"发言评估通过：{dec['reason']}")
+            parts.append(base_reason)
+            if skipped:
+                parts.append(f"本轮评估暂不发言：{'、'.join(skipped[:3])}")
+            return "；".join(parts)
 
         # ---- Shared Host Turn Helpers --------------------------------------
 
@@ -634,29 +999,62 @@ class RoundtableOrchestratorBridge:
                         goto=ao.END,
                         rationale=f"达到预设话轮上限 {max_turns}",
                     )
-                conv, conv_reason = _check_converged()
-                if conv:
-                    return ao.Command(
-                        update={"converged": True, "end_reason": "topics_resolved"},
-                        goto=ao.END,
-                        rationale=conv_reason,
-                    )
-                seq = n_turns + 1
-                is_student = seq == 1 or (seq % 2 == 1 and seq < max_turns)
-                if is_student:
+                if n_turns == 0:
                     return ao.Command(
                         goto="student",
-                        rationale="首轮建立学生档案" if seq == 1 else "安排学生基于上轮建议追问",
+                        rationale="首轮建立学生档案并评估在座导师是否需要发言",
                     )
+
+                # Ensure every seated teacher has been explicitly evaluated on the latest student turn.
+                _refresh_wave_gate_if_needed()
+
+                remaining = max_turns - n_turns
+                has_queued_teachers = _wave_queue_len() > 0
+
+                # Check early convergence ONLY after the current wave of raised-hand teachers completes.
+                if not has_queued_teachers:
+                    conv, conv_reason = _check_converged()
+                    if conv:
+                        return ao.Command(
+                            update={"converged": True, "end_reason": "topics_resolved"},
+                            goto=ao.END,
+                            rationale=conv_reason,
+                        )
+                    # All teachers who needed to speak for this student turn have spoken.
+                    # If >=2 turns remain, hand back to student for a follow-up (which re-runs the gate);
+                    # if only 1 turn remains, pick a closing teacher rather than ending on a student question.
+                    last_role_id = turns_copy[-1]["roleId"] if turns_copy else ""
+                    if remaining >= 2 and last_role_id != student_role["id"]:
+                        return ao.Command(
+                            goto="student",
+                            rationale="本波次相关导师已全部发言完毕，安排学生基于多方观点追问",
+                        )
 
                 hitl_override = _maybe_apply_hitl(state, "before_teacher")
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
                 if preferred in teacher_by_id:
+                    _remove_from_wave(preferred)
                     return ao.Command(
                         goto=preferred,
                         rationale=f"人工介入指定由 {teacher_by_id[preferred]['name']} 发言",
                     )
 
+                chosen_id, gate_dec = _pop_wave_teacher()
+                if chosen_id is not None:
+                    chosen = teacher_by_id[chosen_id]
+                    with run_lock:
+                        skipped_cnt = len(wave_state["skipped_labels"])
+                    if emotion_flags["escalated"] and chosen_id == "T10_wellbeing":
+                        rationale = f"检测到学生焦虑/压力信号，举手评估优先调度 {chosen['name']} 情绪疏导"
+                    else:
+                        why = gate_dec["reason"] if gate_dec else "与当前话题相关"
+                        rationale = (
+                            f"举手评估（{len(teachers) - skipped_cnt}/{len(teachers)} 位需发言）："
+                            f"调度 {chosen['name']}（{why}）"
+                        )
+                    return ao.Command(goto=chosen["id"], rationale=rationale)
+
+                # Fallback for closing turn when remaining == 1 after wave completion.
                 with record_lock:
                     last_student = record.last_student or record.config["goal"]
                     turns_copy = list(record.turns)
@@ -676,12 +1074,10 @@ class RoundtableOrchestratorBridge:
                 if escalated:
                     emotion_flags["escalated"] = True
                 chosen = ranked[0]
-                rationale = (
-                    f"检测到学生焦虑/压力信号，优先调度 {chosen['name']} 情绪疏导"
-                    if escalated
-                    else f"Supervisor 综合相关度与未发言优先调度 {chosen['name']}"
+                return ao.Command(
+                    goto=chosen["id"],
+                    rationale=f"末轮收束：调度 {chosen['name']} 给出最终补充建议",
                 )
-                return ao.Command(goto=chosen["id"], rationale=rationale)
 
             agents_map: dict[str, Callable[[dict[str, Any]], Any]] = {
                 "student": lambda _state: _exec_student_turn(),
@@ -693,12 +1089,13 @@ class RoundtableOrchestratorBridge:
                 def _make_sup_teacher(role_id: str, role_name: str) -> Callable[[dict[str, Any]], Any]:
                     def _node(_state: dict[str, Any]) -> dict[str, Any]:
                         act = "switch_topic" if (emotion_flags["escalated"] and role_id == "T10_wellbeing") else "supplement"
+                        reason_text = _format_gate_reason(
+                            role_id,
+                            f"Pregel Supervisor 调度{role_name}发言，Supervisor 已校验角色边界与发言归属。",
+                        )
                         return _exec_teacher_turn(
                             role_id,
-                            reason_prefix=(
-                                f"Pregel Supervisor 编排器按语义相关度、未发言优先与情绪守卫调度{role_name}；"
-                                "Supervisor 已校验角色边界与发言归属。"
-                            ),
+                            reason_prefix=reason_text,
                             action=act,
                         )
                     return _node
@@ -716,6 +1113,8 @@ class RoundtableOrchestratorBridge:
 
         elif topology == "selector":
             def termination_predicate(_state: dict[str, Any]) -> bool:
+                if _wave_queue_len() > 0:
+                    return False
                 conv, _ = _check_converged()
                 return conv
 
@@ -727,16 +1126,30 @@ class RoundtableOrchestratorBridge:
                 if n_turns >= max_turns:
                     return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
                 if n_turns == 0 and "student" in candidates:
-                    return ("student", "首轮由学生建立诉求")
+                    return ("student", "首轮由学生建立诉求并触发在座导师举手评估")
 
-                seq = n_turns + 1
-                if seq % 2 == 1 and seq < max_turns and "student" in candidates:
-                    return ("student", "动态轮转学生提出下一轮追问")
+                _refresh_wave_gate_if_needed()
+
+                remaining = max_turns - n_turns
+                if _wave_queue_len() == 0:
+                    if remaining >= 2 and "student" in candidates:
+                        return ("student", "本波次相关导师已完成发言，轮转学生追问")
 
                 hitl_override = _maybe_apply_hitl(state, "before_teacher")
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
                 if preferred in candidates and preferred in teacher_by_id:
+                    _remove_from_wave(preferred)
                     return (preferred, f"人工介入指定 {teacher_by_id[preferred]['name']}")
+
+                allowed_teacher_ids = {cid for cid in candidates if cid in teacher_by_id}
+                chosen_id, gate_dec = _pop_wave_teacher(allowed_ids=allowed_teacher_ids or None)
+                if chosen_id is not None:
+                    chosen = teacher_by_id[chosen_id]
+                    why = gate_dec["reason"] if gate_dec else "与当前话题相关"
+                    return (
+                        chosen["id"],
+                        f"Selector 举手评估选中 {chosen['name']}（{why}）",
+                    )
 
                 with record_lock:
                     last_student = record.last_student or record.config["goal"]
@@ -762,7 +1175,7 @@ class RoundtableOrchestratorBridge:
                 chosen = ranked[0]
                 return (
                     chosen["id"],
-                    f"SelectorGroupChat 动态择优（防连麦）选中 {chosen['name']}",
+                    f"SelectorGroupChat 末轮补充（防连麦）选中 {chosen['name']}",
                 )
 
             agents_map = {"student": lambda _state: _exec_student_turn()}
@@ -772,12 +1185,14 @@ class RoundtableOrchestratorBridge:
 
                 def _make_sel_teacher(role_id: str, role_name: str) -> Callable[[dict[str, Any]], Any]:
                     def _node(_state: dict[str, Any]) -> dict[str, Any]:
+                        reason_text = _format_gate_reason(
+                            role_id,
+                            f"SelectorGroupChat 编排器按防连麦与发言必要性评估调度{role_name}；"
+                            "Supervisor 已校验角色边界与发言归属。",
+                        )
                         return _exec_teacher_turn(
                             role_id,
-                            reason_prefix=(
-                                f"SelectorGroupChat 编排器按防连麦与话题相关度动态调度{role_name}；"
-                                "Supervisor 已校验角色边界与发言归属。"
-                            ),
+                            reason_prefix=reason_text,
                         )
                     return _node
 
@@ -812,6 +1227,7 @@ class RoundtableOrchestratorBridge:
                 ):
                     _exec_student_turn()
 
+                _refresh_wave_gate_if_needed()
                 hitl_override = _maybe_apply_hitl(state, "before_parallel_fanout")
 
                 with record_lock:
@@ -823,24 +1239,32 @@ class RoundtableOrchestratorBridge:
                     turns_copy = list(record.turns)
                     session = get_session_cb(record)
 
-                ranked, escalated = self._rank_teachers(
-                    teachers=teachers,
-                    turns=turns_copy,
-                    student_id=student_role["id"],
-                    message=last_student,
-                    adapter=adapter,
-                    allow_repeat=True,
-                )
-                if escalated:
-                    emotion_flags["escalated"] = True
+                with run_lock:
+                    gate_queue = list(wave_state["queue"])
+                if gate_queue:
+                    ranked = [teacher_by_id[rid] for rid in gate_queue if rid in teacher_by_id]
+                else:
+                    ranked, escalated = self._rank_teachers(
+                        teachers=teachers,
+                        turns=turns_copy,
+                        student_id=student_role["id"],
+                        message=last_student,
+                        adapter=adapter,
+                        allow_repeat=True,
+                    )
+                    if escalated:
+                        emotion_flags["escalated"] = True
 
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
                 if preferred in teacher_by_id:
                     ranked = [teacher_by_id[preferred], *[t for t in ranked if t["id"] != preferred]]
 
-                # Fan out up to min(len(teachers), remaining, 3) teachers simultaneously.
-                fanout_k = max(1, min(len(ranked), remaining, 3))
+                # Fan out all teachers who raised their hand (up to 5 & remaining turn budget).
+                fanout_k = max(1, min(len(ranked), remaining, 5))
                 chosen = ranked[:fanout_k]
+                with run_lock:
+                    chosen_ids = {r["id"] for r in chosen}
+                    wave_state["queue"] = [rid for rid in wave_state["queue"] if rid not in chosen_ids]
 
                 # Pre-allocate disjoint RAG evidence & frozen prior snapshot (ChatEval Simultaneous-Talk).
                 # Keep non-JSON numpy arrays outside Send payloads so SQLite checkpoints stay 100% JSON-safe.
@@ -970,9 +1394,10 @@ class RoundtableOrchestratorBridge:
                         )
                         decision = {
                             "action": "supplement",
-                            "reason": (
+                            "reason": _format_gate_reason(
+                                role["id"],
                                 f"Pregel 并行扇出（Send Simultaneous-Talk）独立生成{role['name']}观点，"
-                                f"经共识汇聚屏障校验{agree_tag}。"
+                                f"经共识汇聚屏障校验{agree_tag}。",
                             ),
                             "evidenceIds": evidence_ids,
                         }
@@ -1034,7 +1459,7 @@ class RoundtableOrchestratorBridge:
                 worker_fn=worker_fn,
                 aggregator_fn=aggregator_fn,
                 max_rounds=max(2, max_turns),
-                max_concurrency=max(2, min(4, len(teachers))),
+                max_concurrency=max(2, min(5, len(teachers))),
                 checkpointer=checkpointer,
                 interrupt_before=interrupt_before,
                 interrupt_after=interrupt_after,
@@ -1052,13 +1477,25 @@ class RoundtableOrchestratorBridge:
                     last_student = record.last_student or record.config["goal"]
                     turns_copy = list(record.turns)
 
+                _refresh_wave_gate_if_needed()
                 hitl_override = _maybe_apply_hitl(state, "before_swarm_handoff")
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
                 if preferred in teacher_by_id:
+                    _remove_from_wave(preferred)
                     return ao.Command(
                         update=out,
                         goto=preferred,
                         rationale=f"人工介入交接给 {teacher_by_id[preferred]['name']}",
+                    )
+
+                target_id, gate_dec = _pop_wave_teacher()
+                if target_id is not None:
+                    target = teacher_by_id[target_id]
+                    why = gate_dec["reason"] if gate_dec else "与当前问题高度相关"
+                    return ao.Command(
+                        update=out,
+                        goto=target["id"],
+                        rationale=f"Swarm 举手评估交接给 {target['name']}（{why}）",
                     )
 
                 ranked, escalated = self._rank_teachers(
@@ -1088,11 +1525,14 @@ class RoundtableOrchestratorBridge:
                         with record_lock:
                             if len(record.turns) >= max_turns:
                                 return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
+                        _refresh_wave_gate_if_needed()
+                        _remove_from_wave(role_id)
                         out = _exec_teacher_turn(
                             role_id,
-                            reason_prefix=(
+                            reason_prefix=_format_gate_reason(
+                                role_id,
                                 f"Swarm 去中心化交接路由至{role_name}进行互补视角分析；"
-                                "Supervisor 已校验角色边界与发言归属。"
+                                "Supervisor 已校验角色边界与发言归属。",
                             ),
                             action="switch_topic" if len(record.turns) >= 2 else "supplement",
                         )
@@ -1104,6 +1544,17 @@ class RoundtableOrchestratorBridge:
                         if remaining <= 0:
                             return ao.Command(update={**out, "end_reason": "turn_limit"}, goto=ao.END)
 
+                        # Hand off strictly to remaining teachers who voted should_speak=True in this wave.
+                        next_id, next_dec = _pop_wave_teacher(allowed_ids={t["id"] for t in teachers if t["id"] != role_id})
+                        if next_id is not None:
+                            nxt = teacher_by_id[next_id]
+                            why = next_dec["reason"] if next_dec else "互补视角"
+                            return ao.Command(
+                                update=out,
+                                goto=nxt["id"],
+                                rationale=f"{role_name} 交接给本轮举手导师 {nxt['name']}（{why}）",
+                            )
+
                         conv, conv_reason = _check_converged()
                         if conv:
                             return ao.Command(
@@ -1112,34 +1563,11 @@ class RoundtableOrchestratorBridge:
                                 rationale=conv_reason,
                             )
 
-                        # Peer-to-peer specialist handoff when another specialist hasn't spoken yet
-                        # or only 1 turn remains; otherwise hand back to student for follow-up.
-                        spoken_teachers = {t["roleId"] for t in turns_copy if t["roleId"] != student_role["id"]}
-                        unspoken_peers = [t for t in teachers if t["id"] not in spoken_teachers and t["id"] != role_id]
-                        if unspoken_peers:
-                            ranked_peers, escalated = self._rank_teachers(
-                                teachers=unspoken_peers,
-                                turns=turns_copy,
-                                student_id=student_role["id"],
-                                message=last_student,
-                                adapter=adapter,
-                                last_teacher_id=role_id,
-                                allow_repeat=False,
-                            )
-                            if escalated:
-                                emotion_flags["escalated"] = True
-                            nxt = ranked_peers[0]
-                            return ao.Command(
-                                update=out,
-                                goto=nxt["id"],
-                                rationale=f"{role_name} 交接互补专长视角给 {nxt['name']}",
-                            )
-
                         if remaining >= 2:
                             return ao.Command(
                                 update=out,
                                 goto="student",
-                                rationale=f"{role_name} 交回学生确认下一步追问",
+                                rationale=f"本波次相关导师已发言完毕，{role_name} 交回学生追问",
                             )
 
                         ranked_all, _ = self._rank_teachers(
@@ -1218,6 +1646,7 @@ class RoundtableOrchestratorBridge:
                 steps=exec_result.steps_executed,
                 routing_log=list(state.get("routing_log") or []),
                 parallel_batches=parallel_batches,
+                speaker_gate_log=speaker_gate_log,
                 emotion_escalated=emotion_flags["escalated"],
                 elapsed_ms=elapsed_ms,
             )
@@ -1245,6 +1674,7 @@ class RoundtableOrchestratorBridge:
                 steps=exec_result.steps_executed,
                 routing_log=list(state.get("routing_log") or []),
                 parallel_batches=parallel_batches,
+                speaker_gate_log=speaker_gate_log,
                 emotion_escalated=emotion_flags["escalated"],
                 elapsed_ms=elapsed_ms,
             )

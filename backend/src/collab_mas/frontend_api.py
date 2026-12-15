@@ -1128,7 +1128,19 @@ class InterviewService:
                         if len(record.turns) >= record.config["maxTurns"]:
                             break
                         seq = len(record.turns) + 1
-                        student_turn = seq == 1 or (seq % 2 == 1 and seq < record.config["maxTurns"])
+                        teachers_in_room = [r for r in record.roles if r["type"] == "teacher"]
+                        spoken_teachers = {
+                            t["roleId"] for t in record.turns if t["roleId"] != record.roles[0]["id"]
+                        }
+                        if len(teachers_in_room) >= 3:
+                            all_teachers_spoke = len(spoken_teachers) >= len(teachers_in_room)
+                            student_turn = seq == 1 or (
+                                all_teachers_spoke
+                                and record.turns[-1]["roleId"] != record.roles[0]["id"]
+                                and (record.config["maxTurns"] - len(record.turns)) >= 2
+                            )
+                        else:
+                            student_turn = seq == 1 or (seq % 2 == 1 and seq < record.config["maxTurns"])
                         role = record.roles[0] if student_turn else self._choose_teacher(record)
                         previous = next((turn["text"] for turn in reversed(record.turns)
                                          if turn["roleId"] != record.roles[0]["id"]), "")
