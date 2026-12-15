@@ -39,27 +39,27 @@ DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT = {
         "schema": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 4,
+            "maxItems": 2,
             "items": {
                 "type": "object",
                 "properties": {
-                    "text": {"type": "string", "minLength": 1, "maxLength": 800},
+                    "text": {"type": "string", "minLength": 1, "maxLength": 400},
                     "topic": {
                         "type": "string",
                         "enum": ["positioning", "recommendation", "pathway", "preparation", "advisor"],
                     },
                     "evidence_refs": {
                         "type": "array",
-                        "items": {"type": "string"},
-                        "maxItems": 8,
+                        "items": {"type": "string", "maxLength": 64},
+                        "maxItems": 4,
                     },
                     "profile_claims": {
                         "type": "object",
                         "properties": {
-                            "院校层次": {"type": "string"},
-                            "年级": {"type": "string"},
-                            "专业": {"type": "string"},
-                            "升学路径": {"type": "string"},
+                            "院校层次": {"type": "string", "maxLength": 32},
+                            "年级": {"type": "string", "maxLength": 32},
+                            "专业": {"type": "string", "maxLength": 32},
+                            "升学路径": {"type": "string", "maxLength": 32},
                         },
                         "additionalProperties": False,
                     },
@@ -70,7 +70,7 @@ DOMESTIC_MVP_DRAFTS_RESPONSE_FORMAT = {
         },
     },
 }
-SERVER_MODE_MVP_MIN_MAX_NEW_TOKENS = 256
+SERVER_MODE_MVP_MIN_MAX_NEW_TOKENS = 512
 SLOTS = dict(school_tier="院校层次", major="专业", grade="年级", academic_record="均分、绩点或排名", target_paths="目标升学路径")
 # 没有 token logprob 时的替代置信度：全片段有依据才放行，否则低于门限触发盲评。
 VERIFIED_CONFIDENCE = 0.90
