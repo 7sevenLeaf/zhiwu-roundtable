@@ -52,11 +52,9 @@ const config = ref<InterviewConfig>({
 const customBackground = ref('')
 const openBgMenu = ref<'major' | 'grade' | 'hours' | null>(null)
 const selectedTeacherIds = ref<string[]>([])
-const userPickedTurns = ref(false)
-const TURN_OPTIONS = [4, 6, 8] as const
+const TURN_OPTIONS = [2, 3, 4, 5, 6, 8] as const
 
 function cycleMaxTurns() {
-  userPickedTurns.value = true
   const current = Number(config.value.maxTurns) || 4
   const idx = TURN_OPTIONS.findIndex((n) => n > current)
   config.value.maxTurns = idx >= 0 ? TURN_OPTIONS[idx] : TURN_OPTIONS[0]
@@ -317,9 +315,6 @@ function removeTeacher(role: RoleSnapshot) {
 function goToQuestionStep() {
   if (!canProceedToQuestion.value) return
   submitError.value = ''
-  if (!userPickedTurns.value) {
-    config.value.maxTurns = Math.min(8, Math.max(4, selectedTeachers.value.length + 1))
-  }
   step.value = 'question'
 }
 
@@ -708,8 +703,8 @@ onMounted(async () => {
           <button
             type="button"
             class="ppc-glass-chip"
-            aria-label="切换圆桌发言轮次"
-            title="点击切换发言轮次（4 / 6 / 8 轮）"
+            aria-label="切换圆桌讨论轮数"
+            title="点击切换讨论轮数（2 / 3 / 4 / 5 / 6 / 8 轮）"
             @click="cycleMaxTurns"
           >
             <span>{{ config.maxTurns }} 轮</span>

@@ -48,7 +48,13 @@ const result = computed(() => {
 const evidencePool = computed(() => replay.value?.evidence ?? localSim.value?.evidence ?? result.value?.evidenceIndex ?? [])
 const completed = computed(() => snapshot.value?.status === 'completed')
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
-const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
+const turnRoundNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.round ?? turn.seq])))
+const totalRoundsText = computed(() => {
+  const snap = snapshot.value
+  if (!snap) return '圆桌档案'
+  const rounds = snap.progress.completedRounds ?? snap.turns.length
+  return `${rounds} 轮讨论`
+})
 const teachers = computed(() =>
   snapshot.value?.roles.filter((role) => role.type === 'teacher').map((role, index) => ({
     ...role,
@@ -161,7 +167,7 @@ async function exportResult() {
     <StringTieEnvelope
       class="result-envelope-hero"
       title-id="result-title"
-      :meta="['智晤圆桌', snapshot ? `${snapshot.turns.length} 轮讨论` : '圆桌档案', '访谈结案']"
+      :meta="['智晤圆桌', totalRoundsText, '访谈结案']"
       title="访谈"
       title-accent="结果"
       :topic="snapshot?.config.goal || ''"
@@ -233,7 +239,7 @@ async function exportResult() {
                 class="btn-inline btn-inline-accent"
                 :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${item.turnId}` }"
               >
-                <span>回到第 {{ turnNumbers.get(item.turnId) }} 轮</span>
+                <span>回到第 {{ turnRoundNumbers.get(item.turnId) }} 轮</span>
                 <AppIcon :icon="ArrowRight" />
               </RouterLink>
             </div>

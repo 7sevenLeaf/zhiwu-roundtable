@@ -4845,6 +4845,13 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.rt-bubble-seq.is-supplement,
+.role-turn-seq.is-supplement,
+.transcript-seq.is-supplement {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .rt-bubble-text {
   font-size: 13px;
   line-height: 1.48;
@@ -5006,6 +5013,33 @@ select:focus-visible {
   font-weight: 500;
   color: #181818;
   padding: 6px 4px;
+}
+
+.meeting-live-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meeting-live-chip {
+  cursor: default;
+  gap: 6px;
+}
+
+.meeting-live-chip:active {
+  transform: none;
+}
+
+.meeting-supplement-notice {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--accent);
+}
+
+.meeting-supplement-notice.is-error {
+  color: #d93025;
 }
 
 /* Role Inspector Half-Height Drawer */
@@ -5566,7 +5600,7 @@ select:focus-visible {
   top: 0;
   z-index: 4;
   display: grid;
-  grid-template-columns: 32px repeat(var(--lane-roles, 3), minmax(96px, 1fr));
+  grid-template-columns: 44px repeat(var(--lane-roles, 3), minmax(96px, 1fr));
   gap: 6px;
   padding: 6px 0 8px;
   background: linear-gradient(180deg, rgba(244, 248, 253, 0.94) 75%, rgba(244, 248, 253, 0) 100%);
@@ -5611,7 +5645,7 @@ select:focus-visible {
 
 .swimlane-vrow {
   display: grid;
-  grid-template-columns: 32px repeat(var(--lane-roles, 3), minmax(96px, 1fr));
+  grid-template-columns: 44px repeat(var(--lane-roles, 3), minmax(96px, 1fr));
   gap: 6px;
   align-items: stretch;
 }
@@ -5621,9 +5655,25 @@ select:focus-visible {
   font-weight: 600;
   color: #6a6a6a;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
   padding-top: 10px;
+  white-space: nowrap;
+}
+
+.swimlane-vseq.is-supplement {
+  color: var(--accent);
+}
+
+.swimlane-vsupp {
+  font-size: 10px;
+  line-height: 1.2;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .swimlane-vcell {

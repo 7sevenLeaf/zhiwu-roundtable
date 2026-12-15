@@ -155,6 +155,7 @@ class RoundtableOrchestratorBridge:
         enabled: bool | None = None,
         topology: str | None = None,
         converge_threshold: float | None = None,
+        early_converge: bool | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self.checkpoint_db_path = Path(checkpoint_db_path) if checkpoint_db_path is not None else None
@@ -162,6 +163,11 @@ class RoundtableOrchestratorBridge:
             _env_truthy("ZHIWU_ORCHESTRATOR_ENABLED", default=False)
             if enabled is None
             else bool(enabled)
+        )
+        self._early_converge: bool = (
+            _env_truthy("ZHIWU_ORCHESTRATOR_EARLY_CONVERGE", default=False)
+            if early_converge is None
+            else bool(early_converge)
         )
         raw_topo = (
             (topology or os.environ.get("ZHIWU_ORCHESTRATOR_TOPOLOGY", DEFAULT_TOPOLOGY)).strip()
@@ -404,6 +410,9 @@ class RoundtableOrchestratorBridge:
         adapter: Any,
         last_teacher_id: str = "",
         wave_index: int = 1,
+        round_num: int = 1,
+        pass_index: int = 1,
+        is_supplement: bool = False,
     ) -> dict[str, Any]:
         """Explicitly judge for EVERY seated teacher: '当前对话用不用我来说话?'
 
@@ -618,19 +627,35 @@ class RoundtableOrchestratorBridge:
                 key=lambda d: (0 if d["shouldSpeak"] else 1, d["priority"], rank_pos.get(d["roleId"], 99)),
             )
 
-        # Re-normalize sequential priority numbers for readability.
+        # Re-normalize sequential priority numbers for observability.
         for idx, item in enumerate(ordered, start=1):
             item["priority"] = idx
 
-        speakers = [d["roleId"] for d in ordered if d["shouldSpeak"]]
-        skipped = [d for d in ordered if not d["shouldSpeak"]]
+        # Poker-table clockwise seat order from Teacher #1 (`teachers[0]`) to Teacher #N;
+        # promote `T10_wellbeing` to index 0 ONLY when emotional distress is detected.
+        seat_pos = {role["id"]: idx for idx, role in enumerate(teachers)}
+        speaking_decisions = [d for d in ordered if d["shouldSpeak"]]
+        speaking_decisions.sort(
+            key=lambda d: (
+                -1 if (distress and d["roleId"] == "T10_wellbeing") else seat_pos.get(d["roleId"], 99)
+            )
+        )
+        skipped_decisions = sorted(
+            [d for d in ordered if not d["shouldSpeak"]],
+            key=lambda d: seat_pos.get(d["roleId"], 99),
+        )
+        speakers = [d["roleId"] for d in speaking_decisions]
+        ordered_clockwise = [*speaking_decisions, *skipped_decisions]
         return {
             "wave": wave_index,
+            "round": round_num,
+            "passIndex": pass_index,
+            "isSupplement": bool(is_supplement),
             "source": source,
             "messagePreview": message[:80],
             "speakers": speakers,
-            "skippedRoleIds": [d["roleId"] for d in skipped],
-            "decisions": ordered,
+            "skippedRoleIds": [d["roleId"] for d in skipped_decisions],
+            "decisions": ordered_clockwise,
             "emotionEscalated": emotion_escalated,
         }
 
@@ -643,9 +668,11 @@ class RoundtableOrchestratorBridge:
         recent_replies: list[dict[str, Any]],
         teachers: list[dict[str, Any]],
     ) -> tuple[bool, str]:
-        """Determine whether roundtable perspectives have converged early (before `maxTurns`)."""
-        max_turns = int(record.config["maxTurns"])
-        if len(record.turns) >= max_turns:
+        """Determine whether roundtable perspectives have converged early (only when explicitly enabled)."""
+        if not self._early_converge:
+            return False, ""
+        max_rounds = int(record.config["maxTurns"])
+        if int(getattr(record, "completed_rounds", 0)) >= max_rounds:
             return False, ""
 
         student_id = record.roles[0]["id"]
@@ -713,21 +740,31 @@ class RoundtableOrchestratorBridge:
         record: Any,
         adapter: Any,
         get_session_cb: Callable[[Any], Any],
-        append_turn_cb: Callable[
-            [Any, dict[str, Any], str, dict[str, Any], str, list[dict[str, Any]] | None],
-            None,
-        ],
+        append_turn_cb: Callable[..., None],
         evidence_public_cb: Callable[[dict[str, Any]], dict[str, Any]],
         opening_cb: Callable[[dict[str, Any]], str],
         grade_text_cb: Callable[[int], str],
         record_lock: threading.RLock,
+        complete_round_cb: Callable[[Any, int], None] | None = None,
         topology_override: str | None = None,
         interrupt_before: Sequence[str] = (),
         interrupt_after: Sequence[str] = (),
         resume_command: Any | None = None,
         dynamic_hitl_gate: Callable[[dict[str, Any]], Any] | None = None,
     ) -> OrchestrationRunResult:
-        """Execute a roundtable session through the active pluggable topology graph."""
+        """Execute a roundtable session through the active pluggable topology graph.
+
+        Poker-table round semantics:
+          - `config["maxTurns"]` is the exact number of COMPLETE student-question rounds (`1 .. max_rounds`).
+          - In Round `r`, student poses Round `r`'s question, then every seated teacher evaluates
+            whether they need to speak via Speaker Gate and raised-hand teachers speak in clockwise
+            seat order (`teachers[0] .. teachers[k-1]`; `T10_wellbeing` promoted ONLY on distress).
+          - Mid-round student supplements (`record.pending_supplements`) stay in the SAME Round `r`
+            (`isSupplement=True`, does NOT increment round count), keep all prior turns intact, and
+            re-sweep from Teacher #1 (`teachers[0]`).
+          - Round `r` completes (`completed_rounds = r`) ONLY when a teacher pass ends with zero
+            pending supplements. All `max_rounds` complete fully unless early convergence is enabled.
+        """
         t0 = time.perf_counter()
         ao = self._init_runtime_if_available()
         if ao is None or self._facade is None:
@@ -739,7 +776,23 @@ class RoundtableOrchestratorBridge:
         student_role = record.roles[0]
         teachers = [role for role in record.roles if role["type"] == "teacher"]
         teacher_by_id = {role["id"]: role for role in teachers}
-        max_turns = int(record.config["maxTurns"])
+        max_rounds = int(record.config["maxTurns"])
+
+        def _default_complete_round(rec: Any, round_num: int) -> None:
+            done_r = max(int(getattr(rec, "completed_rounds", 0) or 0), min(max_rounds, int(round_num)))
+            rec.current_round = done_r
+            rec.completed_rounds = done_r
+            rec.progress = {
+                **rec.progress,
+                "currentRound": done_r,
+                "completedRounds": done_r,
+                "remainingTurns": max(0, max_rounds - done_r),
+            }
+            if rec.turns:
+                rec.turns[-1]["progressAfter"] = copy.deepcopy(rec.progress)
+            rec.version += 1
+
+        complete_round_fn = complete_round_cb or _default_complete_round
 
         # Shared mutable execution trackers kept local to this run (safe across threads via `run_lock`).
         run_lock = threading.RLock()
@@ -755,20 +808,66 @@ class RoundtableOrchestratorBridge:
             "decisions_by_id": {},
             "skipped_labels": [],
             "wave_index": 0,
+            "round_num": 0,
+            "round_pass": 0,
         }
 
+        def _has_pending_supplements() -> bool:
+            with record_lock:
+                return bool(getattr(record, "pending_supplements", None))
+
+        def _active_round_num() -> int:
+            with record_lock:
+                cur_r = int(getattr(record, "current_round", 0) or 0)
+                if cur_r >= 1:
+                    return min(max_rounds, cur_r)
+                comp_r = int(getattr(record, "completed_rounds", 0) or 0)
+                return min(max_rounds, max(1, comp_r + 1))
+
+        def _round_needs_student_start() -> bool:
+            with record_lock:
+                comp_r = int(getattr(record, "completed_rounds", 0) or 0)
+                if comp_r >= max_rounds:
+                    return False
+                next_r = comp_r + 1
+                return not any(
+                    t["roleId"] == student_role["id"] and int(t.get("round") or 0) == next_r
+                    for t in record.turns
+                )
+
+        def _summarize_prev_round(turns_copy: list[dict[str, Any]], target_round: int) -> str:
+            prev_round = target_round - 1
+            prev_teachers = [
+                t
+                for t in turns_copy
+                if t["roleId"] != student_role["id"] and int(t.get("round") or 0) == prev_round
+            ]
+            if not prev_teachers:
+                prev_teachers = [t for t in turns_copy if t["roleId"] != student_role["id"]][-len(teachers):]
+            if not prev_teachers:
+                return ""
+            return "\n".join(
+                f"【{teacher_by_id.get(t['roleId'], {}).get('name', t['roleId'])}】"
+                f"{str(t.get('text') or '').strip()[:150]}"
+                for t in prev_teachers
+            )
+
         def _refresh_wave_gate_if_needed(*, force: bool = False) -> dict[str, Any] | None:
-            """Run explicit per-teacher '当前对话用不用我来说话' gate once per student message."""
+            """Run explicit per-teacher '当前对话用不用我来说话' gate once per student utterance/pass."""
             with record_lock:
                 turns_copy = list(record.turns)
                 last_stu_seq = 0
                 last_stu_text = record.last_student or record.config["goal"]
+                last_stu_round = int(getattr(record, "current_round", 1) or 1)
+                last_stu_is_sup = False
                 for t in reversed(turns_copy):
                     if t["roleId"] == student_role["id"]:
                         last_stu_seq = int(t["seq"])
                         last_stu_text = str(t["text"])
+                        last_stu_round = int(t.get("round") or last_stu_round or 1)
+                        last_stu_is_sup = bool(t.get("isSupplement", False))
                         break
-                already_spoke_in_wave = {
+                already_spoke_in_pass = {
                     t["roleId"]
                     for t in turns_copy
                     if int(t["seq"]) > last_stu_seq and t["roleId"] != student_role["id"]
@@ -776,6 +875,19 @@ class RoundtableOrchestratorBridge:
                 last_teacher = next(
                     (t["roleId"] for t in reversed(turns_copy) if t["roleId"] != student_role["id"]),
                     "",
+                )
+                # Combine all student utterances inside the current round so mid-round supplements retain
+                # Round r's original question context alongside the newly added information!
+                round_student_msgs = [
+                    str(t["text"])
+                    for t in turns_copy
+                    if t["roleId"] == student_role["id"] and int(t.get("round") or 1) == last_stu_round
+                ]
+                pass_index = max(1, len(round_student_msgs))
+                gate_message = (
+                    "\n【学生本轮补充】".join(round_student_msgs)
+                    if len(round_student_msgs) > 1
+                    else last_stu_text
                 )
 
             if last_stu_seq <= 0:
@@ -790,16 +902,19 @@ class RoundtableOrchestratorBridge:
                 teachers=teachers,
                 turns=turns_copy,
                 student_id=student_role["id"],
-                message=last_stu_text,
+                message=gate_message,
                 adapter=adapter,
                 last_teacher_id=last_teacher,
                 wave_index=next_wave_idx,
+                round_num=last_stu_round,
+                pass_index=pass_index,
+                is_supplement=last_stu_is_sup,
             )
             if gate.get("emotionEscalated"):
                 emotion_flags["escalated"] = True
 
             remaining_queue = [
-                rid for rid in gate["speakers"] if rid not in already_spoke_in_wave
+                rid for rid in gate["speakers"] if rid not in already_spoke_in_pass
             ]
             skipped_labels = [
                 f"{d['name'].split('·')[0].strip()}（{d['reason'][:18]}）"
@@ -812,6 +927,8 @@ class RoundtableOrchestratorBridge:
                 wave_state["decisions_by_id"] = {d["roleId"]: d for d in gate["decisions"]}
                 wave_state["skipped_labels"] = skipped_labels
                 wave_state["wave_index"] = next_wave_idx
+                wave_state["round_num"] = last_stu_round
+                wave_state["round_pass"] = pass_index
                 speaker_gate_log.append(gate)
             return gate
 
@@ -848,42 +965,103 @@ class RoundtableOrchestratorBridge:
 
         def _exec_student_turn(injected_followup: str | None = None) -> dict[str, Any]:
             with record_lock:
-                seq = len(record.turns) + 1
-                if seq > max_turns:
+                if int(getattr(record, "completed_rounds", 0) or 0) >= max_rounds:
                     return {"skipped": True}
-                # Idempotency guard: if a node re-runs after HITL interrupt or crash recovery and the
-                # latest committed turn is already the student turn, never duplicate a consecutive student turn.
-                if record.turns and record.turns[-1]["roleId"] == student_role["id"]:
-                    return {"active_agent": "student"}
-                previous = next(
-                    (turn["text"] for turn in reversed(record.turns) if turn["roleId"] != student_role["id"]),
-                    "",
+
+                # Case 1: Mid-round student supplement (stays in SAME round, does NOT increment round count!).
+                pending = list(getattr(record, "pending_supplements", []) or [])
+                active_r = int(getattr(record, "current_round", 0) or 0)
+                round_already_started = active_r >= 1 and any(
+                    t["roleId"] == student_role["id"] and int(t.get("round") or 0) == active_r
+                    for t in record.turns
                 )
+                if pending and round_already_started:
+                    record.pending_supplements.clear()
+                    sup_text = "\n".join(s.strip() for s in pending if s and s.strip())
+                    if sup_text:
+                        session = get_session_cb(record)
+                        adapter.accept_student(session, sup_text)
+                        record.last_student = sup_text
+                        decision = {
+                            "action": "supplement",
+                            "reason": (
+                                f"学生在第 {active_r} 轮中补充了新信息（不增加轮数），"
+                                f"编排器（{topology}）将从第一位导师重新评估并依次发言。"
+                            ),
+                            "evidenceIds": [],
+                        }
+                        append_turn_cb(
+                            record,
+                            student_role,
+                            sup_text,
+                            decision,
+                            "补充信息",
+                            [],
+                            round_num=active_r,
+                            is_supplement=True,
+                        )
+                        with run_lock:
+                            wave_state["queue"] = []
+                            wave_state["student_turn_seq"] = 0
+                            wave_state["round_num"] = active_r
+                            wave_state["round_pass"] = wave_state["round_pass"] + 1
+                        return {
+                            "messages": [
+                                {
+                                    "role": "student",
+                                    "role_id": student_role["id"],
+                                    "text": sup_text,
+                                    "round": active_r,
+                                    "is_supplement": True,
+                                }
+                            ],
+                            "active_agent": "student",
+                        }
+
+                # Case 2: Open Round `next_r = completed_rounds + 1`.
+                next_r = int(getattr(record, "completed_rounds", 0) or 0) + 1
+                if next_r > max_rounds:
+                    return {"skipped": True}
+
+                # Idempotency guard: if HITL interrupt or crash recovery replays a node after Round `next_r`'s
+                # student turn was already committed, never duplicate a consecutive student turn!
+                if (
+                    record.turns
+                    and record.turns[-1]["roleId"] == student_role["id"]
+                    and int(record.turns[-1].get("round") or 0) == next_r
+                ):
+                    record.current_round = next_r
+                    return {"active_agent": "student"}
+
+                record.current_round = next_r
+                seq = len(record.turns) + 1
+                previous_summary = _summarize_prev_round(list(record.turns), next_r)
                 session = get_session_cb(record)
                 config_copy = copy.deepcopy(record.config)
 
             if injected_followup and injected_followup.strip():
                 text = injected_followup.strip()
-            elif seq == 1:
+            elif next_r == 1 and seq == 1:
                 text = opening_cb(config_copy)
             else:
-                text = adapter.student_followup(session, config_copy, previous)
+                text = adapter.student_followup(session, config_copy, previous_summary)
 
             with record_lock:
                 session = get_session_cb(record)
                 adapter.accept_student(session, text)
                 record.last_student = text
+                record.current_round = next_r
                 decision = {
-                    "action": "open" if seq == 1 else "ask",
+                    "action": "open" if next_r == 1 else "ask",
                     "reason": (
-                        f"编排器（{topology}）安排学生先建立真实背景与讨论基准。"
-                        if seq == 1
-                        else f"编排器（{topology}）结合上轮多导师建议，调度学生追问可执行细节。"
+                        f"编排器（{topology}）开启第 1 轮：建立学生真实背景与讨论基准。"
+                        if next_r == 1
+                        else f"编排器（{topology}）开启第 {next_r} 轮：结合第 {next_r - 1} 轮全部导师建议追问可执行细节。"
                     ),
                     "evidenceIds": [],
                 }
                 changes: list[dict[str, Any]] = []
-                if seq == 1:
+                if next_r == 1 and seq == 1:
                     changes = [
                         {
                             "roleId": student_role["id"],
@@ -900,11 +1078,18 @@ class RoundtableOrchestratorBridge:
                     student_role,
                     text,
                     decision,
-                    "明确诉求" if seq == 1 else "学生追问",
+                    "明确诉求" if next_r == 1 else "学生追问",
                     changes,
+                    round_num=next_r,
+                    is_supplement=False,
                 )
+            with run_lock:
+                wave_state["queue"] = []
+                wave_state["student_turn_seq"] = 0
+                wave_state["round_num"] = next_r
+                wave_state["round_pass"] = 1
             return {
-                "messages": [{"role": "student", "role_id": student_role["id"], "text": text}],
+                "messages": [{"role": "student", "role_id": student_role["id"], "text": text, "round": next_r}],
                 "active_agent": "student",
             }
 
@@ -916,8 +1101,9 @@ class RoundtableOrchestratorBridge:
         ) -> dict[str, Any]:
             role = teacher_by_id[teacher_id]
             with record_lock:
-                if len(record.turns) >= max_turns:
+                if int(getattr(record, "completed_rounds", 0) or 0) >= max_rounds:
                     return {"active_agent": teacher_id}
+                cur_r = _active_round_num()
                 session = get_session_cb(record)
                 last_student = record.last_student or record.config["goal"]
                 speaker_idx = len(record.turns) % 2
@@ -935,13 +1121,22 @@ class RoundtableOrchestratorBridge:
                     "reason": reason_prefix,
                     "evidenceIds": evidence_ids,
                 }
-                append_turn_cb(record, role, reply["text"], decision, role["expertise"], None)
+                append_turn_cb(
+                    record,
+                    role,
+                    reply["text"],
+                    decision,
+                    role["expertise"],
+                    None,
+                    round_num=cur_r,
+                    is_supplement=False,
+                )
 
             with run_lock:
                 recent_teacher_replies.append(reply)
 
             return {
-                "messages": [{"role": "teacher", "role_id": teacher_id, "text": reply["text"]}],
+                "messages": [{"role": "teacher", "role_id": teacher_id, "text": reply["text"], "round": cur_r}],
                 "active_agent": teacher_id,
             }
 
@@ -991,34 +1186,54 @@ class RoundtableOrchestratorBridge:
         # ---- Build Topology-Specific Pregel Graph via PluginRegistry -------
 
         plugin = self._facade.registry.get(topology)
+        graph_max_rounds = max(24, max_rounds * (len(teachers) + 4) * 2)
         graph: Any
 
         if topology == "supervisor":
             def supervisor_router(state: dict[str, Any], _agent_names: list[str]) -> Any:
                 with record_lock:
-                    n_turns = len(record.turns)
-                    last_student = record.last_student or record.config["goal"]
-                    turns_copy = list(record.turns)
-                if n_turns >= max_turns:
+                    completed = int(getattr(record, "completed_rounds", 0) or 0)
+                if completed >= max_rounds:
                     return ao.Command(
                         update={"end_reason": "turn_limit"},
                         goto=ao.END,
-                        rationale=f"达到预设话轮上限 {max_turns}",
+                        rationale=f"已完成全部 {max_rounds} 轮圆桌讨论",
                     )
-                if n_turns == 0:
+
+                if _round_needs_student_start():
                     return ao.Command(
                         goto="student",
-                        rationale="首轮建立学生档案并评估在座导师是否需要发言",
+                        rationale=f"开启第 {completed + 1} 轮：由学生建立本轮核心问题",
                     )
 
-                # Ensure every seated teacher has been explicitly evaluated on the latest student turn.
+                if _has_pending_supplements():
+                    cur_r = _active_round_num()
+                    return ao.Command(
+                        goto="student",
+                        rationale=f"第 {cur_r} 轮收到学生补充信息（不增加轮数），将从第一位导师重新评估",
+                    )
+
+                # Ensure every seated teacher has been explicitly evaluated on the latest student turn/pass.
                 _refresh_wave_gate_if_needed()
 
-                remaining = max_turns - n_turns
-                has_queued_teachers = _wave_queue_len() > 0
-
-                # Check early convergence ONLY after the current wave of raised-hand teachers completes.
-                if not has_queued_teachers:
+                if _wave_queue_len() == 0:
+                    # Re-check pending supplements right before closing Round `cur_r`.
+                    if _has_pending_supplements():
+                        cur_r = _active_round_num()
+                        return ao.Command(
+                            goto="student",
+                            rationale=f"第 {cur_r} 轮末尾收到学生补充信息（不增加轮数），从第一位导师重新评估",
+                        )
+                    with record_lock:
+                        cur_r = _active_round_num()
+                        complete_round_fn(record, cur_r)
+                        done_now = int(getattr(record, "completed_rounds", cur_r) or cur_r)
+                    if done_now >= max_rounds:
+                        return ao.Command(
+                            update={"end_reason": "turn_limit"},
+                            goto=ao.END,
+                            rationale=f"已完成全部 {max_rounds} 轮圆桌讨论",
+                        )
                     conv, conv_reason = _check_converged()
                     if conv:
                         return ao.Command(
@@ -1026,15 +1241,10 @@ class RoundtableOrchestratorBridge:
                             goto=ao.END,
                             rationale=conv_reason,
                         )
-                    # All teachers who needed to speak for this student turn have spoken.
-                    # If >=2 turns remain, hand back to student for a follow-up (which re-runs the gate);
-                    # if only 1 turn remains, pick a closing teacher rather than ending on a student question.
-                    last_role_id = turns_copy[-1]["roleId"] if turns_copy else ""
-                    if remaining >= 2 and last_role_id != student_role["id"]:
-                        return ao.Command(
-                            goto="student",
-                            rationale="本波次相关导师已全部发言完毕，安排学生基于多方观点追问",
-                        )
+                    return ao.Command(
+                        goto="student",
+                        rationale=f"第 {done_now} 轮全部相关导师已发言完毕，进入第 {done_now + 1} 轮",
+                    )
 
                 hitl_override = _maybe_apply_hitl(state, "before_teacher")
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
@@ -1055,35 +1265,12 @@ class RoundtableOrchestratorBridge:
                     else:
                         why = gate_dec["reason"] if gate_dec else "与当前话题相关"
                         rationale = (
-                            f"举手评估（{len(teachers) - skipped_cnt}/{len(teachers)} 位需发言）："
-                            f"调度 {chosen['name']}（{why}）"
+                            f"第 {_active_round_num()} 轮举手评估（{len(teachers) - skipped_cnt}/{len(teachers)} 位需发言）："
+                            f"按顺时针座次调度 {chosen['name']}（{why}）"
                         )
                     return ao.Command(goto=chosen["id"], rationale=rationale)
 
-                # Fallback for closing turn when remaining == 1 after wave completion.
-                with record_lock:
-                    last_student = record.last_student or record.config["goal"]
-                    turns_copy = list(record.turns)
-                last_teacher = next(
-                    (t["roleId"] for t in reversed(turns_copy) if t["roleId"] != student_role["id"]),
-                    "",
-                )
-                ranked, escalated = self._rank_teachers(
-                    teachers=teachers,
-                    turns=turns_copy,
-                    student_id=student_role["id"],
-                    message=last_student,
-                    adapter=adapter,
-                    last_teacher_id=last_teacher,
-                    allow_repeat=False,
-                )
-                if escalated:
-                    emotion_flags["escalated"] = True
-                chosen = ranked[0]
-                return ao.Command(
-                    goto=chosen["id"],
-                    rationale=f"末轮收束：调度 {chosen['name']} 给出最终补充建议",
-                )
+                return ao.Command(goto="student", rationale="进入下一轮讨论")
 
             agents_map: dict[str, Callable[[dict[str, Any]], Any]] = {
                 "student": lambda _state: _exec_student_turn(),
@@ -1097,7 +1284,7 @@ class RoundtableOrchestratorBridge:
                         act = "switch_topic" if (emotion_flags["escalated"] and role_id == "T10_wellbeing") else "supplement"
                         reason_text = _format_gate_reason(
                             role_id,
-                            f"Pregel Supervisor 调度{role_name}发言，Supervisor 已校验角色边界与发言归属。",
+                            f"Pregel Supervisor 按顺时针座次调度{role_name}发言，Supervisor 已校验角色边界与发言归属。",
                         )
                         return _exec_teacher_turn(
                             role_id,
@@ -1111,35 +1298,62 @@ class RoundtableOrchestratorBridge:
             graph = plugin.build(
                 supervisor_fn=supervisor_router,
                 agents=agents_map,
-                max_rounds=max_turns + 4,
+                max_rounds=graph_max_rounds,
                 checkpointer=checkpointer,
                 interrupt_before=interrupt_before,
                 interrupt_after=interrupt_after,
             )
 
         elif topology == "selector":
-            def termination_predicate(_state: dict[str, Any]) -> bool:
-                if _wave_queue_len() > 0:
-                    return False
-                conv, _ = _check_converged()
-                return conv
-
             def selector_fn(state: dict[str, Any], candidates: list[str]) -> Any:
                 with record_lock:
-                    n_turns = len(record.turns)
-                    last_student = record.last_student or record.config["goal"]
-                    turns_copy = list(record.turns)
-                if n_turns >= max_turns:
+                    completed = int(getattr(record, "completed_rounds", 0) or 0)
+                if completed >= max_rounds:
                     return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
-                if n_turns == 0 and "student" in candidates:
-                    return ("student", "首轮由学生建立诉求并触发在座导师举手评估")
+
+                if _round_needs_student_start():
+                    return ao.Command(
+                        goto="student",
+                        rationale=f"开启第 {completed + 1} 轮：由学生发起诉求并触发在座导师举手评估",
+                    )
+
+                if _has_pending_supplements():
+                    cur_r = _active_round_num()
+                    return ao.Command(
+                        goto="student",
+                        rationale=f"第 {cur_r} 轮收到学生补充信息（不增加轮数），将从第一位导师重新评估",
+                    )
 
                 _refresh_wave_gate_if_needed()
 
-                remaining = max_turns - n_turns
                 if _wave_queue_len() == 0:
-                    if remaining >= 2 and "student" in candidates:
-                        return ("student", "本波次相关导师已完成发言，轮转学生追问")
+                    if _has_pending_supplements():
+                        cur_r = _active_round_num()
+                        return ao.Command(
+                            goto="student",
+                            rationale=f"第 {cur_r} 轮末尾收到学生补充信息，不加轮数并从第一位导师重新评估",
+                        )
+                    with record_lock:
+                        cur_r = _active_round_num()
+                        complete_round_fn(record, cur_r)
+                        done_now = int(getattr(record, "completed_rounds", cur_r) or cur_r)
+                    if done_now >= max_rounds:
+                        return ao.Command(
+                            update={"end_reason": "turn_limit"},
+                            goto=ao.END,
+                            rationale=f"已完成全部 {max_rounds} 轮圆桌讨论",
+                        )
+                    conv, conv_reason = _check_converged()
+                    if conv:
+                        return ao.Command(
+                            update={"converged": True, "end_reason": "topics_resolved"},
+                            goto=ao.END,
+                            rationale=conv_reason,
+                        )
+                    return ao.Command(
+                        goto="student",
+                        rationale=f"第 {done_now} 轮相关导师已发言完毕，进入第 {done_now + 1} 轮",
+                    )
 
                 hitl_override = _maybe_apply_hitl(state, "before_teacher")
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
@@ -1149,40 +1363,17 @@ class RoundtableOrchestratorBridge:
 
                 allowed_teacher_ids = {cid for cid in candidates if cid in teacher_by_id}
                 chosen_id, gate_dec = _pop_wave_teacher(allowed_ids=allowed_teacher_ids or None)
+                if chosen_id is None:
+                    chosen_id, gate_dec = _pop_wave_teacher()
                 if chosen_id is not None:
                     chosen = teacher_by_id[chosen_id]
                     why = gate_dec["reason"] if gate_dec else "与当前话题相关"
                     return (
                         chosen["id"],
-                        f"Selector 举手评估选中 {chosen['name']}（{why}）",
+                        f"Selector 第 {_active_round_num()} 轮按顺时针座次选中 {chosen['name']}（{why}）",
                     )
 
-                with record_lock:
-                    last_student = record.last_student or record.config["goal"]
-                    turns_copy = list(record.turns)
-                teacher_cands = [teacher_by_id[cid] for cid in candidates if cid in teacher_by_id]
-                if not teacher_cands:
-                    teacher_cands = list(teachers)
-                last_teacher = next(
-                    (t["roleId"] for t in reversed(turns_copy) if t["roleId"] != student_role["id"]),
-                    "",
-                )
-                ranked, escalated = self._rank_teachers(
-                    teachers=teacher_cands,
-                    turns=turns_copy,
-                    student_id=student_role["id"],
-                    message=last_student,
-                    adapter=adapter,
-                    last_teacher_id=last_teacher,
-                    allow_repeat=False,
-                )
-                if escalated:
-                    emotion_flags["escalated"] = True
-                chosen = ranked[0]
-                return (
-                    chosen["id"],
-                    f"SelectorGroupChat 末轮补充（防连麦）选中 {chosen['name']}",
-                )
+                return ao.Command(goto="student", rationale="进入下一轮讨论")
 
             agents_map = {"student": lambda _state: _exec_student_turn()}
             for t_role in teachers:
@@ -1191,14 +1382,16 @@ class RoundtableOrchestratorBridge:
 
                 def _make_sel_teacher(role_id: str, role_name: str) -> Callable[[dict[str, Any]], Any]:
                     def _node(_state: dict[str, Any]) -> dict[str, Any]:
+                        act = "switch_topic" if (emotion_flags["escalated"] and role_id == "T10_wellbeing") else "supplement"
                         reason_text = _format_gate_reason(
                             role_id,
-                            f"SelectorGroupChat 编排器按防连麦与发言必要性评估调度{role_name}；"
+                            f"SelectorGroupChat 编排器按防连麦与顺时针座次调度{role_name}；"
                             "Supervisor 已校验角色边界与发言归属。",
                         )
                         return _exec_teacher_turn(
                             role_id,
                             reason_prefix=reason_text,
+                            action=act,
                         )
                     return _node
 
@@ -1207,8 +1400,8 @@ class RoundtableOrchestratorBridge:
             graph = plugin.build(
                 selector_fn=selector_fn,
                 agents=agents_map,
-                termination_fn=termination_predicate,
-                max_rounds=max_turns + 4,
+                termination_fn=None,
+                max_rounds=graph_max_rounds,
                 allow_consecutive_repeat=False,
                 checkpointer=checkpointer,
                 interrupt_before=interrupt_before,
@@ -1218,63 +1411,45 @@ class RoundtableOrchestratorBridge:
         elif topology == "parallel_fanout":
             def planner_fn(state: dict[str, Any]) -> Any:
                 with record_lock:
-                    n_turns = len(record.turns)
-                    last_role_id = record.turns[-1]["roleId"] if record.turns else None
-                if n_turns >= max_turns:
+                    completed = int(getattr(record, "completed_rounds", 0) or 0)
+                if completed >= max_rounds:
                     return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
 
-                # Turn 1 opening OR inter-wave student followup when >=2 turns remain (idempotent on HITL/crash replay).
-                if n_turns == 0:
+                # Start Round `completed + 1` if needed; drain any mid-round student supplement inside SAME round!
+                if _round_needs_student_start():
                     _exec_student_turn()
-                elif (
-                    (max_turns - n_turns) >= 2
-                    and int(state.get("round", 0)) >= 1
-                    and last_role_id != student_role["id"]
-                ):
+                if _has_pending_supplements():
                     _exec_student_turn()
 
                 _refresh_wave_gate_if_needed()
                 hitl_override = _maybe_apply_hitl(state, "before_parallel_fanout")
 
                 with record_lock:
-                    n_turns = len(record.turns)
-                    remaining = max_turns - n_turns
-                    if remaining <= 0:
+                    if int(getattr(record, "completed_rounds", 0) or 0) >= max_rounds:
                         return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
                     last_student = record.last_student or record.config["goal"]
                     turns_copy = list(record.turns)
                     session = get_session_cb(record)
+                    cur_r = _active_round_num()
 
                 with run_lock:
                     gate_queue = list(wave_state["queue"])
                 if gate_queue:
                     ranked = [teacher_by_id[rid] for rid in gate_queue if rid in teacher_by_id]
                 else:
-                    ranked, escalated = self._rank_teachers(
-                        teachers=teachers,
-                        turns=turns_copy,
-                        student_id=student_role["id"],
-                        message=last_student,
-                        adapter=adapter,
-                        allow_repeat=True,
-                    )
-                    if escalated:
-                        emotion_flags["escalated"] = True
+                    ranked = list(teachers)
 
                 preferred = str(hitl_override.get("preferred_role_id") or "").strip()
                 if preferred in teacher_by_id:
                     ranked = [teacher_by_id[preferred], *[t for t in ranked if t["id"] != preferred]]
 
-                # Fan out all teachers who raised their hand (up to 5 & remaining turn budget).
-                fanout_k = max(1, min(len(ranked), remaining, 5))
-                chosen = ranked[:fanout_k]
+                # Fan out ALL raised-hand teachers in clockwise seat order (never truncated by maxTurns!).
+                chosen = ranked[: max(1, len(teachers))]
                 with run_lock:
                     chosen_ids = {r["id"] for r in chosen}
                     wave_state["queue"] = [rid for rid in wave_state["queue"] if rid not in chosen_ids]
 
-                # Pre-allocate disjoint RAG evidence & frozen prior snapshot (ChatEval Simultaneous-Talk).
-                # Keep non-JSON numpy arrays outside Send payloads so SQLite checkpoints stay 100% JSON-safe.
-                batch_id = f"batch-{int(state.get('round', 0)) + 1}-{len(turns_copy)}"
+                batch_id = f"batch-r{cur_r}-p{wave_state['round_pass']}-{len(turns_copy)}"
                 use_isolated = False
                 if hasattr(adapter, "prepare_parallel_context"):
                     with record_lock:
@@ -1296,6 +1471,7 @@ class RoundtableOrchestratorBridge:
                                 "message": last_student,
                                 "use_isolated": use_isolated,
                                 "batch_id": batch_id,
+                                "round_num": cur_r,
                             },
                         )
                     )
@@ -1307,6 +1483,7 @@ class RoundtableOrchestratorBridge:
                 slot_idx = int(payload["slot_idx"])
                 message = str(payload["message"])
                 batch_id = str(payload.get("batch_id") or "")
+                round_num = int(payload.get("round_num") or _active_round_num())
 
                 with record_lock:
                     session = get_session_cb(record)
@@ -1325,10 +1502,8 @@ class RoundtableOrchestratorBridge:
                         speaker_idx=slot_idx,
                     )
                 else:
-                    # Fallback for custom/fake adapters without `speak_isolated`.
                     reply, used = adapter.speak(session, role_id, message, speaker_idx=slot_idx)
 
-                # Strip non-serializable numpy vectors before checkpointing; keep vector in local cache.
                 vec = reply.get("_vec")
                 serializable_reply = {k: v for k, v in reply.items() if k != "_vec"}
                 if vec is not None:
@@ -1345,6 +1520,7 @@ class RoundtableOrchestratorBridge:
                             "elapsed_ms": round((time.perf_counter() - w_t0) * 1000.0, 2),
                             "message": message,
                             "isolated": bool(payload.get("use_isolated")),
+                            "round_num": round_num,
                         }
                     ]
                 }
@@ -1358,8 +1534,8 @@ class RoundtableOrchestratorBridge:
                     return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
 
                 message = str(outputs[0].get("message") or record.last_student or record.config["goal"])
+                cur_r = int(outputs[0].get("round_num") or _active_round_num())
 
-                # Re-attach any cached `_vec` entries for ReConcile consensus metrics.
                 with run_lock:
                     vec_by_id = {
                         r.get("persona_id"): r
@@ -1381,12 +1557,9 @@ class RoundtableOrchestratorBridge:
                             if item["role_id"] not in vec_by_id:
                                 recent_teacher_replies.append(item["reply"])
 
-                # Deterministically commit each teacher turn in slot order within maxTurns budget.
                 committed_roles: list[str] = []
                 with record_lock:
                     for item in outputs:
-                        if len(record.turns) >= max_turns:
-                            break
                         role = teacher_by_id[item["role_id"]]
                         evidence_ids: list[str] = []
                         for ev in item.get("used_evidence") or []:
@@ -1398,11 +1571,12 @@ class RoundtableOrchestratorBridge:
                             if "agreement" in metric
                             else ""
                         )
+                        act = "switch_topic" if (emotion_flags["escalated"] and role["id"] == "T10_wellbeing") else "supplement"
                         decision = {
-                            "action": "supplement",
+                            "action": act,
                             "reason": _format_gate_reason(
                                 role["id"],
-                                f"Pregel 并行扇出（Send Simultaneous-Talk）独立生成{role['name']}观点，"
+                                f"Pregel 并行扇出（Send Simultaneous-Talk）按顺时针座次独立生成{role['name']}观点，"
                                 f"经共识汇聚屏障校验{agree_tag}。",
                             ),
                             "evidenceIds": evidence_ids,
@@ -1414,13 +1588,15 @@ class RoundtableOrchestratorBridge:
                             decision,
                             role["expertise"],
                             None,
+                            round_num=cur_r,
+                            is_supplement=False,
                         )
                         committed_roles.append(role["id"])
-                    remaining_after = max_turns - len(record.turns)
+                    has_sup_now = bool(getattr(record, "pending_supplements", None))
 
                 parallel_batches.append(
                     {
-                        "round": int(state.get("round", 1)),
+                        "round": cur_r,
                         "roles": committed_roles,
                         "workerLatenciesMs": [item["elapsed_ms"] for item in outputs],
                         "agreement": metric.get("agreement"),
@@ -1428,7 +1604,22 @@ class RoundtableOrchestratorBridge:
                     }
                 )
 
-                if remaining_after <= 0:
+                # If a student supplement arrived during this parallel pass, stay in Round `cur_r` and re-sweep!
+                if has_sup_now:
+                    return ao.Command(
+                        update={
+                            "converged": False,
+                            "consensus": {"roles": committed_roles, "metrics": metric},
+                        },
+                        goto="planner",
+                        rationale=f"第 {cur_r} 轮并行讨论期间收到学生补充信息，保持第 {cur_r} 轮从第一位导师重新评估",
+                    )
+
+                with record_lock:
+                    complete_round_fn(record, cur_r)
+                    done_now = int(getattr(record, "completed_rounds", cur_r) or cur_r)
+
+                if done_now >= max_rounds:
                     return ao.Command(
                         update={
                             "converged": False,
@@ -1436,7 +1627,7 @@ class RoundtableOrchestratorBridge:
                             "consensus": {"roles": committed_roles, "metrics": metric},
                         },
                         goto=ao.END,
-                        rationale=f"达到预设话轮上限 {max_turns}",
+                        rationale=f"已完成全部 {max_rounds} 轮并行圆桌讨论",
                     )
 
                 conv, conv_reason = _check_converged()
@@ -1457,14 +1648,14 @@ class RoundtableOrchestratorBridge:
                         "consensus": {"roles": committed_roles, "metrics": metric},
                     },
                     goto="planner",
-                    rationale="继续下一轮学生追问与并行讨论",
+                    rationale=f"第 {done_now} 轮并行讨论完成，进入第 {done_now + 1} 轮",
                 )
 
             graph = plugin.build(
                 planner_fn=planner_fn,
                 worker_fn=worker_fn,
                 aggregator_fn=aggregator_fn,
-                max_rounds=max(2, max_turns),
+                max_rounds=graph_max_rounds,
                 max_concurrency=max(2, min(5, len(teachers))),
                 checkpointer=checkpointer,
                 interrupt_before=interrupt_before,
@@ -1474,14 +1665,12 @@ class RoundtableOrchestratorBridge:
         elif topology == "swarm":
             def student_peer(state: dict[str, Any]) -> Any:
                 with record_lock:
-                    if len(record.turns) >= max_turns:
+                    if int(getattr(record, "completed_rounds", 0) or 0) >= max_rounds:
                         return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
                 out = _exec_student_turn()
-                with record_lock:
-                    if len(record.turns) >= max_turns:
-                        return ao.Command(update={**out, "end_reason": "turn_limit"}, goto=ao.END)
-                    last_student = record.last_student or record.config["goal"]
-                    turns_copy = list(record.turns)
+                # If a supplement was already queued before Round 1 opened, consume it immediately inside Round 1!
+                if _has_pending_supplements():
+                    out = _exec_student_turn()
 
                 _refresh_wave_gate_if_needed()
                 hitl_override = _maybe_apply_hitl(state, "before_swarm_handoff")
@@ -1501,24 +1690,14 @@ class RoundtableOrchestratorBridge:
                     return ao.Command(
                         update=out,
                         goto=target["id"],
-                        rationale=f"Swarm 举手评估交接给 {target['name']}（{why}）",
+                        rationale=f"Swarm 第 {_active_round_num()} 轮按顺时针座次交接给 {target['name']}（{why}）",
                     )
 
-                ranked, escalated = self._rank_teachers(
-                    teachers=teachers,
-                    turns=turns_copy,
-                    student_id=student_role["id"],
-                    message=last_student,
-                    adapter=adapter,
-                    allow_repeat=True,
-                )
-                if escalated:
-                    emotion_flags["escalated"] = True
-                target = ranked[0]
+                target = teachers[0]
                 return ao.Command(
                     update=out,
                     goto=target["id"],
-                    rationale=f"Swarm 学生节点直接交接给最匹配导师 {target['name']}",
+                    rationale=f"Swarm 交接给第一位导师 {target['name']}",
                 )
 
             agents_map = {"student": student_peer}
@@ -1529,36 +1708,65 @@ class RoundtableOrchestratorBridge:
                 def _make_swarm_teacher(role_id: str, role_name: str) -> Callable[[dict[str, Any]], Any]:
                     def _peer(_state: dict[str, Any]) -> Any:
                         with record_lock:
-                            if len(record.turns) >= max_turns:
+                            if int(getattr(record, "completed_rounds", 0) or 0) >= max_rounds:
                                 return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
+                        if _has_pending_supplements():
+                            return ao.Command(
+                                goto="student",
+                                rationale=f"第 {_active_round_num()} 轮收到学生补充信息，立即交回学生记录并从第一位导师重新评估",
+                            )
                         _refresh_wave_gate_if_needed()
                         _remove_from_wave(role_id)
+                        act = "switch_topic" if (emotion_flags["escalated"] and role_id == "T10_wellbeing") else "supplement"
                         out = _exec_teacher_turn(
                             role_id,
                             reason_prefix=_format_gate_reason(
                                 role_id,
-                                f"Swarm 去中心化交接路由至{role_name}进行互补视角分析；"
+                                f"Swarm 去中心化按顺时针座次交接至{role_name}发言；"
                                 "Supervisor 已校验角色边界与发言归属。",
                             ),
-                            action="switch_topic" if len(record.turns) >= 2 else "supplement",
+                            action=act,
                         )
-                        with record_lock:
-                            n_turns = len(record.turns)
-                            remaining = max_turns - n_turns
-                            turns_copy = list(record.turns)
-                            last_student = record.last_student or record.config["goal"]
-                        if remaining <= 0:
-                            return ao.Command(update={**out, "end_reason": "turn_limit"}, goto=ao.END)
 
-                        # Hand off strictly to remaining teachers who voted should_speak=True in this wave.
-                        next_id, next_dec = _pop_wave_teacher(allowed_ids={t["id"] for t in teachers if t["id"] != role_id})
+                        # Check immediately after speaking if student injected a mid-round supplement!
+                        if _has_pending_supplements():
+                            cur_r = _active_round_num()
+                            return ao.Command(
+                                update=out,
+                                goto="student",
+                                rationale=f"第 {cur_r} 轮收到学生补充信息（不增加轮数），交回学生记录后从第一位导师重新评估",
+                            )
+
+                        # Hand off clockwise to the next raised-hand teacher in this pass.
+                        next_id, next_dec = _pop_wave_teacher()
                         if next_id is not None:
                             nxt = teacher_by_id[next_id]
                             why = next_dec["reason"] if next_dec else "互补视角"
                             return ao.Command(
                                 update=out,
                                 goto=nxt["id"],
-                                rationale=f"{role_name} 交接给本轮举手导师 {nxt['name']}（{why}）",
+                                rationale=f"{role_name} 顺时针交接给本轮举手导师 {nxt['name']}（{why}）",
+                            )
+
+                        # Pass ended: verify zero pending supplements right before completing Round `cur_r`!
+                        if _has_pending_supplements():
+                            cur_r = _active_round_num()
+                            return ao.Command(
+                                update=out,
+                                goto="student",
+                                rationale=f"第 {cur_r} 轮末尾收到学生补充信息，不加轮数并从第一位导师重新评估",
+                            )
+
+                        with record_lock:
+                            cur_r = _active_round_num()
+                            complete_round_fn(record, cur_r)
+                            done_now = int(getattr(record, "completed_rounds", cur_r) or cur_r)
+
+                        if done_now >= max_rounds:
+                            return ao.Command(
+                                update={**out, "end_reason": "turn_limit"},
+                                goto=ao.END,
+                                rationale=f"已完成全部 {max_rounds} 轮 Swarm 讨论",
                             )
 
                         conv, conv_reason = _check_converged()
@@ -1569,26 +1777,10 @@ class RoundtableOrchestratorBridge:
                                 rationale=conv_reason,
                             )
 
-                        if remaining >= 2:
-                            return ao.Command(
-                                update=out,
-                                goto="student",
-                                rationale=f"本波次相关导师已发言完毕，{role_name} 交回学生追问",
-                            )
-
-                        ranked_all, _ = self._rank_teachers(
-                            teachers=teachers,
-                            turns=turns_copy,
-                            student_id=student_role["id"],
-                            message=last_student,
-                            adapter=adapter,
-                            last_teacher_id=role_id,
-                            allow_repeat=False,
-                        )
                         return ao.Command(
                             update=out,
-                            goto=ranked_all[0]["id"],
-                            rationale=f"{role_name} 交接最终补充给 {ranked_all[0]['name']}",
+                            goto="student",
+                            rationale=f"第 {done_now} 轮相关导师已发言完毕，{role_name} 交回学生开启第 {done_now + 1} 轮",
                         )
 
                     return _peer
@@ -1598,7 +1790,7 @@ class RoundtableOrchestratorBridge:
             graph = plugin.build(
                 agents=agents_map,
                 entry_agent="student",
-                max_handoffs=max_turns + 4,
+                max_handoffs=graph_max_rounds,
                 checkpointer=checkpointer,
                 interrupt_before=interrupt_before,
                 interrupt_after=interrupt_after,
@@ -1624,15 +1816,16 @@ class RoundtableOrchestratorBridge:
                     "session_id": record.id,
                     "topology": topology,
                     "goal": record.config["goal"],
-                    "max_turns": max_turns,
+                    "max_turns": max_rounds,
                 }
             }
 
         session_budget = ao.BudgetPolicy(
-            max_steps=max(24, max_turns * 4 + 8),
+            max_steps=max(48, max_rounds * (len(teachers) + 4) * 4),
+            max_node_executions=max(64, max_rounds * (len(teachers) + 4) * 4),
             max_wall_time_s=float(
                 os.environ.get("ZHIWU_ORCHESTRATOR_MAX_WALL_S", "").strip()
-                or max(240.0, max_turns * 45.0)
+                or max(600.0, max_rounds * (len(teachers) + 1) * 35.0)
             ),
         )
         exec_result = graph.invoke(invoke_input, thread_id=record.id, budget=session_budget)
@@ -1667,10 +1860,10 @@ class RoundtableOrchestratorBridge:
             converged = bool(state.get("converged") or convergence_info["converged"])
             # Strictly map to Zod-valid `endReason` ('turn_limit' | 'topics_resolved')!
             with record_lock:
-                turns_count = len(record.turns)
-            if converged and turns_count < max_turns:
+                completed_rounds = int(getattr(record, "completed_rounds", 0) or 0)
+            if converged and completed_rounds < max_rounds:
                 end_reason = "topics_resolved"
-            elif state.get("end_reason") == "topics_resolved" and turns_count < max_turns:
+            elif state.get("end_reason") == "topics_resolved" and completed_rounds < max_rounds:
                 end_reason = "topics_resolved"
                 converged = True
             else:

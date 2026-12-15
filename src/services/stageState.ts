@@ -26,6 +26,8 @@ export interface StageSpeechBubble {
   roleName: string
   text: string
   seq: number
+  round?: number
+  isSupplement?: boolean
   turnId: string
 }
 

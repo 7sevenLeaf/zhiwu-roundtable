@@ -34,22 +34,75 @@ export function readSnapshot(data: unknown, mode: SessionSnapshot['mode'], id?: 
   }
   const turns = [...turnsById.values()].sort((a, b) => a.seq - b.seq)
   const roleIds = new Set(snapshot.roles.map((role) => role.id))
-  for (const [index, turn] of turns.entries()) {
-    requireShape(turn.seq === index + 1 && roleIds.has(turn.roleId), '话轮序号或角色关联不正确。')
-    requireShape(turn.progressAfter.remainingTurns === snapshot.config.maxTurns - turn.seq, '话轮预算不正确。')
-    requireShape(turn.stateChanges.every((change) =>
-      roleIds.has(change.roleId) && (turnsById.get(change.basisTurnId)?.seq ?? Infinity) <= turn.seq,
-    ), '角色状态变化缺少对应依据。')
+  const roundMode = turns.some((t) => t.round !== undefined) || snapshot.progress.completedRounds !== undefined
+
+  if (roundMode) {
+    let prevRound = 0
+    for (const [index, turn] of turns.entries()) {
+      requireShape(turn.seq === index + 1 && roleIds.has(turn.roleId), '话轮序号或角色关联不正确。')
+      if (turn.round !== undefined) {
+        requireShape(
+          turn.round >= 1 && turn.round <= snapshot.config.maxTurns && turn.round >= prevRound,
+          '话轮轮次不正确。',
+        )
+        prevRound = turn.round
+      }
+      if (turn.progressAfter.completedRounds !== undefined) {
+        requireShape(
+          turn.progressAfter.completedRounds <= snapshot.config.maxTurns
+            && turn.progressAfter.remainingTurns === snapshot.config.maxTurns - turn.progressAfter.completedRounds,
+          '话轮预算不正确。',
+        )
+      }
+      requireShape(turn.stateChanges.every((change) =>
+        roleIds.has(change.roleId) && (turnsById.get(change.basisTurnId)?.seq ?? Infinity) <= turn.seq,
+      ), '角色状态变化缺少对应依据。')
+    }
+    if (snapshot.progress.completedRounds !== undefined) {
+      requireShape(
+        snapshot.progress.completedRounds <= snapshot.config.maxTurns
+          && snapshot.progress.remainingTurns === snapshot.config.maxTurns - snapshot.progress.completedRounds
+          && (!turns.length || sameData(snapshot.progress, turns.at(-1)?.progressAfter)),
+        '当前进度与已确认话轮不一致。',
+      )
+    } else {
+      requireShape(!turns.length || sameData(snapshot.progress, turns.at(-1)?.progressAfter), '当前进度与已确认话轮不一致。')
+    }
+  } else {
+    for (const [index, turn] of turns.entries()) {
+      requireShape(turn.seq === index + 1 && roleIds.has(turn.roleId), '话轮序号或角色关联不正确。')
+      requireShape(turn.progressAfter.remainingTurns === snapshot.config.maxTurns - turn.seq, '话轮预算不正确。')
+      requireShape(turn.stateChanges.every((change) =>
+        roleIds.has(change.roleId) && (turnsById.get(change.basisTurnId)?.seq ?? Infinity) <= turn.seq,
+      ), '角色状态变化缺少对应依据。')
+    }
+    requireShape(snapshot.progress.remainingTurns === snapshot.config.maxTurns - turns.length &&
+      (!turns.length || sameData(snapshot.progress, turns.at(-1)?.progressAfter)), '当前进度与已确认话轮不一致。')
   }
-  requireShape(snapshot.progress.remainingTurns === snapshot.config.maxTurns - turns.length &&
-    (!turns.length || sameData(snapshot.progress, turns.at(-1)?.progressAfter)), '当前进度与已确认话轮不一致。')
   return { ...snapshot, turns }
+}
+
+function turnImmutableContent(turn: Turn) {
+  return {
+    id: turn.id,
+    seq: turn.seq,
+    roleId: turn.roleId,
+    round: turn.round,
+    isSupplement: turn.isSupplement,
+    topic: turn.topic,
+    text: turn.text,
+    decision: turn.decision,
+    stateChanges: turn.stateChanges,
+  }
 }
 
 export function keepsConfirmedState(previous: SessionSnapshot, next: SessionSnapshot) {
   return sameData(previous.config, next.config) && sameData(previous.roles, next.roles) &&
     previous.turns.length <= next.turns.length &&
-    previous.turns.every((turn, index) => sameData(turn, next.turns[index]))
+    previous.turns.every((turn, index) => {
+      const nextTurn = next.turns[index]
+      return Boolean(nextTurn) && sameData(turnImmutableContent(turn), turnImmutableContent(nextTurn))
+    })
 }
 
 export function readResult(data: unknown, snapshot: SessionSnapshot) {

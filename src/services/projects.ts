@@ -279,12 +279,13 @@ export function deleteProject(mode: ProjectMode, id: string) {
 export function registerLiveProject(snapshot: SessionSnapshot) {
   const existing = findProject('live', snapshot.id)
   const title = snapshot.config.goal.slice(0, 22) || '实时圆桌'
+  const progressCount = snapshot.progress.completedRounds ?? snapshot.turns.length
   let target: SidebarProject
   if (existing) {
     existing.updatedAt = Date.now()
     existing.config = snapshot.config
     existing.liveStatus = snapshot.status
-    existing.liveTurns = snapshot.turns.length
+    existing.liveTurns = progressCount
     existing.liveMaxTurns = snapshot.config.maxTurns
     existing.liveRoles = snapshot.roles
     target = existing
@@ -297,7 +298,7 @@ export function registerLiveProject(snapshot: SessionSnapshot) {
       updatedAt: Date.now(),
       config: snapshot.config,
       liveStatus: snapshot.status,
-      liveTurns: snapshot.turns.length,
+      liveTurns: progressCount,
       liveMaxTurns: snapshot.config.maxTurns,
       liveRoles: snapshot.roles,
     }
@@ -627,34 +628,34 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
   if (project.mode === 'replay') {
     const snap = replayFrame(defaultReplayCase)
     const maxTurns = Math.max(1, snap.config.maxTurns || 4)
-    const count = snap.turns.length
+    const count = Math.min(maxTurns, Math.max(0, snap.progress.completedRounds ?? snap.turns.length))
     const completed = snap.status === 'completed' || count >= maxTurns
     return {
       progressPercent: Math.min(100, Math.round((count / maxTurns) * 100)),
       status: completed ? 'completed' : 'running',
       isFlowing: !completed && activePlayingProjectKey.value === key,
       roles: snap.roles,
-      turnText: `${count}/${maxTurns}`,
+      turnText: `${count}/${maxTurns} 轮`,
     }
   }
   if (project.mode === 'local') {
     const snap = getLocalSnapshot(project.id)
     if (snap) {
       const maxTurns = Math.max(1, snap.config.maxTurns || 4)
-      const count = snap.turns.length
+      const count = Math.min(maxTurns, Math.max(0, snap.progress.completedRounds ?? snap.turns.length))
       const completed = snap.status === 'completed' || count >= maxTurns
       return {
         progressPercent: Math.min(100, Math.round((count / maxTurns) * 100)),
         status: completed ? 'completed' : 'running',
         isFlowing: !completed && activePlayingProjectKey.value === key,
         roles: snap.roles,
-        turnText: `${count}/${maxTurns}`,
+        turnText: `${count}/${maxTurns} 轮`,
       }
     }
   }
   if (project.mode === 'live') {
     const maxTurns = Math.max(1, project.liveMaxTurns || project.config?.maxTurns || 4)
-    const count = project.liveTurns ?? 0
+    const count = Math.min(maxTurns, Math.max(0, project.liveTurns ?? 0))
     const completed = project.liveStatus === 'completed' || (project.liveStatus === undefined && count >= maxTurns)
     const activelyRunning = !completed && (project.liveStatus === 'queued' || project.liveStatus === 'running')
     const rawPercent = Math.round((count / maxTurns) * 100)
@@ -663,7 +664,7 @@ export function getProjectSummary(project: SidebarProject): ProjectSummaryMeta {
       status: completed ? 'completed' : 'running',
       isFlowing: activelyRunning,
       roles: project.liveRoles?.length ? project.liveRoles : defaultLocalCatalog.roles.slice(0, 3),
-      turnText: completed ? '已完成' : `${count}/${maxTurns}`,
+      turnText: completed ? '已完成' : `${count}/${maxTurns} 轮`,
     }
   }
   return {

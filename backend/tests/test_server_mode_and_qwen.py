@@ -579,7 +579,10 @@ def test_server_mode_multi_user_isolation_persona_preservation_m9_and_restart(tm
             assert "偏好与限制" in seeded_keys
 
             completed = _wait_session(client, session_id, headers_a, "completed")
-            assert len(completed["turns"]) == 2
+            assert completed["progress"]["completedRounds"] == 2
+            assert completed["progress"]["remainingTurns"] == 0
+            assert len(completed["turns"]) >= 4
+            assert completed["turns"][-1]["round"] == 2
             assert all("<think>" not in t["text"] for t in completed["turns"])
 
             # Verify User B cannot access User A's session!

@@ -293,20 +293,31 @@ def _wait_session(
 
 
 def _assert_zod_v1_contract(snapshot: dict[str, Any], max_turns: int) -> None:
-    """Assert strict compatibility with `src/domain/interview.ts` Zod schemas."""
+    """Assert strict compatibility with `src/domain/interview.ts` + `validateInterview.ts` Poker-Round schemas."""
     assert snapshot["schemaVersion"] == "1.0"
     assert snapshot["mode"] == "live"
     assert snapshot["status"] == "completed"
     assert snapshot["stage"] == "done"
     assert snapshot["endReason"] in {"turn_limit", "topics_resolved"}
     assert snapshot["failure"] is None
+    completed_rounds = snapshot["progress"]["completedRounds"]
+    assert 1 <= completed_rounds <= max_turns
+    if snapshot["endReason"] == "turn_limit":
+        assert completed_rounds == max_turns
+    assert snapshot["progress"]["remainingTurns"] == max_turns - completed_rounds
     assert snapshot["progress"]["remainingTurns"] >= 0
-    assert 1 <= len(snapshot["turns"]) <= max_turns
+    assert len(snapshot["turns"]) >= 2
+    assert snapshot["turns"][-1]["progressAfter"] == snapshot["progress"]
+    prev_round = 1
     for idx, turn in enumerate(snapshot["turns"], start=1):
         assert turn["seq"] == idx
         assert turn["id"] == f"turn-{idx}"
+        assert 1 <= turn["round"] <= max_turns
+        assert turn["round"] >= prev_round
+        prev_round = turn["round"]
         assert turn["decision"]["action"] in {"open", "ask", "supplement", "switch_topic"}
-        assert turn["progressAfter"]["remainingTurns"] == max_turns - idx
+        t_comp = turn["progressAfter"]["completedRounds"]
+        assert turn["progressAfter"]["remainingTurns"] == max_turns - t_comp
         assert turn["progressAfter"]["remainingTurns"] >= 0
         assert "<think>" not in turn["text"]
 
@@ -353,7 +364,8 @@ def test_legacy_parity_and_missing_module_graceful_fallback(tmp_path, monkeypatc
         snap = _wait_session(client, created.json()["id"], headers)
         _assert_zod_v1_contract(snap, max_turns=4)
         assert snap["endReason"] == "turn_limit"
-        assert len(snap["turns"]) == 4
+        assert snap["progress"]["completedRounds"] == 4
+        assert len(snap["turns"]) >= 8
         trace = client.get(f"/api/v1/sessions/{snap['id']}/orchestrator", headers=headers).json()
         assert trace["topology"] == "legacy"
 
@@ -394,7 +406,8 @@ def test_legacy_parity_and_missing_module_graceful_fallback(tmp_path, monkeypatc
         assert created.status_code == 202
         snap = _wait_session(client, created.json()["id"], headers)
         _assert_zod_v1_contract(snap, max_turns=2)
-        assert len(snap["turns"]) == 2
+        assert snap["progress"]["completedRounds"] == 2
+        assert len(snap["turns"]) >= 4
         assert client.get(f"/api/v1/sessions/{snap['id']}/result", headers=headers).status_code == 200
 
 
@@ -507,11 +520,17 @@ def test_early_convergence_terminates_before_max_turns(tmp_path, monkeypatch):
     monkeypatch.setenv("ZHIWU_ORCHESTRATOR_ENABLED", "true")
 
     for topo in ("supervisor", "parallel_fanout"):
+        bridge = RoundtableOrchestratorBridge(
+            checkpoint_db_path=tmp_path / f"converge_{topo}_ckpt.sqlite3",
+            enabled=True,
+            topology=topo,
+            early_converge=True,
+        )
         svc = InterviewService(
             _FakeAdapter(converge_cleanly=True),
             server_db_path=tmp_path / f"converge_{topo}.sqlite3",
+            orchestrator_bridge=bridge,
         )
-        svc.orchestrator_bridge.configure(enabled=True, topology=topo)
         with TestClient(create_app(svc)) as client:
             tok = client.post("/api/v1/access-sessions").json()["accessToken"]
             headers = {"Authorization": f"Bearer {tok}"}
@@ -533,7 +552,7 @@ def test_early_convergence_terminates_before_max_turns(tmp_path, monkeypatch):
             snap = _wait_session(client, created.json()["id"], headers)
             _assert_zod_v1_contract(snap, max_turns=8)
             assert snap["endReason"] == "topics_resolved"
-            assert len(snap["turns"]) < 8
+            assert snap["progress"]["completedRounds"] < 8
             assert snap["progress"]["remainingTurns"] > 0
             trace = client.get(f"/api/v1/sessions/{snap['id']}/orchestrator", headers=headers).json()
             assert trace["converged"] is True
@@ -615,7 +634,7 @@ def test_parallel_fanout_concurrent_execution_and_anti_echo_diversity(tmp_path, 
                         "grade": 3,
                         "goal": "同时比较科研入门、就业岗位与院校定位三条路径",
                         "weeklyHours": 10,
-                        "maxTurns": 4,  # 1 opening student turn + 3 simultaneous teachers in 1 wave!
+                        "maxTurns": 2,  # 2 complete rounds × (1 student + 3 simultaneous teachers)
                     },
                     "roleIds": ["stu-default", "T05_research", "T09_career", "T01_positioning"],
                 },
@@ -624,26 +643,26 @@ def test_parallel_fanout_concurrent_execution_and_anti_echo_diversity(tmp_path, 
             snap = _wait_session(client, created.json()["id"], headers)
             elapsed = time.perf_counter() - t0
 
-            _assert_zod_v1_contract(snap, max_turns=4)
-            teacher_turns = [t for t in snap["turns"] if t["roleId"] != "stu-default"]
-            assert len(teacher_turns) == 3
-            assert {t["roleId"] for t in teacher_turns} == {"T05_research", "T09_career", "T01_positioning"}
+            _assert_zod_v1_contract(snap, max_turns=2)
+            round1_teachers = [t for t in snap["turns"] if t["roleId"] != "stu-default" and t["round"] == 1]
+            assert len(round1_teachers) == 3
+            assert [t["roleId"] for t in round1_teachers] == ["T05_research", "T09_career", "T01_positioning"]
 
             # Anti-echo diversity: all 3 simultaneous teachers produced distinct perspectives!
-            assert len({t["text"] for t in teacher_turns}) == 3
+            assert len({t["text"] for t in round1_teachers}) == 3
 
             # True concurrency proof: at least 2 HTTP calls ran simultaneously on the server!
             assert qwen_srv.max_in_flight >= 2, (
                 f"Expected concurrent HTTP fan-out (>=2 in-flight), got max_in_flight={qwen_srv.max_in_flight}"
             )
-            # Sequential time for N calls would be >= N * delay_s; parallel wave completes noticeably faster.
+            # Sequential time for N calls would be >= N * delay_s; parallel waves complete noticeably faster.
             n_http = len(qwen_srv.received_requests)
-            assert n_http >= 3
-            assert elapsed < n_http * delay_s * 0.90 + 0.25
+            assert n_http >= 6
+            assert elapsed < n_http * delay_s * 0.90 + 0.35
 
             trace = client.get(f"/api/v1/sessions/{snap['id']}/orchestrator", headers=headers).json()
             assert trace["topology"] == "parallel_fanout"
-            assert len(trace["parallelBatches"]) == 1
+            assert len(trace["parallelBatches"]) == 2
             assert len(trace["parallelBatches"][0]["roles"]) == 3
             assert trace["parallelBatches"][0]["distinctness"] is not None
 
@@ -675,7 +694,7 @@ def test_sqlite_wal_checkpoint_crash_resume_without_duplicate_turns(tmp_path, mo
                     "grade": 2,
                     "goal": "测试中途推理失败后从 SQLite WAL 检查点断点续跑",
                     "weeklyHours": 8,
-                    "maxTurns": 4,
+                    "maxTurns": 2,
                 },
                 "roleIds": ["stu-default", "T05_research", "T09_career"],
             },
@@ -705,8 +724,9 @@ def test_sqlite_wal_checkpoint_crash_resume_without_duplicate_turns(tmp_path, mo
         )
         assert resumed.status_code == 202
         completed = _wait_session(client, sid, headers, target="completed")
-        _assert_zod_v1_contract(completed, max_turns=4)
-        assert [t["id"] for t in completed["turns"]] == ["turn-1", "turn-2", "turn-3", "turn-4"]
+        _assert_zod_v1_contract(completed, max_turns=2)
+        assert completed["progress"]["completedRounds"] == 2
+        assert [t["id"] for t in completed["turns"]] == [f"turn-{i}" for i in range(1, len(completed["turns"]) + 1)]
         assert completed["turns"][0]["text"] == turn1_text
         assert {t["roleId"] for t in completed["turns"] if t["roleId"] != "stu-default"} == {
             "T05_research",
@@ -804,9 +824,9 @@ def test_hitl_dynamic_interrupt_and_command_resume(tmp_path):
     )
     assert resumed_res.interrupted is False
     assert resumed_res.end_reason == "turn_limit"
-    assert len(record.turns) == 2
-    assert record.turns[0]["id"] == "turn-1"
-    assert record.turns[1]["id"] == "turn-2"
+    assert record.completed_rounds == 2
+    assert len(record.turns) == 6
+    assert [t["id"] for t in record.turns] == [f"turn-{i}" for i in range(1, 7)]
     assert record.turns[1]["roleId"] == "T09_career"
 
 
@@ -944,10 +964,13 @@ def test_parallel_fanout_round2_hitl_resume_does_not_duplicate_student_turn(tmp_
             "grade": 3,
             "goal": "比较两轮并行讨论中的科研与就业路径",
             "weeklyHours": 10,
-            "maxTurns": 6,  # Wave 1: turn 1 (stu) + turns 2,3 (2 teachers); Wave 2: turn 4 (stu) + turns 5,6
+            "maxTurns": 2,  # 2 complete rounds: Round 1 (turn 1 stu + turns 2,3 teachers), Round 2 (turn 4 stu + turns 5,6)
         },
         roles=roles,
-        progress={"currentTopic": "明确诉求", "coveredTopics": [], "openQuestions": [], "remainingTurns": 6},
+        progress={
+            "currentTopic": "明确诉求", "coveredTopics": [], "openQuestions": [],
+            "remainingTurns": 2, "currentRound": 0, "completedRounds": 0,
+        },
     )
     record.engine_session = adapter.new_session(_opening(record.config), ["T05_research", "T09_career"])
 
@@ -1021,10 +1044,13 @@ def test_swarm_hitl_resume_does_not_duplicate_student_turn(tmp_path):
             "grade": 3,
             "goal": "Swarm 交接人工确认测试",
             "weeklyHours": 8,
-            "maxTurns": 3,
+            "maxTurns": 2,
         },
         roles=roles,
-        progress={"currentTopic": "明确诉求", "coveredTopics": [], "openQuestions": [], "remainingTurns": 3},
+        progress={
+            "currentTopic": "明确诉求", "coveredTopics": [], "openQuestions": [],
+            "remainingTurns": 2, "currentRound": 0, "completedRounds": 0,
+        },
     )
     record.engine_session = adapter.new_session(_opening(record.config), ["T05_research", "T09_career"])
 
@@ -1061,7 +1087,9 @@ def test_swarm_hitl_resume_does_not_duplicate_student_turn(tmp_path):
         dynamic_hitl_gate=swarm_gate,
     )
     assert resumed.interrupted is False
-    assert len(record.turns) == 3
+    assert record.completed_rounds == 2
+    assert len(record.turns) == 6
     role_ids = [t["roleId"] for t in record.turns]
-    assert role_ids == ["stu-default", "T09_career", "T05_research"]
-    assert [t["id"] for t in record.turns] == ["turn-1", "turn-2", "turn-3"]
+    assert role_ids[:3] == ["stu-default", "T09_career", "T05_research"]
+    assert all(not (a == "stu-default" and b == "stu-default") for a, b in zip(role_ids, role_ids[1:]))
+    assert [t["id"] for t in record.turns] == [f"turn-{i}" for i in range(1, 7)]

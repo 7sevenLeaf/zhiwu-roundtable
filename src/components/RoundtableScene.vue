@@ -1444,7 +1444,9 @@ onUnmounted(() => {
         >
           <span class="rt-bubble-head">
             <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
-            <span class="rt-bubble-seq">第 {{ speechBubble.seq }} 轮</span>
+            <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
+              第 {{ speechBubble.round ?? speechBubble.seq }} 轮<template v-if="speechBubble.isSupplement"> · 补充信息</template>
+            </span>
           </span>
           <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
           <span class="rt-bubble-tail" aria-hidden="true" />

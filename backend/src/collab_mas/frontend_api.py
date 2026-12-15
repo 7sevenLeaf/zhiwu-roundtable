@@ -97,6 +97,12 @@ class ResumeModel(BaseModel):
     expectedVersion: int = Field(ge=1)
 
 
+class SupplementModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, max_length=1000)
+
+
 class RegisterUserModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -312,7 +318,7 @@ class RoundtableAdapter:
         )
         user = (
             f"学生背景：{config['major']}，{_grade_text(config['grade'])}，每周可用{config['weeklyHours']:g}小时。\n"
-            f"核心困惑：{config['goal']}\n上一位教师发言：{previous[-360:]}\n"
+            f"核心困惑：{config['goal']}\n上一轮各位导师发言摘要：\n{previous[:900]}\n"
             "请围绕如何落实建议或比较不同路径，提出下一句追问："
         )
         raw, _ = self.engine.generate(system, user, max_new_tokens=70)
@@ -468,6 +474,9 @@ class InterviewRecord:
     orchestrator_enabled: bool | None = None
     orchestrator_topology: str | None = None
     orchestrator_trace: dict[str, Any] | None = None
+    current_round: int = 0
+    completed_rounds: int = 0
+    pending_supplements: list[str] = field(default_factory=list)
     engine_session: Any = field(default=None, repr=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
 
@@ -499,7 +508,11 @@ class InterviewRecord:
             "evidence": list(self.evidence.values()),
             "result": self.result,
             "lastStudent": self.last_student,
+            "currentRound": self.current_round,
+            "completedRounds": self.completed_rounds,
         }
+        if self.pending_supplements:
+            data["pendingSupplements"] = list(self.pending_supplements)
         if self.owner_id:
             data["ownerId"] = self.owner_id
         if self.user_id:
@@ -517,11 +530,31 @@ class InterviewRecord:
     @classmethod
     def restore(cls, data: dict[str, Any]) -> "InterviewRecord":
         snap = data["snapshot"]
+        progress = snap.get("progress") or {}
+        turns = snap.get("turns") or []
+        restored_completed = int(
+            data.get("completedRounds", progress.get("completedRounds", 0)) or 0
+        )
+        restored_current = int(
+            data.get(
+                "currentRound",
+                progress.get(
+                    "currentRound",
+                    max((int(t.get("round") or 0) for t in turns), default=0),
+                ),
+            )
+            or 0
+        )
+        restored_pending = [
+            str(item).strip()
+            for item in (data.get("pendingSupplements") or [])
+            if str(item).strip()
+        ]
         return cls(
             id=snap["id"], access_id=data["accessId"], case_id=data.get("caseId"),
             config=snap["config"], roles=snap["roles"], status=snap["status"],
-            version=snap["version"], stage=snap["stage"], progress=snap["progress"],
-            turns=snap["turns"], end_reason=snap["endReason"], failure=snap["failure"],
+            version=snap["version"], stage=snap["stage"], progress=progress,
+            turns=turns, end_reason=snap["endReason"], failure=snap["failure"],
             evidence={item["id"]: item for item in data.get("evidence", [])},
             result=data.get("result"), last_student=data.get("lastStudent", ""),
             owner_id=data.get("ownerId"), user_id=data.get("userId"),
@@ -529,6 +562,9 @@ class InterviewRecord:
             orchestrator_enabled=data.get("orchestratorEnabled"),
             orchestrator_topology=data.get("orchestratorTopology"),
             orchestrator_trace=data.get("orchestratorTrace"),
+            current_round=restored_current,
+            completed_rounds=restored_completed,
+            pending_supplements=restored_pending,
         )
 
 
@@ -974,6 +1010,7 @@ class InterviewService:
                 progress={
                     "currentTopic": "明确诉求", "coveredTopics": [],
                     "openQuestions": [], "remainingTurns": config["maxTurns"],
+                    "currentRound": 0, "completedRounds": 0,
                 },
                 orchestrator_enabled=body.orchestratorEnabled,
                 orchestrator_topology=body.orchestratorTopology,
@@ -1000,6 +1037,23 @@ class InterviewService:
             self._save_record_locked(record)
         self.executor.submit(self._run, session_id)
         return record, True
+
+    def add_supplement(self, record: InterviewRecord, text: str) -> dict[str, Any]:
+        cleaned = text.strip()
+        if not cleaned:
+            raise HTTPException(422, "补充信息不能为空。")
+        with record._lock:
+            if record.status not in {"queued", "running"}:
+                raise HTTPException(409, "当前访谈已结束，无法在轮中补充信息。")
+            record.pending_supplements.append(cleaned)
+            record.version += 1
+            self._save_record_locked(record)
+            return {
+                "accepted": True,
+                "sessionId": record.id,
+                "round": record.current_round or 1,
+                "pendingSupplements": len(record.pending_supplements),
+            }
 
     def resume(self, record: InterviewRecord, expected_version: int) -> InterviewRecord:
         with record._lock:
@@ -1047,20 +1101,43 @@ class InterviewService:
         decision: dict[str, Any],
         topic: str,
         state_changes: list[dict] | None = None,
+        *,
+        round_num: int | None = None,
+        is_supplement: bool = False,
     ) -> None:
         seq = len(record.turns) + 1
         turn_id = f"turn-{seq}"
         session = self._session(record)
         open_questions = list(dict.fromkeys(session.board.get("open", [])))[:3]
+        max_rounds = int(record.config["maxTurns"])
+        if round_num is not None and round_num >= 1:
+            active_round = min(max_rounds, int(round_num))
+        elif record.current_round >= 1:
+            active_round = min(max_rounds, int(record.current_round))
+        else:
+            active_round = min(max_rounds, max(1, int(record.completed_rounds) + 1))
+        record.current_round = active_round
+        completed_rounds = max(0, min(max_rounds, int(record.completed_rounds)))
+        remaining_rounds = max(0, max_rounds - completed_rounds)
         progress = {
             "currentTopic": topic,
-            "coveredTopics": list(dict.fromkeys([*record.progress["coveredTopics"], topic])),
+            "coveredTopics": list(dict.fromkeys([*record.progress.get("coveredTopics", []), topic])),
             "openQuestions": open_questions,
-            "remainingTurns": record.config["maxTurns"] - seq,
+            "remainingTurns": remaining_rounds,
+            "currentRound": active_round,
+            "completedRounds": completed_rounds,
         }
         turn = {
-            "id": turn_id, "seq": seq, "roleId": role["id"], "topic": topic, "text": text,
-            "decision": decision, "progressAfter": progress, "stateChanges": state_changes or [],
+            "id": turn_id,
+            "seq": seq,
+            "roleId": role["id"],
+            "round": active_round,
+            "isSupplement": bool(is_supplement),
+            "topic": topic,
+            "text": text,
+            "decision": decision,
+            "progressAfter": copy.deepcopy(progress),
+            "stateChanges": state_changes or [],
         }
         record.turns.append(turn)
         record.progress = progress
@@ -1082,6 +1159,23 @@ class InterviewService:
                 )
             except Exception:
                 logger.exception("同步学生话轮到服务端 StudentTwin 失败：%s", record.id)
+
+    def _complete_round(self, record: InterviewRecord, round_num: int) -> None:
+        """Finalize Round `round_num` ONLY when its teacher pass ends with zero pending supplements."""
+        max_rounds = int(record.config["maxTurns"])
+        done_round = max(record.completed_rounds, min(max_rounds, int(round_num)))
+        record.current_round = done_round
+        record.completed_rounds = done_round
+        record.progress = {
+            **record.progress,
+            "currentRound": done_round,
+            "completedRounds": done_round,
+            "remainingTurns": max(0, max_rounds - done_round),
+        }
+        if record.turns:
+            record.turns[-1]["progressAfter"] = copy.deepcopy(record.progress)
+        record.version += 1
+        self._save_record_locked(record)
 
     def _should_use_orchestrator(self, record: InterviewRecord) -> bool:
         if not self.orchestrator_bridge.is_available():
@@ -1116,6 +1210,7 @@ class InterviewService:
                     opening_cb=_opening,
                     grade_text_cb=_grade_text,
                     record_lock=record._lock,
+                    complete_round_cb=self._complete_round,
                     topology_override=record.orchestrator_topology,
                 )
                 with record._lock:
@@ -1123,69 +1218,7 @@ class InterviewService:
                     self._save_record_locked(record)
                 end_reason = run_res.end_reason or "turn_limit"
             else:
-                while True:
-                    with record._lock:
-                        if len(record.turns) >= record.config["maxTurns"]:
-                            break
-                        seq = len(record.turns) + 1
-                        teachers_in_room = [r for r in record.roles if r["type"] == "teacher"]
-                        spoken_teachers = {
-                            t["roleId"] for t in record.turns if t["roleId"] != record.roles[0]["id"]
-                        }
-                        if len(teachers_in_room) >= 3:
-                            all_teachers_spoke = len(spoken_teachers) >= len(teachers_in_room)
-                            student_turn = seq == 1 or (
-                                all_teachers_spoke
-                                and record.turns[-1]["roleId"] != record.roles[0]["id"]
-                                and (record.config["maxTurns"] - len(record.turns)) >= 2
-                            )
-                        else:
-                            student_turn = seq == 1 or (seq % 2 == 1 and seq < record.config["maxTurns"])
-                        role = record.roles[0] if student_turn else self._choose_teacher(record)
-                        previous = next((turn["text"] for turn in reversed(record.turns)
-                                         if turn["roleId"] != record.roles[0]["id"]), "")
-                        session = self._session(record)
-                        config_copy = copy.deepcopy(record.config)
-                        last_student = record.last_student
-                        speaker_idx = len(record.turns) % 2
-                    if student_turn:
-                        text = _opening(config_copy) if seq == 1 else self.adapter.student_followup(
-                            session, config_copy, previous,
-                        )
-                        with record._lock:
-                            self.adapter.accept_student(self._session(record), text)
-                            record.last_student = text
-                            decision = {
-                                "action": "open" if seq == 1 else "ask",
-                                "reason": "主智能体安排学生先建立真实背景与讨论基准。" if seq == 1
-                                else "主智能体根据教师上一轮建议，安排学生追问可执行细节。",
-                                "evidenceIds": [],
-                            }
-                            changes = []
-                            if seq == 1:
-                                changes = [{
-                                    "roleId": role["id"], "field": "专业与年级", "before": None,
-                                    "after": f"{record.config['major']} · {_grade_text(record.config['grade'])}",
-                                    "basisTurnId": f"turn-{seq}", "evidenceIds": [], "confidence": 1.0,
-                                }]
-                            self._append_turn(record, role, text, decision, "明确诉求" if seq == 1 else "学生追问", changes)
-                    else:
-                        reply, used = self.adapter.speak(
-                            session, role["id"], last_student,
-                            speaker_idx=speaker_idx,
-                        )
-                        evidence_ids = []
-                        with record._lock:
-                            for item in used:
-                                public = _evidence_public(item)
-                                record.evidence[public["id"]] = public
-                                evidence_ids.append(public["id"])
-                            decision = {
-                                "action": "supplement",
-                                "reason": f"主智能体按当前问题相关度与未发言优先原则调度{role['name']}；Supervisor 已校验角色边界与发言归属。",
-                                "evidenceIds": evidence_ids,
-                            }
-                            self._append_turn(record, role, reply["text"], decision, role["expertise"])
+                self._run_legacy_poker_rounds(record)
             with record._lock:
                 record.stage = "finalize"
                 record.version += 1
@@ -1203,6 +1236,209 @@ class InterviewService:
                 }
                 record.version += 1
                 self._save_record_locked(record)
+
+    def _run_legacy_poker_rounds(self, record: InterviewRecord) -> None:
+        """Legacy execution path implementing exact Poker-Round & Mid-Round Supplement semantics."""
+        student_role = record.roles[0]
+        teachers = [r for r in record.roles if r["type"] == "teacher"]
+        teacher_by_id = {r["id"]: r for r in teachers}
+        max_rounds = int(record.config["maxTurns"])
+
+        def _drain_supplements_in_round(round_num: int) -> bool:
+            with record._lock:
+                if not record.pending_supplements:
+                    return False
+                pending = list(record.pending_supplements)
+                record.pending_supplements.clear()
+                sup_text = "\n".join(s.strip() for s in pending if s and s.strip())
+                if not sup_text:
+                    return False
+                session = self._session(record)
+                self.adapter.accept_student(session, sup_text)
+                record.last_student = sup_text
+                decision = {
+                    "action": "supplement",
+                    "reason": (
+                        f"学生在第 {round_num} 轮中补充了新信息（不增加轮数），"
+                        "导师团将从第一位重新评估并依次发言。"
+                    ),
+                    "evidenceIds": [],
+                }
+                self._append_turn(
+                    record,
+                    student_role,
+                    sup_text,
+                    decision,
+                    "补充信息",
+                    [],
+                    round_num=round_num,
+                    is_supplement=True,
+                )
+                return True
+
+        while True:
+            with record._lock:
+                if record.completed_rounds >= max_rounds:
+                    break
+                cur_round = record.completed_rounds + 1
+                round_has_student = any(
+                    t["roleId"] == student_role["id"] and int(t.get("round") or 0) == cur_round
+                    for t in record.turns
+                )
+                record.current_round = cur_round
+                config_copy = copy.deepcopy(record.config)
+                session = self._session(record)
+                prev_teachers = [
+                    t
+                    for t in record.turns
+                    if t["roleId"] != student_role["id"] and int(t.get("round") or 0) == (cur_round - 1)
+                ]
+                if not prev_teachers:
+                    prev_teachers = [t for t in record.turns if t["roleId"] != student_role["id"]][-len(teachers):]
+                previous_summary = "\n".join(
+                    f"【{teacher_by_id.get(t['roleId'], {}).get('name', t['roleId'])}】"
+                    f"{str(t.get('text') or '').strip()[:150]}"
+                    for t in prev_teachers
+                )
+                seq_next = len(record.turns) + 1
+
+            # 1. Start Round `cur_round` with Student's question (idempotent on crash-recovery resume).
+            if not round_has_student:
+                text = (
+                    _opening(config_copy)
+                    if (cur_round == 1 and seq_next == 1)
+                    else self.adapter.student_followup(session, config_copy, previous_summary)
+                )
+                with record._lock:
+                    self.adapter.accept_student(self._session(record), text)
+                    record.last_student = text
+                    record.current_round = cur_round
+                    decision = {
+                        "action": "open" if cur_round == 1 else "ask",
+                        "reason": (
+                            "主智能体开启第 1 轮：安排学生先建立真实背景与讨论基准。"
+                            if cur_round == 1
+                            else f"主智能体开启第 {cur_round} 轮：根据第 {cur_round - 1} 轮全部导师建议安排学生追问可执行细节。"
+                        ),
+                        "evidenceIds": [],
+                    }
+                    changes = []
+                    if cur_round == 1 and seq_next == 1:
+                        changes = [{
+                            "roleId": student_role["id"], "field": "专业与年级", "before": None,
+                            "after": f"{record.config['major']} · {_grade_text(record.config['grade'])}",
+                            "basisTurnId": f"turn-{seq_next}", "evidenceIds": [], "confidence": 1.0,
+                        }]
+                    self._append_turn(
+                        record,
+                        student_role,
+                        text,
+                        decision,
+                        "明确诉求" if cur_round == 1 else "学生追问",
+                        changes,
+                        round_num=cur_round,
+                        is_supplement=False,
+                    )
+
+            # 2. Inner pass loop: re-sweep clockwise from Teacher #1 whenever a mid-round supplement arrives!
+            pass_idx = 0
+            while True:
+                _drain_supplements_in_round(cur_round)
+                pass_idx += 1
+                with record._lock:
+                    turns_copy = list(record.turns)
+                    last_stu_seq = 0
+                    last_stu_text = record.last_student or record.config["goal"]
+                    last_stu_is_sup = False
+                    for t in reversed(turns_copy):
+                        if t["roleId"] == student_role["id"]:
+                            last_stu_seq = int(t["seq"])
+                            last_stu_text = str(t["text"])
+                            last_stu_is_sup = bool(t.get("isSupplement", False))
+                            break
+                    already_spoke = {
+                        t["roleId"]
+                        for t in turns_copy
+                        if int(t["seq"]) > last_stu_seq and t["roleId"] != student_role["id"]
+                    }
+                    last_teacher = next(
+                        (t["roleId"] for t in reversed(turns_copy) if t["roleId"] != student_role["id"]),
+                        "",
+                    )
+                    round_stu_msgs = [
+                        str(t["text"])
+                        for t in turns_copy
+                        if t["roleId"] == student_role["id"] and int(t.get("round") or 1) == cur_round
+                    ]
+                    gate_message = (
+                        "\n【学生本轮补充】".join(round_stu_msgs)
+                        if len(round_stu_msgs) > 1
+                        else last_stu_text
+                    )
+
+                gate = RoundtableOrchestratorBridge._evaluate_speaker_gate(
+                    teachers=teachers,
+                    turns=turns_copy,
+                    student_id=student_role["id"],
+                    message=gate_message,
+                    adapter=self.adapter,
+                    last_teacher_id=last_teacher,
+                    wave_index=pass_idx,
+                    round_num=cur_round,
+                    pass_index=pass_idx,
+                    is_supplement=last_stu_is_sup,
+                )
+                decisions_by_id = {d["roleId"]: d for d in gate["decisions"]}
+                queue = [rid for rid in gate["speakers"] if rid not in already_spoke]
+
+                interrupted_by_supplement = False
+                for tid in queue:
+                    with record._lock:
+                        if record.pending_supplements:
+                            interrupted_by_supplement = True
+                            break
+                        session = self._session(record)
+                        last_student = record.last_student or record.config["goal"]
+                        speaker_idx = len(record.turns) % 2
+                    role = teacher_by_id[tid]
+                    reply, used = self.adapter.speak(session, tid, last_student, speaker_idx=speaker_idx)
+                    evidence_ids = []
+                    with record._lock:
+                        for item in used:
+                            public = _evidence_public(item)
+                            record.evidence[public["id"]] = public
+                            evidence_ids.append(public["id"])
+                        gate_why = (decisions_by_id.get(tid) or {}).get("reason") or "与当前话题相关"
+                        decision = {
+                            "action": "switch_topic" if (gate.get("emotionEscalated") and tid == "T10_wellbeing") else "supplement",
+                            "reason": (
+                                f"发言评估通过：{gate_why}；主智能体按顺时针座次调度{role['name']}；"
+                                "Supervisor 已校验角色边界与发言归属。"
+                            ),
+                            "evidenceIds": evidence_ids,
+                        }
+                        self._append_turn(
+                            record,
+                            role,
+                            reply["text"],
+                            decision,
+                            role["expertise"],
+                            None,
+                            round_num=cur_round,
+                            is_supplement=False,
+                        )
+                        if record.pending_supplements:
+                            interrupted_by_supplement = True
+                            break
+
+                if interrupted_by_supplement:
+                    continue
+
+                with record._lock:
+                    if record.pending_supplements:
+                        continue
+                    self._complete_round(record, cur_round)
+                    break
 
     def _finalize(self, record: InterviewRecord, *, end_reason: str = "turn_limit") -> None:
         student_id = record.roles[0]["id"]
@@ -1600,6 +1836,18 @@ def create_app(
                 "steps": len(record.turns),
                 "routingLog": [],
             }
+
+    @app.post("/api/v1/sessions/{session_id}/supplement", status_code=202)
+    def supplement_session(
+        session_id: str,
+        body: SupplementModel,
+        authorization: str = Header(default="", alias="Authorization"),
+    ):
+        owner_id = service.access_id(authorization)
+        with service.lock:
+            record = service.owned(session_id, owner_id)
+        payload = service.add_supplement(record, body.text)
+        return JSONResponse(payload, status_code=202)
 
     @app.post("/api/v1/sessions/{session_id}/resume", status_code=202)
     def resume_session(session_id: str, body: ResumeModel, authorization: str = Header(default="", alias="Authorization")):

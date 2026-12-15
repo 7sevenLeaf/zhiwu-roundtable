@@ -34,6 +34,14 @@ const errorSchema = z.object({
   error: z.object({ message: z.string(), fieldErrors: z.record(z.string(), z.string()).optional() }),
 })
 const accessSchema = z.object({ accessToken: z.string().min(1) })
+const supplementResponseSchema = z.object({
+  accepted: z.boolean(),
+  sessionId: z.string().min(1),
+  round: z.int().positive(),
+  pendingSupplements: z.int().nonnegative(),
+})
+
+export type LiveSupplementResult = z.infer<typeof supplementResponseSchema>
 
 function configuredBase() {
   return normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL ?? '')
@@ -288,6 +296,18 @@ export async function resumeLive(id: string, expectedVersion: number) {
     if (error instanceof LiveError && error.status === 409) return getLiveSnapshot(id)
     throw error
   }
+}
+
+export async function submitLiveSupplement(id: string, text: string): Promise<LiveSupplementResult> {
+  const clean = text.trim()
+  if (!clean) throw new LiveError('请输入要补充的信息。', 400)
+  const response = await authorized(sessionPath(id) + '/supplement', 'POST', { text: clean })
+  const parsed = supplementResponseSchema.safeParse(response)
+  if (!parsed.success) throw new ContractError('轮中补充响应的字段与契约不符。')
+  for (const key of snapshotEtagCache.keys()) {
+    if (key.endsWith(`::${id}`)) snapshotEtagCache.delete(key)
+  }
+  return parsed.data
 }
 
 export async function getLiveResult(snapshot: SessionSnapshot) {

@@ -9,10 +9,10 @@ import HighlightText from '../../components/HighlightText.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
-import type { Evidence, RoleSnapshot } from '../../domain/interview'
+import type { Evidence, RoleSnapshot, Turn } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { headerState, setHeaderContextToggle } from '../../services/headerState'
-import { getLiveEvidence } from '../../services/live'
+import { getLiveEvidence, LiveError, liveMessage, submitLiveSupplement } from '../../services/live'
 import { recordLastRoundtable } from '../../services/onboarding'
 import { online } from '../../services/platform'
 import {
@@ -84,6 +84,10 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const selectedTurn = ref<string>()
 const showContext = ref(false)
 const followUpInput = ref('')
+const supplementInput = ref('')
+const supplementSubmitting = ref(false)
+const supplementNotice = ref('')
+const supplementError = ref(false)
 const playing = ref(false)
 const fullLogOpen = ref(false)
 const transcriptView = ref<'chat' | 'lanes'>('chat')
@@ -93,10 +97,26 @@ const transcriptFilterRoleId = ref<string | null>(null)
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
 
 let timer: number | undefined
+let supplementNoticeTimer: number | undefined
 let swipeStartY = 0
+
+function turnRoundNum(turn: Pick<Turn, 'round' | 'seq'>) {
+  return turn.round ?? turn.seq
+}
+
+function clearSupplementNoticeTimer() {
+  if (supplementNoticeTimer !== undefined) {
+    window.clearTimeout(supplementNoticeTimer)
+    supplementNoticeTimer = undefined
+  }
+}
 
 const roleEditing = computed(() => props.mode === 'local' && localSim.value?.frame === 0 && !playing.value)
 const selectedRoleIds = computed(() => sceneRoles.value.map((role) => role.id))
+
+const canSubmitLiveSupplement = computed(() =>
+  props.mode === 'live' && ['queued', 'running'].includes(snapshot.value?.status ?? ''),
+)
 
 const waitingForLive = computed(() =>
   props.mode === 'live' && Boolean(snapshot.value) &&
@@ -104,10 +124,17 @@ const waitingForLive = computed(() =>
 )
 
 const liveStatus = computed(() => {
-  if (snapshot.value?.status === 'queued') return '正在排队'
-  if (snapshot.value?.status === 'running') return '正在推演下一轮…'
-  if (snapshot.value?.status === 'failed') return '本次生成中断，可点击重试继续'
-  if (snapshot.value?.status === 'completed') return '已完成'
+  const snap = snapshot.value
+  if (snap?.status === 'queued') return '正在排队…'
+  if (snap?.status === 'running') {
+    if (snap.progress.completedRounds !== undefined) {
+      const currentRound = Math.min(snap.config.maxTurns, Math.max(1, snap.progress.currentRound || 1))
+      return `第 ${currentRound} / ${snap.config.maxTurns} 轮讨论中…`
+    }
+    return '正在推演下一轮…'
+  }
+  if (snap?.status === 'failed') return '本次生成中断，可点击重试继续'
+  if (snap?.status === 'completed') return '已完成'
   return ''
 })
 
@@ -115,14 +142,15 @@ const projectTitle = computed(() => {
   return findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '圆桌对话'
 })
 
-// Pick which teacher should show the floating MetaballLoader above their head
+// Pick which teacher should show the floating MetaballLoader above their head (clockwise seat order)
 const thinkingRoleId = computed<string | undefined>(() => {
   if (completed.value) return undefined
   if (!waitingForLive.value && !playing.value) return undefined
   const teachers = teacherRoles.value
   if (!teachers.length) return undefined
   const lastId = latestTurn.value?.roleId
-  const nextTeacher = teachers.find((t) => t.id !== lastId) ?? teachers[0]
+  const lastIdx = teachers.findIndex((t) => t.id === lastId)
+  const nextTeacher = lastIdx >= 0 ? teachers[(lastIdx + 1) % teachers.length] : teachers[0]
   return nextTeacher?.id
 })
 
@@ -136,6 +164,8 @@ const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
     roleName: speaker?.name ?? '参与者',
     text: turn.text,
     seq: turn.seq,
+    round: turn.round,
+    isSupplement: turn.isSupplement,
     turnId: turn.id,
   }
 })
@@ -151,12 +181,17 @@ const inspectedRoleTurns = computed(() => {
 
 const inspectedRoleChanges = computed(() => {
   if (!inspectedRoleId.value) return []
-  const changes: { seq: number; field: string; after: string }[] = []
+  const changes: { round: number; isSupplement: boolean; field: string; after: string }[] = []
   for (const turn of snapshot.value?.turns ?? []) {
     for (const sc of turn.stateChanges ?? []) {
       if (sc.roleId === inspectedRoleId.value) {
         const afterText = typeof sc.after === 'string' ? sc.after : JSON.stringify(sc.after)
-        changes.push({ seq: turn.seq, field: sc.field, after: afterText })
+        changes.push({
+          round: turnRoundNum(turn),
+          isSupplement: Boolean(turn.isSupplement),
+          field: sc.field,
+          after: afterText,
+        })
       }
     }
   }
@@ -269,8 +304,21 @@ function syncHeaderAndStage() {
   const snap = snapshot.value
   if (snap && snap.config.maxTurns > 0) {
     headerState.showProgress = true
-    headerState.progressPercent = Math.min(100, Math.round((snap.turns.length / snap.config.maxTurns) * 100))
-    headerState.progressText = `${snap.turns.length} / ${snap.config.maxTurns} 轮`
+    if (snap.progress.completedRounds !== undefined) {
+      headerState.progressPercent = Math.min(
+        100,
+        Math.round((snap.progress.completedRounds / snap.config.maxTurns) * 100),
+      )
+      if (snap.status === 'completed') {
+        headerState.progressText = `${snap.progress.completedRounds} / ${snap.config.maxTurns} 轮`
+      } else {
+        const currentRound = Math.min(snap.config.maxTurns, Math.max(1, snap.progress.currentRound || 1))
+        headerState.progressText = `第 ${currentRound} / ${snap.config.maxTurns} 轮`
+      }
+    } else {
+      headerState.progressPercent = Math.min(100, Math.round((snap.turns.length / snap.config.maxTurns) * 100))
+      headerState.progressText = `${snap.turns.length} / ${snap.config.maxTurns} 轮`
+    }
     setHeaderContextToggle(toggleContext, showContext.value)
   } else {
     headerState.showProgress = false
@@ -437,6 +485,37 @@ function sendFollowUp() {
   followUpInput.value = ''
 }
 
+async function sendLiveSupplement() {
+  if (!canSubmitLiveSupplement.value || supplementSubmitting.value) return
+  const text = supplementInput.value.trim()
+  if (!text) return
+  if (!online.value) {
+    supplementError.value = true
+    supplementNotice.value = '当前处于离线状态，联网后可补充信息。'
+    return
+  }
+  supplementSubmitting.value = true
+  supplementError.value = false
+  clearSupplementNoticeTimer()
+  try {
+    const res = await submitLiveSupplement(props.id, text)
+    supplementInput.value = ''
+    supplementNotice.value = `已补充信息至第 ${res.round} 轮，导师将从第一位重新评估…`
+    live.refresh()
+    supplementNoticeTimer = window.setTimeout(() => {
+      supplementNotice.value = ''
+    }, 6000)
+  } catch (error) {
+    supplementError.value = true
+    supplementNotice.value = liveMessage(error)
+    if (error instanceof LiveError && error.status === 409) {
+      live.refresh()
+    }
+  } finally {
+    supplementSubmitting.value = false
+  }
+}
+
 function toggleDetails(turnId: string) {
   pause()
   selectedTurn.value = selectedTurn.value === turnId ? undefined : turnId
@@ -507,6 +586,13 @@ watch(
   { immediate: true, flush: 'post' },
 )
 
+watch([() => props.id, () => props.mode], () => {
+  supplementInput.value = ''
+  supplementNotice.value = ''
+  supplementError.value = false
+  clearSupplementNoticeTimer()
+})
+
 watch([playing, () => props.mode, () => props.id], ([isPlaying, mode, id]) => {
   setActivePlayingProject(isPlaying ? `${mode}:${id}` : null)
 }, { immediate: true })
@@ -517,6 +603,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   pause()
+  clearSupplementNoticeTimer()
   setActivePlayingProject(null)
   setHeaderContextToggle(undefined)
   document.removeEventListener('visibilitychange', pauseWhenHidden)
@@ -598,7 +685,9 @@ onUnmounted(() => {
               <p class="role-boundary-text">{{ inspectedRole.knowledgeBoundary }}</p>
               <ul v-if="inspectedRoleChanges.length" class="role-change-list">
                 <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item">
-                  <span class="role-change-seq">第 {{ sc.seq }} 轮</span>
+                  <span class="role-change-seq">
+                    第 {{ sc.round }} 轮<template v-if="sc.isSupplement"> · 补充</template>
+                  </span>
                   <span>{{ sc.field }}：{{ sc.after }}</span>
                 </li>
               </ul>
@@ -616,7 +705,9 @@ onUnmounted(() => {
                 >
                   <div class="role-turn-head">
                     <span class="role-turn-topic">{{ turn.topic }}</span>
-                    <span class="role-turn-seq">第 {{ turn.seq }} 轮</span>
+                    <span class="role-turn-seq" :class="{ 'is-supplement': turn.isSupplement }">
+                      第 {{ turnRoundNum(turn) }} 轮<template v-if="turn.isSupplement"> · 补充信息</template>
+                    </span>
                   </div>
                   <p class="role-turn-text"><HighlightText :text="turn.text" /></p>
                   <EvidenceLinks
@@ -722,15 +813,37 @@ onUnmounted(() => {
           </template>
         </div>
 
+        <div v-else-if="canSubmitLiveSupplement" class="meeting-live-dock">
+          <LiquidComposer
+            v-model="supplementInput"
+            placeholder="轮中补充信息（不加轮数，导师将从第一位重新评估）…"
+            submit-aria-label="发送轮中补充信息"
+            :disabled="supplementSubmitting || !online"
+            :rows="2"
+            @submit="sendLiveSupplement"
+          >
+            <template #left>
+              <span class="ppc-glass-chip meeting-live-chip" role="status">
+                <MetaballLoader v-if="waitingForLive" :size="18" :speed="1.2" />
+                <span>{{ waitingForLive ? liveStatus : '联网后继续同步' }}</span>
+              </span>
+            </template>
+          </LiquidComposer>
+          <p
+            v-if="supplementNotice"
+            class="meeting-supplement-notice"
+            :class="{ 'is-error': supplementError }"
+            role="status"
+          >
+            {{ supplementNotice }}
+          </p>
+        </div>
+
         <div v-else class="meeting-dock-actions">
           <RouterLink v-if="completed" class="btn btn-primary meeting-primary-btn" :to="{ name: 'result', params: { mode, id } }">
             <span>查看访谈结果</span>
             <AppIcon :icon="ArrowRight" />
           </RouterLink>
-          <div v-else-if="waitingForLive" class="meeting-live-status">
-            <MetaballLoader :size="28" :speed="1.2" />
-            <span>{{ liveStatus }}</span>
-          </div>
           <span v-else class="accent-value" role="status">{{ liveStatus }}</span>
         </div>
       </div>
@@ -834,7 +947,10 @@ onUnmounted(() => {
                 :key="`vrow-${turn.id}`"
                 class="swimlane-vrow"
               >
-                <div class="swimlane-vseq">#{{ turn.seq }}</div>
+                <div class="swimlane-vseq" :class="{ 'is-supplement': turn.isSupplement }">
+                  <span>第{{ turnRoundNum(turn) }}轮</span>
+                  <span v-if="turn.isSupplement" class="swimlane-vsupp">补充</span>
+                </div>
                 <div
                   v-for="role in sceneRoles"
                   :key="`vcell-${turn.id}-${role.id}`"
@@ -894,7 +1010,9 @@ onUnmounted(() => {
                 <div :id="`heading-${turn.id}`" class="transcript-bubble-head" tabindex="-1">
                   <span class="transcript-speaker">{{ roles.get(turn.roleId)?.name ?? '参与者' }}</span>
                   <div class="transcript-head-right">
-                    <span class="transcript-seq">第 {{ turn.seq }} 轮</span>
+                    <span class="transcript-seq" :class="{ 'is-supplement': turn.isSupplement }">
+                      第 {{ turnRoundNum(turn) }} 轮<template v-if="turn.isSupplement"> · 补充信息</template>
+                    </span>
                     <button
                       type="button"
                       class="transcript-detail-btn"

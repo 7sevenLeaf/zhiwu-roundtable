@@ -19,11 +19,22 @@ export const roleSchema = z.object({
 })
 
 const progressSchema = z.object({
-  currentTopic: text.nullable(), coveredTopics: texts, openQuestions: texts, remainingTurns: z.int().nonnegative(),
+  currentTopic: text.nullable(),
+  coveredTopics: texts,
+  openQuestions: texts,
+  remainingTurns: z.int().nonnegative(),
+  currentRound: z.int().nonnegative().optional(),
+  completedRounds: z.int().nonnegative().optional(),
 })
 
 const turnSchema = z.object({
-  id, seq: version, roleId: id, topic: text, text,
+  id,
+  seq: version,
+  roleId: id,
+  round: z.int().positive().optional(),
+  isSupplement: z.boolean().optional(),
+  topic: text,
+  text,
   decision: z.object({
     action: z.enum(['open', 'ask', 'supplement', 'switch_topic']), reason: text, evidenceIds: ids,
   }),

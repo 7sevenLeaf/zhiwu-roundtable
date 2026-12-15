@@ -173,15 +173,19 @@ def test_four_sessions_execute_in_parallel_and_release_engine_memory(tmp_path, m
                 snapshots[idx] = fut.result()
         elapsed = time.perf_counter() - t0
 
-        # Must run truly in parallel (well under 4 * 0.28s = 1.12s).
-        assert elapsed < 0.85, f"Expected parallel execution < 0.85s, got {elapsed:.3f}s"
+        # Must run truly in parallel (each session runs 2 rounds = >=2 * 0.28s = 0.56s;
+        # serialized across 4 sessions would take >= 2.24s).
+        assert elapsed < 1.4, f"Expected parallel execution < 1.4s, got {elapsed:.3f}s"
 
         # Verify zero cross-session contamination & clean memory release.
         for idx, sid in session_ids:
             snap = snapshots[idx]
-            assert len(snap["turns"]) == 2
+            assert snap["progress"]["completedRounds"] == 2
+            assert snap["progress"]["remainingTurns"] == 0
+            assert len(snap["turns"]) >= 4
             assert f"并行测试目标-{idx}" in snap["turns"][0]["text"]
             assert snap["turns"][1]["roleId"] in {"T05_research", "T09_career"}
+            assert snap["turns"][-1]["round"] == 2
             record = service.records[sid]
             assert record.engine_session is None
         assert adapter.engine.sessions == {}

@@ -130,15 +130,25 @@ def test_catalog_access_and_complete_frontend_contract(client):
     snapshot = wait_for(client, session_id, headers)
     assert snapshot["stage"] == "done" and snapshot["endReason"] == "turn_limit"
     assert snapshot["progress"]["remainingTurns"] == 0
-    assert [turn["seq"] for turn in snapshot["turns"]] == [1, 2, 3, 4]
-    assert snapshot["turns"][0]["roleId"] == "stu-default"
-    assert snapshot["turns"][0]["text"].startswith("我是软件工程专业大二学生")
-    assert {turn["roleId"] for turn in snapshot["turns"][1::2]} == {"T05_research", "T09_career"}
-    assert all(turn["progressAfter"]["remainingTurns"] == 4 - turn["seq"] for turn in snapshot["turns"])
+    assert snapshot["progress"]["completedRounds"] == 4
+    assert snapshot["progress"]["currentRound"] == 4
+    assert snapshot["turns"][-1]["progressAfter"] == snapshot["progress"]
+    assert [turn["seq"] for turn in snapshot["turns"]] == list(range(1, len(snapshot["turns"]) + 1))
+    student_turns = [turn for turn in snapshot["turns"] if turn["roleId"] == "stu-default"]
+    teacher_turns = [turn for turn in snapshot["turns"] if turn["roleId"] != "stu-default"]
+    assert [turn["round"] for turn in student_turns] == [1, 2, 3, 4]
+    assert student_turns[0]["text"].startswith("我是软件工程专业大二学生")
+    assert {turn["roleId"] for turn in teacher_turns} == {"T05_research", "T09_career"}
+    assert snapshot["turns"][-1]["roleId"] != "stu-default"
+    assert snapshot["turns"][-1]["round"] == 4
+    assert all(
+        turn["progressAfter"]["remainingTurns"] == 4 - turn["progressAfter"]["completedRounds"]
+        for turn in snapshot["turns"]
+    )
 
     result = client.get(f"/api/v1/sessions/{session_id}/result", headers=headers)
     assert result.status_code == 200
-    assert len(result.json()["recommendations"]) == 2
+    assert len(result.json()["recommendations"]) == len(teacher_turns)
     assert result.json()["openQuestions"] == snapshot["progress"]["openQuestions"]
     evidence_id = result.json()["evidenceIndex"][0]["id"]
     evidence = client.get(f"/api/v1/sessions/{session_id}/evidence/{evidence_id}", headers=headers)
@@ -149,7 +159,7 @@ def test_catalog_access_and_complete_frontend_contract(client):
     assert exported.status_code == 200
     assert exported.json()["source"]["mode"] == "live"
     assert exported.json()["session"]["id"] == session_id
-    assert len(exported.json()["turns"]) == 4
+    assert len(exported.json()["turns"]) == len(snapshot["turns"])
     assert exported.json()["result"] == result.json()
 
     other = token(client)
@@ -172,9 +182,13 @@ def test_failed_turn_can_resume_without_duplicating_confirmed_turns(tmp_path):
                               json={"expectedVersion": failed["version"]}, headers=headers)
         assert resumed.status_code == 202
         completed = wait_for(client, session_id, headers)
-        assert len(completed["turns"]) == 2
-        assert [turn["id"] for turn in completed["turns"]] == ["turn-1", "turn-2"]
+        assert completed["progress"]["completedRounds"] == 2
+        assert completed["progress"]["remainingTurns"] == 0
+        assert [turn["id"] for turn in completed["turns"]] == [
+            f"turn-{i}" for i in range(1, len(completed["turns"]) + 1)
+        ]
         assert completed["turns"][0]["text"] == failed["turns"][0]["text"]
+        assert [t["round"] for t in completed["turns"] if t["roleId"] == "stu-default"] == [1, 2]
 
 
 def test_completed_session_survives_service_restart(tmp_path):
@@ -193,7 +207,8 @@ def test_completed_session_survives_service_restart(tmp_path):
         snapshot = restarted.get(f"/api/v1/sessions/{session_id}", headers=headers)
         assert snapshot.status_code == 200
         assert snapshot.json()["status"] == "completed"
-        assert len(snapshot.json()["turns"]) == 2
+        assert snapshot.json()["progress"]["completedRounds"] == 2
+        assert len(snapshot.json()["turns"]) >= 4
         assert restarted.get(f"/api/v1/sessions/{session_id}/result", headers=headers).status_code == 200
 
 
@@ -205,8 +220,10 @@ def test_one_student_and_one_teacher_are_supported(client):
     assert created.status_code == 202
     snapshot = wait_for(client, created.json()["id"], headers)
     assert len(snapshot["roles"]) == 2
-    assert len(snapshot["turns"]) == 2
-    assert snapshot["turns"][-1]["roleId"] == "T05_research"
+    assert snapshot["progress"]["completedRounds"] == 2
+    assert len(snapshot["turns"]) == 4
+    assert [t["roleId"] for t in snapshot["turns"]] == ["stu-default", "T05_research", "stu-default", "T05_research"]
+    assert [t["round"] for t in snapshot["turns"]] == [1, 1, 2, 2]
 
 
 def test_legacy_null_optional_fields_are_omitted_from_snapshots():
