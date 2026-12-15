@@ -367,3 +367,46 @@ def test_legacy_mode_with_five_teachers_lets_three_teachers_speak_in_four_turns(
         teacher_turns = [t for t in snap["turns"] if t["roleId"] != "stu-default"]
         assert len(teacher_turns) == 3
         assert len({t["roleId"] for t in teacher_turns}) == 3
+
+
+def test_lazy_engine_llm_initializes_speaker_gate_on_first_server_session(tmp_path, monkeypatch):
+    """Even when engine._llm starts as None (cold server boot), server mode initializes llm_gate on Wave 1."""
+    wave1 = [
+        {"role_id": "T05_research", "should_speak": True, "priority": 1, "reason": "科研项目相关"},
+        {"role_id": "T09_career", "should_speak": True, "priority": 2, "reason": "实习就业相关"},
+        {"role_id": "T02_recommendation", "should_speak": False, "priority": 3, "reason": "暂不发言"},
+        {"role_id": "T07_advisor", "should_speak": False, "priority": 4, "reason": "暂不发言"},
+        {"role_id": "T08_phd", "should_speak": False, "priority": 5, "reason": "暂不发言"},
+    ]
+    with _SchemaGateMockServer([wave1]) as srv:
+        monkeypatch.setenv("ZHIWU_LOCAL_QWEN_BASE_URL", srv.base_url)
+        monkeypatch.setenv("ZHIWU_LOCAL_QWEN_MODEL", "qwen-local-server")
+        monkeypatch.setenv("ZHIWU_ORCHESTRATOR_ENABLED", "true")
+        monkeypatch.setenv("ZHIWU_ORCHESTRATOR_TOPOLOGY", "supervisor")
+
+        engine = RoundtableEngine(llm_provider=None)
+        assert engine._llm is None
+        svc = InterviewService(RoundtableAdapter(engine), server_db_path=tmp_path / "cold_boot.sqlite3")
+        with TestClient(create_app(svc)) as client:
+            tok = client.post("/api/v1/access-sessions").json()["accessToken"]
+            headers = {"Authorization": f"Bearer {tok}"}
+            created = client.post(
+                "/api/v1/sessions",
+                headers={**headers, "Idempotency-Key": "cold-boot-1"},
+                json={
+                    "config": {
+                        "major": "软件工程",
+                        "grade": 2,
+                        "goal": "聚焦科研项目还是工程实习？",
+                        "weeklyHours": 8,
+                        "maxTurns": 3,
+                    },
+                    "roleIds": FIVE_TEACHERS,
+                },
+            )
+            assert created.status_code == 202
+            snap = _wait_completed(client, created.json()["id"], headers)
+            assert [t["roleId"] for t in snap["turns"]] == ["stu-default", "T05_research", "T09_career"]
+            trace = client.get(f"/api/v1/sessions/{snap['id']}/orchestrator", headers=headers).json()
+            assert trace["speakerGateLog"][0]["source"] == "llm_gate"
+

@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from .models.openai_compat import OpenAICompatProvider
+from .models.registry import is_server_mode
 
 logger = logging.getLogger(__name__)
 
@@ -434,6 +435,11 @@ class RoundtableOrchestratorBridge:
         # 1. Single-call LLM Speaker Gate (when OpenAICompatProvider with JSON schema is active).
         engine = getattr(adapter, "engine", None)
         llm = getattr(engine, "_llm", None) if engine is not None else None
+        if llm is None and engine is not None and is_server_mode():
+            try:
+                llm = engine.llm
+            except Exception:
+                llm = None
         if isinstance(llm, OpenAICompatProvider) and getattr(llm, "supports_json_schema", False):
             roster_lines: list[str] = []
             for role in teachers:
@@ -1622,7 +1628,14 @@ class RoundtableOrchestratorBridge:
                 }
             }
 
-        exec_result = graph.invoke(invoke_input, thread_id=record.id)
+        session_budget = ao.BudgetPolicy(
+            max_steps=max(24, max_turns * 4 + 8),
+            max_wall_time_s=float(
+                os.environ.get("ZHIWU_ORCHESTRATOR_MAX_WALL_S", "").strip()
+                or max(240.0, max_turns * 45.0)
+            ),
+        )
+        exec_result = graph.invoke(invoke_input, thread_id=record.id, budget=session_budget)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
         state = exec_result.values
