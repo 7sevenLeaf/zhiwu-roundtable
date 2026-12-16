@@ -116,6 +116,7 @@ let frameId = 0
 let lastFrameTime = performance.now()
 let lastShadow = 0
 let labelDirty = true
+let framingOffset = 0
 let cameraTween: CameraTween | null = null
 let pointerStart = { x: 0, y: 0 }
 let isUserDragging = false
@@ -832,6 +833,20 @@ function animate(time: number) {
     controls.update()
   }
 
+  // Move the composition without tilting the horizon or changing perspective.
+  const { clientWidth: width, clientHeight: height } = host.value
+  const shift = width > 480 ? 0
+    : props.sceneKey === 'setup:question' ? height * .218
+    : props.sceneKey === 'setup:student' ? Math.max(0, 790 - height) * .37
+    : props.sceneKey === 'setup:teachers' ? -Math.max(0, 795 - height) * .31
+    : 0
+  const offset = reducedMotion.matches ? shift : THREE.MathUtils.damp(framingOffset, shift, 8, delta)
+  if (shift !== framingOffset) {
+    framingOffset = Math.abs(offset - shift) < .5 ? shift : offset
+    camera.setViewOffset(width, height, 0, framingOffset, width, height)
+    labelDirty = true
+  }
+
   for (const [roleId, rig] of people) {
     const action = resolveAction(roleId, rig, time)
     const emotion = props.roleEmotions[roleId] ?? 'neutral'
@@ -891,7 +906,7 @@ function handleResize() {
   const height = host.value.clientHeight
   if (!width || !height) return
   camera.aspect = width / height
-  camera.updateProjectionMatrix()
+  camera.setViewOffset(width, height, 0, framingOffset, width, height)
   renderer.setDrawingBufferSize(width,height,scaleForViewport(width,height))
   labelDirty = true
   if (whitePersonTemplate && !flyInActive.value && !isUserDragging) startCameraTransition(320)

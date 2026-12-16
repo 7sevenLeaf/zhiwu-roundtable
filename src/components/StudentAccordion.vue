@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { studentPersonaAvatar } from '../services/avatars'
 import type { StudentPersona } from '../services/personas'
 
@@ -30,13 +30,20 @@ const rows = computed(() => {
   return result
 })
 
+const list = ref<HTMLElement>()
+watch(() => props.activeId, id => {
+  if (!id || !list.value || !window.matchMedia('(max-width: 480px)').matches) return
+  const row = list.value.querySelector<HTMLElement>('.cc-row.has-active')
+  if (row) list.value.scrollTop += row.getBoundingClientRect().top - list.value.getBoundingClientRect().top
+}, { flush: 'post' })
+
 function gradeChar(grade: number) {
   return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)
 }
 </script>
 
 <template>
-  <div class="cc-rows-2col" role="listbox" aria-label="学生画像两列展开列表">
+  <div ref="list" class="cc-rows-2col" role="listbox" aria-label="学生画像两列展开列表">
     <div
       v-for="(row, rowIdx) in rows"
       :key="rowIdx"
@@ -100,6 +107,7 @@ function gradeChar(grade: number) {
             <button
               type="button"
               class="cc-cta"
+              :tabindex="activeId === persona.id ? 0 : -1"
               @click.stop="emit('confirm', persona)"
             >
               <span>确认画像</span>
