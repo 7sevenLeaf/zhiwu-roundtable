@@ -598,7 +598,7 @@ onMounted(async () => {
           v-for="q in recommendedQuestions"
           :key="q"
           type="button"
-          class="suggested-question-pill"
+          class="suggested-question-pill liquid-glass"
           :class="{ 'is-picked': config.goal === q }"
           @click="pickSuggestedQuestion(q)"
         >

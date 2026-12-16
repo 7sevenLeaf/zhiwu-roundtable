@@ -205,8 +205,7 @@ async function exportResult() {
           <article
             v-for="item in teacher.recommendations"
             :key="item.id"
-            class="recommendation-item"
-            :class="['rec-tone-accent', 'rec-tone-grid', 'rec-tone-dark'][result.recommendations.findIndex((rec) => rec.id === item.id) % 3]"
+            class="recommendation-item liquid-glass"
           >
             <h3><HighlightText :text="item.text" /></h3>
 

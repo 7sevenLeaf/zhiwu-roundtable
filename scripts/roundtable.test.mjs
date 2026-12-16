@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { conversationShot } from '../src/components/seminar/camera.ts'
+import { conversationShot, roomView } from '../src/components/seminar/camera.ts'
 
 const left = { x: -.96, z: -.18 }
 const middle = { x: 0, z: -.975 }
@@ -39,4 +39,37 @@ test('圆桌卡片沿用液态玻璃的背景和折射效果', () => {
     if (selectors.includes('::before')) assert.doesNotMatch(body,/content:\s*none/,selectors)
     assert.doesNotMatch(body,/backdrop-filter:\s*none|background(?:-color)?:\s*(?:white|#fff\b|rgba\([^)]*,\s*0?\.[89]\d*\))/,selectors)
   }
+})
+
+test('手动旋转和缩放的极限位置始终留在墙面和吊灯内侧，避开椅背', () => {
+  const seats = [left, middle, right].map(seatPos => ({seatPos}))
+  for (const center of [{x: 0, z: 0}, left, middle, right]) {
+    const target = {...center, y: 1}
+    for (let angle = -1.15; angle <= 1.15; angle += .025) {
+      for (const radius of [1.2, 1.6, 3, 6, 9, 12]) {
+        for (const tilt of [.012, .39]) {
+          const eye = { x: target.x + radius*Math.sin(angle), z: target.z + radius*Math.cos(angle),
+            y: target.y + radius*Math.tan(tilt) }
+          const view = roomView(eye, target, seats)
+          assert.ok(Math.abs(view.x) <= 4.551 && view.z >= -1.551 && view.z <= 10.401)
+          assert.ok(view.y >= 1.13 && view.y <= 2.58)
+          assert.ok(view.scale > 0 && Number.isFinite(view.scale))
+          for (const {seatPos} of seats) assert.ok(Math.hypot(view.x-seatPos.x,view.z-seatPos.z) >= .579)
+        }
+      }
+    }
+  }
+})
+
+test('访谈和准备页的下拉列表、追问及结果卡片共用玻璃样式', () => {
+  const source = name => readFileSync(new URL('../src/'+name+'.vue',import.meta.url),'utf8')
+  const interview = source('features/interview/InterviewPage')
+  const setup = source('features/setup/SetupPage')
+  assert.doesNotMatch(interview + setup, /<select[ >]/)
+  if (interview.includes('followOpen')) {
+    assert.match(interview, /class="follow-panel liquid-glass-sheet"/)
+    assert.match(interview, /<SelectMenu id="follow-role"/)
+  }
+  assert.match(source('components/SelectMenu'), /class="select-options liquid-glass"/)
+  assert.match(source('features/result/ResultPage'), /class="recommendation-item liquid-glass"/)
 })

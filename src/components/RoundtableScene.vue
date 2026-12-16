@@ -2,7 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { conversationShot } from './seminar/camera'
+import { conversationShot, roomView } from './seminar/camera'
 import { createSeminarRoom } from './seminar/room'
 import { perform, type Performer } from './seminar/motion'
 import campusURL from '../assets/seminar/hunnan.png'
@@ -109,6 +109,7 @@ interface CameraTween {
 
 let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
+const renderCamera = new THREE.PerspectiveCamera()
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
 let peopleGroup: THREE.Group
@@ -649,14 +650,14 @@ function updateLabels() {
     if (!rig) continue
     // Anchor to static seat coordinates above the head so head nods/turns never jitter 2D overlays
     anchor.set(rig.seatPos.x, 1.32, rig.seatPos.z)
-    anchor.project(camera)
+    anchor.project(renderCamera)
     const headX = Math.round((anchor.x * 0.5 + 0.5) * width)
     const headY = Math.round((-anchor.y * 0.5 + 0.5) * height)
     const hidden = anchor.z > 1 || anchor.z < -1 || Math.abs(anchor.x)>1.05 ||
       (props.cameraMode === 'role-inspect' && props.inspectedRoleId !== role.id)
 
     anchor.set(rig.seatPos.x, 1.19, rig.seatPos.z)
-    anchor.project(camera)
+    anchor.project(renderCamera)
     const templeX = Math.round((anchor.x * 0.5 + 0.5) * width)
     const templeY = Math.round((-anchor.y * 0.5 + 0.5) * height)
 
@@ -668,19 +669,20 @@ function updateLabels() {
     placed.push({ roleId: role.id, headX, headY, templeX, templeY, x, y, halfW, hidden })
   }
 
-  placed.sort((a, b) => a.y - b.y)
+  // Stack overlapping labels above the nearest head without moving an already placed label.
+  placed.sort((a, b) => b.y - a.y)
   for (let i = 1; i < placed.length; i++) {
     const curr = placed[i]
     if (curr.hidden) continue
-    for (let j = 0; j < i; j++) {
-      const prev = placed[j]
-      if (prev.hidden) continue
-      if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6 && Math.abs(curr.y - prev.y) < 38) {
-        if (prev.y - 40 >= 66) {
-          prev.y = Math.round(prev.y - 40)
-        } else {
-          curr.y = Math.round(Math.min(height - 96, prev.y + 40))
-        }
+    const overlaps = placed.slice(0, i).filter(prev =>
+      !prev.hidden && Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6)
+    const start = curr.y
+    const minY = props.speechBubble && width < 960 ? Math.min(226,height*.32) : 66
+    while (overlaps.some(prev => Math.abs(curr.y - prev.y) < 38)) {
+      curr.y -= 40
+      if (curr.y < minY) {
+        curr.y = Math.max(start, ...overlaps.map(prev => prev.y)) + 40
+        break
       }
     }
   }
@@ -701,9 +703,11 @@ function updateLabels() {
 
   if (bubbleEl.value && props.speechBubble) {
     const speaker = placed.find((p) => p.roleId === props.speechBubble?.roleId)
-    if (speaker && !speaker.hidden && props.labelsVisible) {
+    if (speaker && props.labelsVisible) {
+      bubbleEl.value.classList.toggle('is-detached', speaker.hidden)
+      const detached = width >= 960 || speaker.hidden
       const bubbleWidth = bubbleEl.value.offsetWidth
-      const clampedLeft = width >= 960 ? (width-bubbleWidth)/2 : Math.round(Math.min(width - bubbleWidth - 12, Math.max(12, speaker.x - bubbleWidth * 0.5)))
+      const clampedLeft = detached ? (width-bubbleWidth)/2 : Math.round(Math.min(width - bubbleWidth - 12, Math.max(12, speaker.x - bubbleWidth * 0.5)))
       const bubbleCenter = clampedLeft + bubbleWidth * 0.5
       const overlappingPills = placed.filter(
         (person) => !person.hidden && (
@@ -715,7 +719,7 @@ function updateLabels() {
         ? Math.min(...overlappingPills.map((person) => person.y - 34))
         : speaker.y - 34
       const bubbleHeight = bubbleEl.value.offsetHeight || 96
-      const clampedTop = width >= 960 ? 14 : Math.round(Math.max(76, highestPillTop - bubbleHeight - 16))
+      const clampedTop = width >= 960 ? 14 : speaker.hidden ? 76 : Math.round(Math.max(76, highestPillTop - bubbleHeight - 16))
       const tailX = Math.round(Math.max(22, Math.min(bubbleWidth - 22, speaker.x - clampedLeft)))
 
       bubbleEl.value.style.left = `${clampedLeft}px`
@@ -726,7 +730,7 @@ function updateLabels() {
       if (bubbleConnectorEl.value) {
         const tailTipY = clampedTop + bubbleHeight + 7
         const pillTopY = speaker.y - 36
-        if (pillTopY - tailTipY > 6) {
+        if (!detached && pillTopY - tailTipY > 6) {
           bubbleConnectorEl.value.setAttribute('x1', `${clampedLeft + tailX}`)
           bubbleConnectorEl.value.setAttribute('y1', `${tailTipY}`)
           bubbleConnectorEl.value.setAttribute('x2', `${speaker.x}`)
@@ -768,6 +772,18 @@ function resolveAction(roleId: string, rig: CharacterRig, now: number): Characte
   if (props.turnId && props.activeRoleId === roleId) return 'speaking'
   if (now >= rig.enteredAt && now - rig.enteredAt < 1700) return 'greeting'
   return 'idle'
+}
+
+function renderRoom() {
+  const view = roomView(camera.position, controls.target, people.values())
+  renderCamera.copy(camera, false)
+  renderCamera.position.set(view.x, view.y, view.z)
+  if (view.y !== camera.position.y || view.scale !== 1) {
+    renderCamera.lookAt(controls.target)
+    renderCamera.zoom *= view.scale
+    renderCamera.updateProjectionMatrix()
+  }
+  renderer.render(scene, renderCamera)
 }
 
 function animate(time: number) {
@@ -889,7 +905,7 @@ function animate(time: number) {
     renderer.shadowMap.needsUpdate = true
     lastShadow = time
   }
-  renderer.render(scene, camera)
+  renderRoom()
   if (labelDirty) {
     updateLabels()
     labelDirty = false
@@ -922,7 +938,7 @@ function onPointerMove(event: PointerEvent) {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
   pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-  raycaster.setFromCamera(pointer, camera)
+  raycaster.setFromCamera(pointer, renderCamera)
   const hits = raycaster.intersectObjects(peopleGroup.children, true)
   renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab'
 }
@@ -934,7 +950,7 @@ function onPointerUp(event: PointerEvent) {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
   pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-  raycaster.setFromCamera(pointer, camera)
+  raycaster.setFromCamera(pointer, renderCamera)
   const hits = raycaster.intersectObjects(peopleGroup.children, true)
   if (!hits.length) return
   let node: THREE.Object3D | null = hits[0].object
@@ -1066,7 +1082,7 @@ onMounted(async () => {
     rebuildPeople()
     if (stageState.flyInInProgress) startCinematicFlyIn()
     else startCameraTransition(1)
-    renderer.render(scene,camera)
+    renderRoom()
     stageState.ready = true
   } catch (error) {
     if (!disposed) {
@@ -1156,7 +1172,7 @@ onUnmounted(() => {
         :key="role.id"
         :ref="(element) => setLabelElement(role.id, element)"
         type="button"
-        class="roundtable-person-label"
+        class="roundtable-person-label liquid-glass-pill"
         :class="{
           'is-speaking': activeRoleId === role.id,
           'is-thinking': thinkingRoleId === role.id && activeRoleId !== role.id,

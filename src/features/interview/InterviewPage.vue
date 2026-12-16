@@ -608,11 +608,11 @@ onUnmounted(() => {
           </div>
 
           <div class="role-drawer-scroll">
-            <div class="role-state-box">
+            <div class="role-state-box liquid-glass">
               <span class="role-section-kicker">当前状态与关注</span>
               <p class="role-boundary-text">{{ inspectedRole.knowledgeBoundary }}</p>
               <ul v-if="inspectedRoleChanges.length" class="role-change-list">
-                <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item">
+                <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item liquid-glass">
                   <span class="role-change-seq">第 {{ sc.seq }} 轮</span>
                   <span>{{ sc.field }}：{{ sc.after }}</span>
                 </li>
@@ -626,7 +626,7 @@ onUnmounted(() => {
                   v-for="turn in inspectedRoleTurns"
                   :id="`role-turn-${turn.id}`"
                   :key="turn.id"
-                  class="role-turn-card"
+                  class="role-turn-card liquid-glass"
                   :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
                 >
                   <div class="role-turn-head">

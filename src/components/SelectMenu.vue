@@ -1,20 +1,20 @@
-<script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+<script setup lang="ts" generic="T extends string | number">
+import { nextTick, ref, watch } from 'vue'
 import { AngleDown, Check } from 'reicon-vue'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps<{
   id: string
-  modelValue: number | ''
-  options: { value: number; label: string }[]
-  placeholder: string
+  modelValue: T
+  options: readonly { value: T; label: string }[]
+  label: string
   disabled?: boolean
   invalid?: boolean
   describedBy?: string
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: number]
+  'update:modelValue': [value: T]
   change: []
 }>()
 
@@ -23,20 +23,43 @@ const list = ref<HTMLElement>()
 const open = ref(false)
 
 function selectedLabel() {
-  return props.options.find((option) => option.value === props.modelValue)?.label ?? props.placeholder
+  return props.options.find((option) => option.value === props.modelValue)?.label ?? props.label
+}
+
+const placement = ref<Record<string, string>>({})
+
+function positionMenu() {
+  if (!root.value) return
+  const rect = root.value.getBoundingClientRect()
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+  const bottom = top + (viewport?.height ?? window.innerHeight)
+  const above = rect.top - top - 20
+  const below = bottom - rect.bottom - 20
+  const flip = below < Math.min(280, props.options.length * 44 + 18) && above > below
+  const width = Math.min(window.innerWidth - 24, Math.max(rect.width, 208))
+  placement.value = {
+    width: width + 'px',
+    left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) + 'px',
+    maxHeight: Math.min(280, flip ? above : below) + 'px',
+    ...(flip ? { bottom: window.innerHeight - rect.top + 8 + 'px' } : { top: rect.bottom + 8 + 'px' }),
+  }
 }
 
 async function toggle() {
   if (props.disabled) return
   open.value = !open.value
   if (open.value) {
+    positionMenu()
     await nextTick()
     const selected = list.value?.querySelector<HTMLElement>('[aria-selected="true"]')
-    ;(selected ?? list.value?.querySelector<HTMLElement>('[role="option"]'))?.focus()
+    const item = selected ?? list.value?.querySelector<HTMLElement>('[role="option"]')
+    item?.focus({ preventScroll: true })
+    item?.scrollIntoView({ block: 'nearest' })
   }
 }
 
-function choose(value: number) {
+function choose(value: T) {
   emit('update:modelValue', value)
   emit('change')
   open.value = false
@@ -55,8 +78,9 @@ function onTriggerKeydown(event: KeyboardEvent) {
 function onListKeydown(event: KeyboardEvent) {
   const items = [...(list.value?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])]
   const index = items.indexOf(document.activeElement as HTMLElement)
-  if (event.key === 'Escape') {
-    event.preventDefault()
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    event.stopPropagation()
+    if (event.key === 'Escape') event.preventDefault()
     open.value = false
     root.value?.querySelector<HTMLButtonElement>('.select-trigger')?.focus()
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -70,11 +94,19 @@ function onListKeydown(event: KeyboardEvent) {
 }
 
 function onDocumentPointerDown(event: PointerEvent) {
-  if (open.value && !root.value?.contains(event.target as Node)) open.value = false
+  if (!list.value?.contains(event.target as Node) && !root.value?.contains(event.target as Node)) open.value = false
 }
 
-onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
+watch(open, (visible, _, cleanup) => {
+  if (!visible) return
+  const controller = new AbortController()
+  const { signal } = controller
+  document.addEventListener('pointerdown', onDocumentPointerDown, { signal })
+  window.addEventListener('scroll', positionMenu, { capture: true, signal })
+  window.addEventListener('resize', positionMenu, { signal })
+  window.visualViewport?.addEventListener('resize', positionMenu, { signal })
+  cleanup(() => controller.abort())
+})
 </script>
 
 <template>
@@ -82,7 +114,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
     <button
       :id="id"
       type="button"
-      class="select-trigger"
+      class="select-trigger liquid-glass-pill"
+      :aria-label="label + '，' + selectedLabel()"
+      :aria-controls="open ? id + '-options' : undefined"
       :class="{ 'is-open': open }"
       :disabled="disabled"
       aria-haspopup="listbox"
@@ -92,25 +126,27 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
       @click="toggle"
       @keydown="onTriggerKeydown"
     >
-      <span :class="{ 'is-placeholder': modelValue === '' }">{{ selectedLabel() }}</span>
+      <span>{{ selectedLabel() }}</span>
       <AppIcon :icon="AngleDown" />
     </button>
 
-    <Transition name="select-pop">
-      <div v-if="open" ref="list" class="select-options" role="listbox" :aria-labelledby="id" @keydown="onListKeydown">
-        <button
-          v-for="option in options"
-          :key="option.value"
-          type="button"
-          class="select-option"
-          role="option"
-          :aria-selected="modelValue === option.value"
-          @click="choose(option.value)"
-        >
-          <span>{{ option.label }}</span>
-          <AppIcon v-if="modelValue === option.value" :icon="Check" />
-        </button>
-      </div>
-    </Transition>
+    <Teleport to="body">
+      <Transition name="select-pop">
+        <div v-if="open" ref="list" class="select-options liquid-glass" :id="id + '-options'" :style="placement" role="listbox" :aria-labelledby="id" @keydown="onListKeydown">
+          <button
+            v-for="option in options"
+            :key="option.value"
+            type="button"
+            class="select-option"
+            role="option" tabindex="-1"
+            :aria-selected="modelValue === option.value"
+            @click="choose(option.value)"
+          >
+            <span>{{ option.label }}</span>
+            <AppIcon v-if="modelValue === option.value" :icon="Check" />
+          </button>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
