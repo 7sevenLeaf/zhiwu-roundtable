@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { conversationShot } from './seminar/camera'
 import { createSeminarRoom } from './seminar/room'
 import { perform, type Performer } from './seminar/motion'
 import campusURL from '../assets/seminar/hunnan.png'
@@ -133,7 +134,6 @@ let whitePersonTemplate: WhitePersonTemplate | undefined
 let roomPanorama: THREE.Texture
 let campus: THREE.Texture
 let resumeTimer: number | undefined
-let lastShot = -Infinity
 let disposed = false
 
 function shortRoleName(name: string) {
@@ -498,20 +498,21 @@ function cameraPresetForMode(mode: StageCameraMode): CameraPreset {
     return { azimuth, radius, y: 1.24, targetX:x+Math.cos(azimuth)*offset,
       targetY: portrait ? .81 : 1.05, targetZ:z-Math.sin(azimuth)*offset, fov:32 }
   }
+  if (mode === 'meeting-focus' && focal) {
+    const previous = props.linkFromRoleId && props.linkFromRoleId !== props.activeRoleId
+      ? people.get(props.linkFromRoleId)?.seatPos : undefined
+    return conversationShot(focal.seatPos, previous, !!props.paired, aspect, portrait, !!props.waiting)
+  }
   const single = mode === 'student-third-person'
-  const focus = mode === 'meeting-focus' && focal
-  const partner = props.paired && props.linkFromRoleId !== props.activeRoleId
-    ? people.get(props.linkFromRoleId ?? '') : undefined
-  const x = focus ? (partner ? (focus.seatPos.x+partner.seatPos.x)/2 : focus.seatPos.x) : 0
-  const fov = single ? 39 : focus ? (props.waiting ? 37 : 38) : 42
+  const fov = single ? 39 : 42
   const extent = Math.max(.84,...[...people.values()].map(r=>Math.abs(r.seatPos.x)+.32+Math.max(0,r.seatPos.z)*.3))
   const sidebar = !portrait && mode === 'setup-invite'
   const sideWidth = Math.min(width*.4,412)+32
   const fraction = sidebar ? sideWidth / width : 0
-  const radius = Math.max(single ? 2.25 : focus && !partner ? 2.84 : 3.14,
-    fit(single ? .67 : (extent + Math.abs(x)*.065)/(1-fraction), fov))
-  return { azimuth: -x*(portrait ? .055 : .18), radius, y: single ? 1.42 : 1.57,
-    targetX:sidebar ? fraction*radius*aspect*Math.tan(THREE.MathUtils.degToRad(fov/2)) : single && !portrait ? .48 : x*(portrait ? .055 : .28), targetY:single ? (portrait ? .74 : .99) : portrait ? .98 : 1.09, targetZ:single ? -.4 : -.05, fov }
+  const radius = Math.max(single ? 2.25 : 3.14, fit(single ? .67 : extent/(1-fraction), fov))
+  return { azimuth: 0, radius, y: single ? 1.42 : 1.57,
+    targetX: sidebar ? fraction*radius*aspect*Math.tan(THREE.MathUtils.degToRad(fov/2)) : single && !portrait ? .48 : 0,
+    targetY: single ? (portrait ? .74 : .99) : portrait ? .98 : 1.09, targetZ: single ? -.4 : -.05, fov }
 }
 
 function buildShuttleCurve(target: CameraPreset) {
@@ -1042,6 +1043,8 @@ onMounted(async () => {
 
   const architecture = createSeminarRoom(campus)
   scene.add(architecture.room)
+  // The entrance lies between the portrait camera and the table on wide two-shots.
+  watch(flyInActive, visible => { architecture.entrance.visible = visible }, { immediate: true, flush: 'sync' })
   scene.add(createRealisticTable())
 
   peopleGroup = new THREE.Group()
@@ -1083,8 +1086,8 @@ watch(() => props.roles.map(r => r.id).join('|'), () => {
   nextTick(updateLabels)
 })
 
-watch(() => [props.cameraMode, props.sceneKey, props.inspectedRoleId, props.turnId,
-  props.roles.length, props.waiting], ([mode,key,selected], [oldMode,oldKey,oldSelected]) => {
+watch(() => [props.cameraMode, props.sceneKey, props.inspectedRoleId, props.activeRoleId,
+  props.linkFromRoleId, props.paired, props.roles.length, props.waiting], ([mode,key,selected], [oldMode,oldKey,oldSelected]) => {
   if (!whitePersonTemplate) return
   if (flyInActive.value) {
     if (oldKey === key) return
@@ -1098,9 +1101,7 @@ watch(() => [props.cameraMode, props.sceneKey, props.inspectedRoleId, props.turn
     window.clearTimeout(resumeTimer)
     userOrbitCooldownUntil = 0
   } else if (mode === 'role-inspect') return
-  if (!direct && mode === 'meeting-focus' && performance.now()-lastShot < 2700 && !props.paired) return
-  lastShot = performance.now()
-  startCameraTransition(mode === 'overview' ? 1250 : 780)
+  startCameraTransition(mode === 'overview' ? 1250 : mode === 'meeting-focus' ? 880 : 780)
 })
 
 watch(() => props.flyInToken, async token => {

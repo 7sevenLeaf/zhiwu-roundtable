@@ -24,7 +24,8 @@ export function createSeminarRoom(campus: THREE.Texture) {
   const room = new THREE.Group()
   const partition = new THREE.Group()
   const ceiling = new THREE.Group()
-  room.add(partition, ceiling)
+  const entrance = new THREE.Group()
+  room.add(partition, ceiling, entrance)
   let section = room
   const frames = new THREE.MeshStandardMaterial({ color: '#494948', metalness: .58, roughness: .38 })
   const gasket = new THREE.MeshStandardMaterial({ color: '#333b40', roughness: .82 })
@@ -112,8 +113,10 @@ export function createSeminarRoom(campus: THREE.Texture) {
     }
     for (let i = 0; i < 10; i++) panel(.045,2.9,.16,side*(1.98+i*.065),1.45,-2.19,oak)
     // Open passage with glass side lights at the camera entrance.
+    section = entrance
     panel(2.5,2.86,.025,side*3.65,1.43,4.45,glass)
     panel(.055,2.9,.055,side*2.4,1.45,4.45,frames)
+    section = room
     panel(.42,2.9,8,side*5.23,1.45,1.43,oak)
     for (let i=0;i<26;i++) panel(.06,2.85,.045,side*5,1.43,-2.1+i*.11,walnut)
   }
@@ -137,7 +140,7 @@ export function createSeminarRoom(campus: THREE.Texture) {
     picture.rotation.y = -side*Math.PI/2
     room.add(picture)
   }
-  for (const group of [room, partition, ceiling]) {
+  for (const group of [room, partition, ceiling, entrance]) {
     const batches = new Map<THREE.Material, THREE.BufferGeometry[]>()
     for (const piece of [...group.children]) {
       if (!(piece instanceof THREE.Mesh)) continue
@@ -191,5 +194,5 @@ export function createSeminarRoom(campus: THREE.Texture) {
     patch.geometry.dispose()
   }
   room.add(exterior)
-  return { room, partition, ceiling }
+  return { room, partition, ceiling, entrance }
 }
