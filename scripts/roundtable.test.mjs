@@ -73,3 +73,15 @@ test('访谈和准备页的下拉列表、追问及结果卡片共用玻璃样�
   assert.match(source('components/SelectMenu'), /class="select-options liquid-glass"/)
   assert.match(source('features/result/ResultPage'), /class="recommendation-item liquid-glass"/)
 })
+
+test('手机预设问题纵排、自动换行且不截断，输入区保留滚动并隐藏滚动条', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.match(css, /\.suggested-questions\s*\{[^}]*flex-direction:\s*column/)
+  assert.match(css, /\.suggested-question-pill\s*\{[^}]*white-space:\s*normal/)
+  assert.match(css, /\.ppc-obsidian-input[^{}]*\{[^}]*scrollbar-width:\s*none/)
+  for (const [,selectors,body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (selectors.includes('.suggested-question')) {
+      assert.doesNotMatch(body, /line-clamp|flex-direction:\s*row|scroll-snap-type:\s*x/)
+    }
+  }
+})

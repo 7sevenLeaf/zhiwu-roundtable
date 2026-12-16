@@ -637,3 +637,44 @@ def test_meeting_mobile_speech_to_text_api(tmp_path: Path, monkeypatch) -> None:
     r_bad_ext = client.post("/api/v1/speech/transcribe", json={"audioBase64": b64_sample, "filename": "hack.exe"})
     assert r_bad_ext.status_code == 422
 
+
+def test_opening_question_returns_before_mentor_generation(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from types import SimpleNamespace
+
+    app, _, svc = _make_app(tmp_path)
+    client = TestClient(app)
+    token = client.post("/api/v1/access-sessions").json()["accessToken"]
+    headers = {"Authorization": f"Bearer {token}"}
+    preset = client.get("/api/v1/catalog").json()["presets"][0]
+    roles = preset["roleIds"][:2]
+    calls = []
+    started = Event()
+    finish = Event()
+
+    def generate(*args, **kwargs):
+        calls.append(args[0])
+        started.set()
+        finish.wait(timeout=5)
+        return SimpleNamespace(segments=[SimpleNamespace(speaker=roles[1], text="建议先复现基线，再记录实验结果。")])
+
+    monkeypatch.setattr(svc, "run_roundtable_loop", generate)
+    body = {"config": {**preset["config"], "maxTurns": 2}, "roleIds": roles}
+    opening = client.post("/api/v1/sessions", json=body, headers=headers).json()
+    assert len(opening["turns"]) == 1 and not calls
+    assert opening["turns"][0]["roleId"] == roles[0]
+    path = "/api/v1/sessions/" + opening["id"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(client.get, path, headers=headers)
+        try:
+            assert started.wait(timeout=3)
+            second = pool.submit(client.post, "/api/v1/sessions", json=body, headers=headers)
+            assert second.result(timeout=2).status_code == 202
+        finally:
+            finish.set()
+        reply = first.result().json()
+    assert len(calls) == 1 and reply["turns"][:1] == opening["turns"]
+    assert "复现基线" in reply["turns"][1]["text"]
+    client.get(path, headers=headers)
+    assert len(calls) == 1

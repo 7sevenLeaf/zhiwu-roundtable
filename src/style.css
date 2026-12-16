@@ -2613,6 +2613,8 @@ h3 {
    Step 3: Suggested Questions & Start Meeting
    ========================================================================== */
 
+.setup-guided-sheet[data-step='question'] > * { flex-shrink: 0; }
+
 .suggested-questions {
   display: flex;
   flex-direction: column;
@@ -2620,6 +2622,8 @@ h3 {
 }
 
 .suggested-question-pill {
+  overflow-wrap: anywhere;
+  white-space: normal;
   width: 100%;
   padding: 12px 14px;
   border-radius: 14px;
@@ -6112,26 +6116,11 @@ select:focus-visible {
   .seated-teacher-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .seated-chip { flex-shrink: 0; height: 32px; }
   .setup-full-btn { height: 44px; }
-  .setup-guided-sheet[data-step='question'] > * { flex-shrink: 0; }
-  .setup-guided-sheet .suggested-questions {
-    flex-direction: row;
-    align-items: stretch;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-    gap: 8px;
-    padding: 2px 0;
-  }
+  .setup-guided-sheet .suggested-questions { gap: 7px; }
   .setup-guided-sheet .suggested-question-pill {
-    flex: 0 0 88%;
     padding: 9px 11px;
     font-size: 13px;
     line-height: 1.5;
-    scroll-snap-align: start;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    overflow: hidden;
   }
   .setup-guided-sheet .ppc-obsidian-card { padding: 11px 12px; gap: 7px; }
   .setup-guided-sheet .ppc-obsidian-input { font-size: 16px; line-height: 1.4; }
@@ -6149,7 +6138,6 @@ select:focus-visible {
 }
 @media (max-width: 480px) and (max-height: 640px) {
   .setup-guided-sheet.liquid-glass-sheet[data-step] { gap: 7px; padding: 9px 11px; max-height: 55dvh; }
-  .setup-guided-sheet .suggested-question-pill { -webkit-line-clamp: 2; }
   .setup-guided-sheet .ppc-obsidian-card { padding: 7px 10px; gap: 4px; }
   .teacher-circular-overlay { gap: 4px; padding: 8px 10px; }
   .ct-quote { -webkit-line-clamp: 1; }
@@ -6169,6 +6157,56 @@ select:focus-visible {
   overflow: clip;
   background: radial-gradient(ellipse at 50% 28%, #fafbfd, #e6ebf1);
 }
+@media (max-width: 767px), (max-aspect-ratio: 9/10) {
+  .setup-guided-sheet.liquid-glass-sheet[data-step='question'] {
+    max-height: min(76dvh, calc(100dvh - 96px - env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+:is(.suggested-questions, .ppc-obsidian-input, .select-options, .follow-panel, .follow-panel textarea) {
+  scrollbar-width: none;
+}
+:is(.suggested-questions, .ppc-obsidian-input, .select-options, .follow-panel, .follow-panel textarea)::-webkit-scrollbar {
+  display: none;
+}
+
+.setup-guided-sheet[data-step='question'] .ppc-obsidian-input {
+  field-sizing: content;
+  max-height: 7em;
+}
+
+.ppc-obsidian-send[aria-busy='true']::after {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sending-spin .7s linear infinite;
+}
+@keyframes sending-spin { to { transform: rotate(360deg); } }
+
+@media (max-height: 740px) {
+  .setup-guided-sheet.liquid-glass-sheet[data-step='question'] {
+    max-height: calc(100dvh - 94px - env(safe-area-inset-bottom, 0px));
+    gap: 7px;
+    padding-block: 10px;
+  }
+  .setup-guided-sheet[data-step='question'] .ppc-obsidian-input {
+    max-height: 3em;
+  }
+  .setup-guided-sheet[data-step='question'] .ppc-obsidian-card { padding-block: 8px; }
+}
+
+.setup-guided-sheet[data-step='question'] > .suggested-questions {
+  min-height: 84px;
+  flex-shrink: 1;
+  overflow-y: auto;
+  padding: 4px 6px;
+  margin: -4px -6px;
+}
+.suggested-questions .suggested-question-pill { flex-shrink: 0; }
+
 .phone-preview {
   width: 390px;
   height: 844px;

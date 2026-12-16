@@ -862,6 +862,7 @@ class _LivePersistence:
                 "evidence": rec["evidence"],
                 "evidence_meta": rec.get("evidence_meta") or {},
                 "mentor_texts": rec["mentor_texts"],
+                "pending_prompt": rec.get("pending_prompt"),
                 "agenda": rec["agenda"],
                 "spoken_counts": rec["spoken_counts"],
                 "recent_actions": rec["recent_actions"],
@@ -998,6 +999,7 @@ class _LivePersistence:
                 "evidence": data["evidence"],
                 "evidence_meta": data.get("evidence_meta") or {},
                 "mentor_texts": data["mentor_texts"],
+                "pending_prompt": data.get("pending_prompt"),
                 "agenda": data["agenda"],
                 "world": world,
                 "butler": butler,
@@ -1316,72 +1318,6 @@ def _init_dynamic_live_session(
     )
     sec_assessment = butler.security_guard.inspect_input(prompt, actor_id=student["id"])
 
-    mentor_texts: dict[str, str] = {}
-    grounded_ev_items: list[dict[str, Any]] = []
-    evidence_meta: dict[str, dict[str, Any]] = {}
-    seen_ev: set[str] = set()
-
-    def _collect_ev(ev_item: Any) -> None:
-        ev_id_raw = str(getattr(ev_item, "evidence_id", "") or "").strip()
-        src = str(getattr(ev_item, "source", "") or "").strip()
-        excerpt = str(getattr(ev_item, "mentor_response", "") or "").strip()
-        kb_scope = str(getattr(ev_item, "kb_scope", "public_admissions") or "public_admissions")
-        full_id = f"{session_id}-{ev_id_raw}" if ev_id_raw else ""
-        if not full_id or not excerpt or full_id in seen_ev:
-            return
-        seen_ev.add(full_id)
-        is_public = kb_scope == "public_admissions" or src == "官方招生政策"
-        raw_ev: dict[str, Any] = {
-            "id": full_id,
-            "status": "available" if is_public else "restricted",
-            "exportStatus": "available" if is_public else "restricted",
-            "label": src or "官方升学知识库依据",
-            "locator": f"来源：{src or ev_id_raw}（{getattr(ev_item, 'admissions_stage', 'general')}）",
-        }
-        if is_public:
-            raw_ev["excerpt"] = excerpt[:360]
-            safe_url = _safe_https_url(getattr(ev_item, "source_url", None))
-            if safe_url:
-                raw_ev["sourceUrl"] = safe_url
-        sanitized = _sanitize_evidence_item(raw_ev)
-        grounded_ev_items.append(sanitized)
-        evidence_meta[full_id] = _classify_evidence_meta(ev_item, sanitized=sanitized)
-
-    # 1) RAG-first retrieval from controllable local knowledge base (prioritized over noisy web snippets)
-    if sec_assessment.allowed and callable(getattr(service, "retrieve", None)):
-        try:
-            rag_hits = service.retrieve(prompt, None) or []
-            for ev_item in list(rag_hits)[:4]:
-                _collect_ev(ev_item)
-        except Exception:
-            pass
-
-    # 2) Bounded <= 5.5s grounding call into DomesticMVP (stays well within live.ts 10s fetch timeout)
-    if sec_assessment.allowed:
-        try:
-            loop_kwargs: dict[str, Any] = {
-                "deadline": time.monotonic() + 5.5,
-                "max_rounds": 1,
-            }
-            if config.modelProvider:
-                loop_kwargs["model_provider"] = config.modelProvider
-            res = service.run_roundtable_loop(
-                prompt,
-                world,
-                SharedCausalGraph(),
-                f"{session_id}-u1",
-                **loop_kwargs,
-            )
-            for seg in getattr(res, "segments", None) or []:
-                spk = str(getattr(seg, "speaker", "") or "")
-                txt = str(getattr(seg, "text", "") or "").strip()
-                if spk and txt and spk not in mentor_texts:
-                    mentor_texts[spk] = txt
-            for ev_item in (getattr(res, "evidence_used", None) or [])[:6]:
-                _collect_ev(ev_item)
-        except Exception:
-            mentor_texts = {}
-
     mem_mgr = TraceableMemoryManager()
     if sec_assessment.memory_write_allowed:
         mem_mgr.write(
@@ -1535,9 +1471,10 @@ def _init_dynamic_live_session(
         "convergence_note": "",
         "turns": [t1],
         "version": 1,
-        "evidence": list(grounded_ev_items),
-        "evidence_meta": evidence_meta,
-        "mentor_texts": mentor_texts,
+        "evidence": [],
+        "evidence_meta": {},
+        "mentor_texts": {},
+        "pending_prompt": prompt if sec_assessment.allowed else None,
         "agenda": agenda,
         "world": world,
         "butler": butler,
@@ -1598,6 +1535,80 @@ def _ensure_evidence_item(
     return ev_id
 
 
+def _prepare_mentor_replies(rec: dict[str, Any], service: Any, prompt: str) -> None:
+    """Run retrieval and generation only when advancing past the student's opening turn."""
+    session_id = rec["id"]
+    config = rec["config_obj"]
+    world = rec["world"]
+    mentor_texts: dict[str, str] = {}
+    grounded_ev_items: list[dict[str, Any]] = []
+    evidence_meta: dict[str, dict[str, Any]] = {}
+    seen_ev: set[str] = set()
+
+    def _collect_ev(ev_item: Any) -> None:
+        ev_id_raw = str(getattr(ev_item, "evidence_id", "") or "").strip()
+        src = str(getattr(ev_item, "source", "") or "").strip()
+        excerpt = str(getattr(ev_item, "mentor_response", "") or "").strip()
+        kb_scope = str(getattr(ev_item, "kb_scope", "public_admissions") or "public_admissions")
+        full_id = f"{session_id}-{ev_id_raw}" if ev_id_raw else ""
+        if not full_id or not excerpt or full_id in seen_ev:
+            return
+        seen_ev.add(full_id)
+        is_public = kb_scope == "public_admissions" or src == "官方招生政策"
+        raw_ev: dict[str, Any] = {
+            "id": full_id,
+            "status": "available" if is_public else "restricted",
+            "exportStatus": "available" if is_public else "restricted",
+            "label": src or "官方升学知识库依据",
+            "locator": f"来源：{src or ev_id_raw}（{getattr(ev_item, 'admissions_stage', 'general')}）",
+        }
+        if is_public:
+            raw_ev["excerpt"] = excerpt[:360]
+            safe_url = _safe_https_url(getattr(ev_item, "source_url", None))
+            if safe_url:
+                raw_ev["sourceUrl"] = safe_url
+        sanitized = _sanitize_evidence_item(raw_ev)
+        grounded_ev_items.append(sanitized)
+        evidence_meta[full_id] = _classify_evidence_meta(ev_item, sanitized=sanitized)
+
+    # 1) RAG-first retrieval from controllable local knowledge base (prioritized over noisy web snippets)
+    if callable(getattr(service, "retrieve", None)):
+        try:
+            rag_hits = service.retrieve(prompt, None) or []
+            for ev_item in list(rag_hits)[:4]:
+                _collect_ev(ev_item)
+        except Exception:
+            pass
+
+    try:
+        loop_kwargs: dict[str, Any] = {
+            "deadline": time.monotonic() + 5.5,
+            "max_rounds": 1,
+        }
+        if config.modelProvider:
+            loop_kwargs["model_provider"] = config.modelProvider
+        res = service.run_roundtable_loop(
+            prompt,
+            world,
+            SharedCausalGraph(),
+            f"{session_id}-u1",
+            **loop_kwargs,
+        )
+        for seg in getattr(res, "segments", None) or []:
+            spk = str(getattr(seg, "speaker", "") or "")
+            txt = str(getattr(seg, "text", "") or "").strip()
+            if spk and txt and spk not in mentor_texts:
+                mentor_texts[spk] = txt
+        for ev_item in (getattr(res, "evidence_used", None) or [])[:6]:
+            _collect_ev(ev_item)
+    except Exception:
+        mentor_texts = {}
+
+    rec["mentor_texts"] = mentor_texts
+    rec["evidence"] = grounded_ev_items
+    rec["evidence_meta"] = evidence_meta
+
+
 def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: str | None = None) -> None:
     """Dynamically schedule and execute the NEXT single turn via ButlerHostAgent across all 1..5 teachers."""
     turns: list[dict[str, Any]] = rec["turns"]
@@ -1606,6 +1617,10 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
         if rec.get("result") is None:
             _finalize_live_result(rec)
         return
+
+    prompt = rec.pop("pending_prompt", None)
+    if prompt:
+        _prepare_mentor_replies(rec, service, prompt)
 
     seq = len(turns) + 1
     remaining = max_turns - seq
@@ -2169,6 +2184,9 @@ def _render_snapshot(rec: dict[str, Any], *, storage_mode: str = "server_sqlite_
 
 def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[APIRouter, Any, Any]:
     router = APIRouter(prefix="/api/v1", tags=["zhiwu-roundtable-live"])
+    # New sessions and access tokens must not queue behind an unrelated model inference.
+    # When both locks are needed, acquire the existing session lock first.
+    index_lock = threading.RLock()
     lock = threading.RLock()
     raw_store_path = getattr(store, "path", None)
     db_path = Path(raw_store_path) if raw_store_path and str(raw_store_path) != ":memory:" else None
@@ -2187,7 +2205,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
         if not tok:
             raise HTTPException(status_code=401, detail="missing_live_token")
         tok_hash = _sha256(tok)
-        with lock:
+        with index_lock:
             if tok_hash in token_hashes:
                 acct_id = token_hashes[tok_hash]
                 token_hashes.move_to_end(tok_hash)
@@ -2208,13 +2226,14 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
         return False
 
     def _get_owned_session(session_id: str, owner_hash: str, account_id: str | None) -> dict[str, Any] | None:
-        rec = sessions.get(session_id)
-        if rec is None:
-            rec = persistence.load_session(session_id, service)
-            if rec is not None:
-                sessions[session_id] = rec
-                while len(sessions) > 512:
-                    sessions.popitem(last=False)
+        with index_lock:
+            rec = sessions.get(session_id)
+            if rec is None:
+                rec = persistence.load_session(session_id, service)
+                if rec is not None:
+                    sessions[session_id] = rec
+                    while len(sessions) > 512:
+                        sessions.popitem(last=False)
         if rec is None or not _owns_record(rec, owner_hash, account_id):
             return None
         return rec
@@ -2265,7 +2284,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
     def create_access_session():
         tok = f"rt-live-{secrets.token_urlsafe(24)}"
         tok_hash = _sha256(tok)
-        with lock:
+        with index_lock:
             token_hashes[tok_hash] = None
             while len(token_hashes) > 2048:
                 token_hashes.popitem(last=False)
@@ -2280,7 +2299,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
         req: AuthRegisterRequest,
         authorization: str | None = Header(default=None),
     ):
-        with lock:
+        with lock, index_lock:
             uname = req.username.lower()
             if uname in in_memory_usernames or persistence.get_account_by_username(uname) is not None:
                 return _error_response(409, "该用户名已被注册，请更换后重试。", code="USERNAME_EXISTS")
@@ -2317,7 +2336,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
 
     @router.post("/auth/login")
     def login_account(req: AuthLoginRequest):
-        with lock:
+        with lock, index_lock:
             uname = req.username.lower()
             acct: dict[str, Any] | None = None
             stored_hash = ""
@@ -2344,7 +2363,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             owner_hash, account_id = _require_auth(authorization)
         except HTTPException:
             return _error_response(401, "本机访谈凭据已失效，请重新开始。", code="UNAUTHORIZED")
-        with lock:
+        with lock, index_lock:
             acct = _ensure_profile_for_subject(owner_hash, account_id)
             cloud_list = persistence.list_sessions(owner_hash=owner_hash, account_id=account_id)
             if not cloud_list:
@@ -2391,7 +2410,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             owner_hash, account_id = _require_auth(authorization)
         except HTTPException:
             return _error_response(401, "本机访谈凭据已失效，请重新开始。", code="UNAUTHORIZED")
-        with lock:
+        with lock, index_lock:
             rows = persistence.list_sessions(owner_hash=owner_hash, account_id=account_id)
             if not rows and db_path is None:
                 mem_rows = [s for s in sessions.values() if _owns_record(s, owner_hash, account_id)]
@@ -2425,7 +2444,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             owner_hash, account_id = _require_auth(authorization)
         except HTTPException:
             return _error_response(401, "本机访谈凭据已失效，请重新开始。", code="UNAUTHORIZED")
-        with lock:
+        with lock, index_lock:
             deleted_db = persistence.delete_all_sessions(owner_hash=owner_hash, account_id=account_id)
             mem_ids = [sid for sid, rec in sessions.items() if _owns_record(rec, owner_hash, account_id)]
             for sid in mem_ids:
@@ -2449,20 +2468,21 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             json.dumps(req.model_dump(exclude_none=True), ensure_ascii=False, sort_keys=True)
         )
         if idem_key:
-            with lock:
+            with index_lock:
                 cached = idempotency_map.get((owner_hash, idem_key))
                 if cached is None:
                     cached = persistence.get_idempotency(owner_hash, idem_key)
                     if cached is not None:
                         idempotency_map[(owner_hash, idem_key)] = cached
-                if cached is not None:
-                    prev_hash, prev_sid = cached
-                    if prev_hash != req_fingerprint:
-                        return _error_response(
-                            409,
-                            "同一幂等键不能用于不同的访谈配置。",
-                            code="IDEMPOTENCY_CONFLICT",
-                        )
+            if cached is not None:
+                prev_hash, prev_sid = cached
+                if prev_hash != req_fingerprint:
+                    return _error_response(
+                        409,
+                        "同一幂等键不能用于不同的访谈配置。",
+                        code="IDEMPOTENCY_CONFLICT",
+                    )
+                with lock:
                     existing = _get_owned_session(prev_sid, owner_hash, account_id)
                     if existing is not None:
                         return JSONResponse(
@@ -2509,7 +2529,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
         )
         rec["owner_hash"] = owner_hash
         rec["account_id"] = account_id
-        with lock:
+        with index_lock:
             sessions[session_id] = rec
             while len(sessions) > 512:
                 sessions.popitem(last=False)
@@ -2605,7 +2625,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             owner_hash, account_id = _require_auth(authorization)
         except HTTPException:
             return _error_response(401, "本机访谈凭据已失效，请重新开始。", code="UNAUTHORIZED")
-        with lock:
+        with lock, index_lock:
             rec = _get_owned_session(session_id, owner_hash, account_id)
             if rec is None:
                 return _error_response(404, "当前访谈或资料无法访问。", code="NOT_FOUND")

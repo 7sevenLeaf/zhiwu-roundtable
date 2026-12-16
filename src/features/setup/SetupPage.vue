@@ -311,6 +311,7 @@ function pickSuggestedQuestion(q: string) {
 }
 
 async function startMeeting() {
+  if (!canStartMeeting.value) return
   submitError.value = ''
   const roleIds = seatedRoles.value.map((r) => r.id)
   const payloadConfig: InterviewConfig = {
@@ -600,6 +601,7 @@ onMounted(async () => {
           type="button"
           class="suggested-question-pill liquid-glass"
           :class="{ 'is-picked': config.goal === q }"
+          :disabled="submitting"
           @click="pickSuggestedQuestion(q)"
         >
           {{ q }}
@@ -612,11 +614,13 @@ onMounted(async () => {
         placeholder="输入你想讨论的问题，或点击上方推荐问题"
         submit-aria-label="开始会议"
         :disabled="!canStartMeeting"
+        :busy="submitting"
         :rows="2"
         @submit="startMeeting"
       >
         <template #left>
-          <button type="button" class="ppc-glass-chip" @click="step = 'teachers'">
+          <span v-if="submitting" role="status">正在进入圆桌…</span>
+          <button v-else type="button" class="ppc-glass-chip" @click="step = 'teachers'">
             <AppIcon :icon="ArrowLeft" />
             <span>调整老师 ({{ selectedTeachers.length }})</span>
           </button>
