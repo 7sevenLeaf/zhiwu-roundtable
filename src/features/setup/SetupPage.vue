@@ -21,6 +21,7 @@ import {
 } from '../../services/personas'
 import { createLocalProject, defaultLocalCatalog, registerLiveProject } from '../../services/projects'
 import {
+  formatServerModelShort,
   isServerAuthenticated,
   isServerMode,
   openServerModeDrawer,
@@ -468,7 +469,7 @@ onMounted(async () => {
             @click="openServerModeDrawer"
           >
             <AppIcon :icon="Server" />
-            <span>{{ isServerMode ? (liveAvailable ? '服务器·Qwen4' : '服务器') : '本地模式' }}</span>
+            <span>{{ isServerMode ? (liveAvailable ? `服务器·${formatServerModelShort(serverModeState.serverInfo?.model.modelId)}` : '服务器') : '本地模式' }}</span>
           </button>
           <button
             type="button"

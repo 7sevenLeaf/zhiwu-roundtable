@@ -544,6 +544,16 @@ function normalizeUser(raw: unknown): ServerUser {
   }
 }
 
+export function formatServerModelShort(modelId?: string | null): string {
+  const raw = (modelId || '').trim()
+  if (!raw || raw.toLowerCase() === 'local-llm') return '在线'
+  const lower = raw.toLowerCase()
+  if (lower.includes('loyal')) return 'Loyal-6GB'
+  if (lower.includes('qwen4')) return 'Qwen4'
+  if (lower.includes('qwen3')) return 'Qwen3'
+  return raw.length > 14 ? raw.slice(0, 14) : raw
+}
+
 function normalizeServerInfo(raw: Record<string, unknown>): ServerInfo {
   const modelRaw = asObj(raw.model || raw.qwen || raw.llm)
   const storageRaw = asObj(raw.storage || raw.database)
@@ -551,7 +561,7 @@ function normalizeServerInfo(raw: Record<string, unknown>): ServerInfo {
 
   const modelId = asStr(
     modelRaw.modelId || modelRaw.model_id || modelRaw.model || raw.model_id,
-    'Qwen4-35B-A3B-GSQ-RCO-GGUF',
+    'local-llm',
   )
   const baseUrl = asStr(
     modelRaw.baseUrl || modelRaw.base_url || modelRaw.endpoint || raw.local_qwen_base_url,

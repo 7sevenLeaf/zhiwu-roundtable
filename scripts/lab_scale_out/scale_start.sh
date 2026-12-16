@@ -16,6 +16,10 @@ ROOT_DIR="${ZHIWU_ROOT:-/gly/大创_智晤圆桌}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON_BIN="${ZHIWU_PYTHON:-/gly/miniconda3/envs/unsloth/bin/python}"
 LLAMA_BIN="$ROOT_DIR/runtime/llama-cpp/bin/llama-server"
+LOYAL_LLAMA_BIN="$ROOT_DIR/runtime/llama-cpp-loyal/bin/llama-server"
+CUDA124_LIB_DIR="$ROOT_DIR/runtime/cuda124-toolkit/lib"
+CUDA124_LIB64_DIR="$ROOT_DIR/runtime/cuda124-toolkit/lib64"
+MODEL_PROFILE="${MODEL_PROFILE:-auto}" # auto | loyal | qwen4 | qwen3
 LB_SCRIPT="$SCRIPT_DIR/multi_gpu_lb.py"
 if [ ! -f "$LB_SCRIPT" ] && [ -f "$ROOT_DIR/scripts/lab_scale_out/multi_gpu_lb.py" ]; then
     LB_SCRIPT="$ROOT_DIR/scripts/lab_scale_out/multi_gpu_lb.py"
@@ -142,29 +146,53 @@ else
     fi
 fi
 
-# ---- 2. Auto-Detect Model: European Qwen4-35B-A3B (--ple) -> Fallback Qwen3-30B-A3B-Q4_K_S ----
+# ---- 2. Auto-Detect Model: LoyalAI/loyal-6gb -> Qwen4-35B-A3B (--ple) -> Fallback Qwen3-30B-A3B-Q4_K_S ----
 MODEL_KIND=""
 MODEL_PATH=""
+MODEL_ALIAS="qwen-local-server"
 PLE_PATH=""
 EXTRA_MODEL_ARGS=()
+LLAMA_LD_EXTRA="$ROOT_DIR/runtime/llama-cpp/bin"
 
 shopt -s nullglob
+LOYAL_CANDS=("$ROOT_DIR"/models/loyal-6gb/loyal-6gb.gguf "$ROOT_DIR"/models/loyal-6gb/*.gguf)
 QWEN4_CANDS=("$ROOT_DIR"/models/qwen4/*.gguf)
 QWEN4_NGRAMS=("$ROOT_DIR"/models/qwen4/ngram/*.gguf)
 QWEN3_CANDS=("$ROOT_DIR"/models/Qwen3-30B-A3B-Q4_K_S.gguf "$ROOT_DIR"/models/Qwen3-30B-A3B-*.gguf)
 shopt -u nullglob
 
-for f in "${QWEN4_CANDS[@]}"; do
-    base="$(basename "$f")"
-    case "$base" in
-        *ngram*|*.part) continue ;;
-        *)
-            MODEL_PATH="$f"
-            MODEL_KIND="qwen4"
-            break
-            ;;
-    esac
-done
+if [ "$MODEL_PROFILE" = "auto" ] || [ "$MODEL_PROFILE" = "loyal" ]; then
+    for f in "${LOYAL_CANDS[@]}"; do
+        case "$(basename "$f")" in
+            *.part|tmp_*) continue ;;
+            *)
+                if [ -x "$LOYAL_LLAMA_BIN" ] || [ "$DRY_RUN" -eq 1 ]; then
+                    MODEL_PATH="$f"
+                    MODEL_KIND="loyal"
+                    MODEL_ALIAS="loyal-6gb"
+                    LLAMA_BIN="$LOYAL_LLAMA_BIN"
+                    LLAMA_LD_EXTRA="$ROOT_DIR/runtime/llama-cpp-loyal/bin:$CUDA124_LIB_DIR:$CUDA124_LIB64_DIR"
+                    EXTRA_MODEL_ARGS=(--jinja --reasoning off --temp 0.7 --top-p 0.95 --top-k 20 --min-p 0)
+                    break
+                fi
+                ;;
+        esac
+    done
+fi
+
+if [ -z "$MODEL_PATH" ] && { [ "$MODEL_PROFILE" = "auto" ] || [ "$MODEL_PROFILE" = "qwen4" ]; }; then
+    for f in "${QWEN4_CANDS[@]}"; do
+        base="$(basename "$f")"
+        case "$base" in
+            *ngram*|*.part) continue ;;
+            *)
+                MODEL_PATH="$f"
+                MODEL_KIND="qwen4"
+                break
+                ;;
+        esac
+    done
+fi
 
 if [ "$MODEL_KIND" = "qwen4" ]; then
     for nf in "${QWEN4_NGRAMS[@]}"; do
@@ -178,7 +206,7 @@ if [ "$MODEL_KIND" = "qwen4" ]; then
     else
         EXTRA_MODEL_ARGS=(--jinja --reasoning-effort off)
     fi
-else
+elif [ -z "$MODEL_PATH" ]; then
     for f in "${QWEN3_CANDS[@]}"; do
         if [ -f "$f" ]; then
             MODEL_PATH="$f"
@@ -269,20 +297,20 @@ wait_http_ok() {
     return 1
 }
 
-export LD_LIBRARY_PATH="$ROOT_DIR/runtime/llama-cpp/bin:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="${LLAMA_LD_EXTRA}:${LD_LIBRARY_PATH:-}"
 
 for idx in "${!SELECTED_GPUS[@]}"; do
     gid="${SELECTED_GPUS[$idx]}"
     rport="${REPLICA_PORTS[$idx]}"
     pid_file="$ROOT_DIR/run/scale_llm_gpu${gid}.pid"
     log_file="$ROOT_DIR/logs/scale_llm_gpu${gid}.log"
-    echo "[scale_start] Starting llama-server replica on GPU ${gid} -> 127.0.0.1:${rport} ..."
+    echo "[scale_start] Starting llama-server replica on GPU ${gid} -> 127.0.0.1:${rport} (model=$MODEL_ALIAS) ..."
     CUDA_VISIBLE_DEVICES="$gid" nohup "$LLAMA_BIN" \
         -m "$MODEL_PATH" \
         "${EXTRA_MODEL_ARGS[@]}" \
         --host 127.0.0.1 \
         --port "$rport" \
-        --alias qwen-local-server \
+        --alias "$MODEL_ALIAS" \
         -ngl 99 \
         -fa on \
         -ctk q8_0 \
@@ -321,7 +349,7 @@ echo "[scale_start] Starting FastAPI (--workers ${API_WORKERS}) on 0.0.0.0:${API
     export PYTHONPATH="$ROOT_DIR/backend/src:$ROOT_DIR/backend"
     export ZHIWU_SERVER_MODE="true"
     export ZHIWU_LOCAL_QWEN_BASE_URL="http://127.0.0.1:${LB_PORT}/v1"
-    export ZHIWU_LOCAL_QWEN_MODEL="qwen-local-server"
+    export ZHIWU_LOCAL_QWEN_MODEL="$MODEL_ALIAS"
     export ZHIWU_LOCAL_QWEN_TIMEOUT_S="180"
     export ZHIWU_LOCAL_QWEN_REASONING_EFFORT="off"
     export ZHIWU_ORCHESTRATOR_ENABLED="true"

@@ -21,6 +21,7 @@ import {
   fetchLepisPersonas,
   fetchMyProfile,
   fetchServerInfo,
+  formatServerModelShort,
   isServerAuthenticated,
   isServerMode,
   isThinClientMode,
@@ -154,7 +155,8 @@ function handleSwitchMode(mode: AppRunMode) {
   clearNotices()
   setAppRunMode(mode)
   if (mode === 'server') {
-    statusNotice.value = '已切换到服务器模式：对话由本地量化 Qwen4 生成，画像与项目存于服务器 SQLite。'
+    const modelLabel = formatServerModelShort(serverModeState.serverInfo?.model.modelId)
+    statusNotice.value = `已切换到服务器模式：对话由服务器本地量化模型（${modelLabel === '在线' ? '远端模型' : modelLabel}）生成，画像与项目存于服务器 SQLite。`
     void refreshServerStatus()
   } else {
     statusNotice.value = '已切换到本地模式：完全离线运行，项目保存在本机浏览器 localStorage。'
@@ -305,7 +307,7 @@ watch(
                     isThinClientMode
                       ? '精简客户端 · 远端量化模型与云端学生画像'
                       : isServerMode
-                        ? '服务器模式 · 本地量化 Qwen4 + 云端画像'
+                        ? `服务器模式 · 本地量化模型${serverModeState.serverInfo?.model.modelId ? ` (${formatServerModelShort(serverModeState.serverInfo.model.modelId)})` : ''} + 云端画像`
                         : '本地离线模式 · 浏览器 localStorage'
                   }}
                 </p>
@@ -386,7 +388,7 @@ watch(
                     @click="handleSwitchMode('server')"
                   >
                     <strong>服务器模式 (Server)</strong>
-                    <span>本地量化 Qwen4 + SQLite 画像</span>
+                    <span>本地量化模型 + SQLite 画像</span>
                   </button>
                 </div>
               </div>
@@ -489,7 +491,7 @@ watch(
                 </article>
               </div>
               <p v-else class="server-hint">
-                点击「检测」可实时查看本地量化 Qwen4 模型、SQLite 存储与可插拔编排器运行状态。
+                点击「检测」可实时查看服务器本地量化模型、SQLite 存储与可插拔编排器运行状态。
               </p>
             </template>
 
