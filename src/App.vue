@@ -32,12 +32,10 @@ const showBottomNav = computed(() => {
   return route.name !== 'result'
 })
 
-function handleEnterFromIntro() {
-  completeIntro()
+async function handleEnterFromIntro() {
+  if (route.name !== 'setup') await router.replace({ name: 'setup' })
   triggerCinematicFlyIn()
-  if (route.name !== 'setup') {
-    void router.replace({ name: 'setup' })
-  }
+  completeIntro()
 }
 
 function goNewRoundtable() {

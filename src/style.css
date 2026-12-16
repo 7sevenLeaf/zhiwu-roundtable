@@ -6093,71 +6093,113 @@ select:focus-visible {
   transform: scale(0.96);
 }
 
-/* Cinematic Shuttle Fly-In Luminous Vignette */
-.cinematic-flyin-vignette {
+@media (min-width: 960px) {
+  .mobile-app-shell:has(.meeting-bottom-dock,.role-inspector-drawer) .workspace-topbar {
+    position: fixed;
+    left: 16px;
+    width: min(28vw,390px);
+    margin: 0;
+  }
+  .roundtable-speech-bubble { width: min(39vw,540px); background: rgba(255,255,255,.88); }
+  .rt-bubble-text { font-size: 15px; -webkit-line-clamp: 2; }
+  .rt-bubble-tail, .rt-bubble-connector { display: none; }
+}
+.mobile-bottom-nav.liquid-glass-dock { background-color: rgba(255,255,255,.8); }
+
+@media (min-width: 768px) and (min-aspect-ratio: 9/10) {
+  .setup-guided-sheet.liquid-glass-sheet[data-step="student"],
+  .setup-guided-sheet.liquid-glass-sheet[data-step="question"] {
+    left: auto;
+    right: 24px;
+    transform: none;
+    width: min(40vw,412px);
+    max-height: 78dvh;
+  }
+}
+.workspace-topbar.liquid-glass-bar,
+.role-inspector-drawer.liquid-glass-sheet { background-color: rgba(255,255,255,.81); }
+
+@media (min-width: 768px) and (min-aspect-ratio: 9/10) {
+  .teacher-circular-overlay, .setup-guided-sheet.liquid-glass-sheet[data-step="teachers"] {
+    position: fixed;
+    left: auto;
+    right: 24px;
+    width: min(40vw,412px);
+    transform: none;
+  }
+  .teacher-circular-overlay {
+    top: 14px;
+    max-height: 48dvh;
+    overflow: auto;
+    background-color: rgba(255,255,255,.78);
+    border-radius: 24px;
+  }
+  .setup-guided-sheet.liquid-glass-sheet[data-step="teachers"] { max-height: calc(52dvh - 104px); }
+}
+@media (max-width: 959px) and (max-height: 740px) {
+  .rt-bubble-text { -webkit-line-clamp: 2; }
+  .roundtable-speech-bubble { width: min(340px, 93vw); }
+}
+
+/* The moving canvas already supplies variation beneath the translucent controls. */
+.roundtable-speech-bubble::before, .meeting-bottom-dock::before,
+.mobile-bottom-nav.liquid-glass-dock::before, .role-inspector-drawer::before {
+  content: none;
+}
+.meeting-bottom-dock.liquid-glass-sheet, .mobile-bottom-nav.liquid-glass-dock,
+.roundtable-speech-bubble.liquid-glass, .workspace-topbar.liquid-glass-bar {
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+@media (min-width: 1440px) {
+  .meeting-bottom-dock.liquid-glass-sheet, .mobile-bottom-nav.liquid-glass-dock,
+  .roundtable-speech-bubble.liquid-glass, .workspace-topbar.liquid-glass-bar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(252,253,255,.92);
+  }
+}
+
+.campus-opening {
   position: absolute;
   inset: 0;
   z-index: 12;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      circle at 50% 46%,
-      transparent 34%,
-      rgba(220, 238, 255, 0.28) 72%,
-      rgba(255, 255, 255, 0.62) 100%
-    );
-  animation: flyin-vignette-fade 2280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: approach-campus 1.7s ease-in-out both;
 }
-
-.cinematic-flyin-vignette::after {
-  content: '';
-  position: absolute;
-  inset: -14%;
-  border-radius: 50%;
-  border: 2px solid rgba(126, 200, 255, 0.36);
-  box-shadow: 0 0 42px rgba(72, 166, 255, 0.22), inset 0 0 36px rgba(255, 255, 255, 0.35);
-  animation: flyin-portal-ring 1100ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+@keyframes approach-campus {
+  from { clip-path: inset(17% 22% round 34px); }
+  40% { clip-path: inset(0 round 0); }
+  to { transform: scale(1.09); }
 }
-
-@keyframes flyin-portal-ring {
-  0% {
-    opacity: 0.72;
-    transform: scale(0.45);
+@media (min-width: 768px) {
+  .persistent-roundtable, .persistent-roundtable.is-student-focus, .intro-experience {
+    max-width: none;
   }
-  50% {
-    opacity: 0.38;
-    transform: scale(1.12);
+  .mobile-app-shell:has(.persistent-roundtable:not([style*="display: none"])) {
+    border: none;
   }
-  100% {
-    opacity: 0;
-    transform: scale(1.48);
+  .role-inspector-drawer {
+    left: auto;
+    right: 24px;
+    top: 12dvh;
+    bottom: auto;
+    max-width: min(34vw,412px);
+    max-height: 74dvh;
+    transform: none;
   }
+  .role-inspector-drawer.sheet-up-enter-from, .role-inspector-drawer.sheet-up-leave-to {
+    transform: translateX(32px);
+  }
+  .intro-showcase { max-width: 680px; margin: auto; width: 100%; }
 }
-
-@keyframes flyin-vignette-fade {
-  0% {
-    opacity: 0.96;
-    transform: scale(1.14);
-  }
-  52% {
-    opacity: 0.42;
-    transform: scale(1.03);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .roundtable-person-label.is-speaking,
-  .rt-speaking-wave i,
-  .cinematic-flyin-vignette,
-  .cinematic-flyin-vignette::after {
-    animation: none;
-  }
+  .roundtable-person-label.is-speaking, .rt-speaking-wave i { animation: none; }
+  .intro-warp-leave-active { transition: opacity .16s; }
 }
-
 
 /* ==========================================================================
    String Tie Envelope Footer (Result Page Closing Motion)

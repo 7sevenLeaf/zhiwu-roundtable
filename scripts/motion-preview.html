@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>智晤圆桌 · 人物动效预览</title>
+<style>
+  body { margin:0 }
+  #stage { position:fixed; inset:0 }
+  nav { position:fixed; left:50%; transform:translateX(-50%); bottom:24px; width:min(94%,720px);
+    display:flex; flex-wrap:wrap; justify-content:center; gap:6px; z-index:5 }
+  button { padding:9px 14px; border:0; border-radius:20px; background:#fff; color:#153b61; cursor:pointer }
+  button[aria-pressed=true] { background:#153b61; color:white }
+</style>
+<div id="stage"></div>
+<nav aria-label="选择动作，再次点击可重播"></nav>
+<script type="module">
+  import { createApp, h, ref } from 'vue'
+  import Scene from '../src/components/RoundtableScene.vue'
+  import { clips } from '../src/components/seminar/motion.ts'
+  import '../src/style.css'
+  const roles = [{id:'preview',type:'student',name:'学生',expertise:'',knowledgeBoundary:''}]
+  const names = {idle:'待机', greeting:'入场', listening:'倾听', thinking:'思考', speaking:'发言',
+    raising_hand:'提问', nodding:'回应', writing:'记录', celebrating:'结束'}
+  const action = ref('idle')
+  const turn = ref(0)
+  createApp({render:()=>h(Scene,{roles, cameraMode:'overview',
+    turnId:String(turn.value), roleActions:{preview:action.value}, labelsVisible:false})}).mount('#stage')
+  for (const id of Object.keys(clips)) {
+    const button = document.createElement('button')
+    button.textContent = names[id]
+    button.setAttribute('aria-pressed',String(id === action.value))
+    button.onclick = () => {
+      action.value = id
+      turn.value++
+      for (const item of document.querySelectorAll('nav button')) item.setAttribute('aria-pressed',String(item === button))
+    }
+    document.querySelector('nav').appendChild(button)
+  }
+</script>
+</html>
