@@ -101,7 +101,7 @@ test('访谈和准备页的下拉列表、追问及结果卡片共用玻璃样�
     assert.match(interview, /<SelectMenu id="follow-role"/)
   }
   assert.match(source('components/SelectMenu'), /class="select-options liquid-glass"/)
-  assert.match(source('features/result/ResultPage'), /class="recommendation-item liquid-glass"/)
+  assert.match(source('features/result/ResultPage'), /class="rec-editorial-card liquid-glass"/)
 })
 
 test('手机预设问题纵排、自动换行且不截断，输入区保留滚动并隐藏滚动条', () => {
@@ -127,6 +127,6 @@ test('学生信息通过三个独立下拉标签选择，卡片和菜单共用�
   assert.match(source('components/LiquidComposer'), /ppc-obsidian-card liquid-glass/)
   assert.match(source('components/TeacherPickerStrip'), /teacher-circular-overlay liquid-glass-sheet/)
   const projects = source('features/projects/ProjectsPage')
-  assert.match(projects, /project-row liquid-glass/)
+  assert.match(projects, /project-card liquid-glass/)
   assert.match(projects, /project-more-menu liquid-glass/)
 })

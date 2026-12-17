@@ -1,6 +1,9 @@
-# Multi-Vendor & Local Open-Source Model Registry (MoA / Dr. MAS heterogeneous role assignment)
+# Multi-Vendor & Local Quantized Qwen4 Server Model Registry
+# In Server Mode (ZHIWU_LOCAL_QWEN_BASE_URL / LOCAL_QWEN_BASE_URL / ZHIWU_SERVER_MODE=true),
+# 100% of roles & proposers route to the local quantized Qwen4 OpenAI-compatible server
+# (zero external DeepSeek / cloud API calls).
 default_provider: qwen_local_small
-provider_priority: [deepseek_chat, qwen_cloud_plus, openai_gpt4o_mini, qwen_local_small]
+provider_priority: [qwen_local_server, deepseek_chat, qwen_cloud_plus, openai_gpt4o_mini, qwen_local_small]
 
 embedding:
   model_name: intfloat/multilingual-e5-base
@@ -8,28 +11,60 @@ embedding:
   device: auto
 
 providers:
-  qwen_local_3b:
-    backend: local_hf
-    label: Mode 1 · 本地免费 3B 模型 (Qwen2.5-3B-Instruct)
-    model_id: models/Qwen2.5-3B-Instruct
-    fallback_model_id: Qwen/Qwen2.5-0.5B-Instruct
-    family: qwen2.5
-    local_files_only: true
-    dtype: bfloat16
-    supports_logprobs: true
+  # Primary Server-Mode provider: Local quantized Qwen4-35B-A3B-GSQ-RCO-GGUF via llama-server
+  qwen_local_server:
+    backend: openai_compat
+    local_server: true
+    model_id: qwen4-35b-a3b-iq2s
+    model_id_env: ZHIWU_LOCAL_QWEN_MODEL
+    model_id_fallback_envs: [LOCAL_QWEN_MODEL]
+    family: qwen4_local
+    base_url_env: ZHIWU_LOCAL_QWEN_BASE_URL
+    base_url_fallback_envs: [LOCAL_QWEN_BASE_URL]
+    api_key_env: ZHIWU_LOCAL_QWEN_API_KEY
+    api_key_fallback_envs: [LOCAL_QWEN_API_KEY]
+    default_api_key: local-qwen4
+    supports_logprobs: false
+    supports_json_schema: true
+    strip_thinking: true
+    reasoning_effort: "off"
+    timeout_s: 120.0
     cost_per_1k_tokens_usd: 0.0
-    max_new_tokens: 300
+    max_new_tokens: 256
+    enabled: true
+
+  qwen_local_server_diverse:
+    backend: openai_compat
+    local_server: true
+    model_id: qwen4-35b-a3b-iq2s
+    model_id_env: ZHIWU_LOCAL_QWEN_MODEL
+    model_id_fallback_envs: [LOCAL_QWEN_MODEL]
+    family: qwen4_local
+    base_url_env: ZHIWU_LOCAL_QWEN_BASE_URL
+    base_url_fallback_envs: [LOCAL_QWEN_BASE_URL]
+    api_key_env: ZHIWU_LOCAL_QWEN_API_KEY
+    api_key_fallback_envs: [LOCAL_QWEN_API_KEY]
+    default_api_key: local-qwen4
+    supports_logprobs: false
+    supports_json_schema: true
+    strip_thinking: true
+    reasoning_effort: "off"
+    temperature: 0.55
+    top_p: 0.90
+    timeout_s: 120.0
+    cost_per_1k_tokens_usd: 0.0
+    max_new_tokens: 256
+    enabled: true
 
   qwen_local_small:
     backend: local_hf
-    label: 本地轻量保底模型 (Qwen2.5-0.5B-Instruct)
     model_id: Qwen/Qwen2.5-0.5B-Instruct
     family: qwen2.5
     local_files_only: true
     dtype: bfloat16
     supports_logprobs: true
     cost_per_1k_tokens_usd: 0.0
-    max_new_tokens: 300
+    max_new_tokens: 220
 
   qwen_local_diverse:
     backend: local_hf
@@ -41,63 +76,52 @@ providers:
     temperature: 0.55
     top_p: 0.90
     cost_per_1k_tokens_usd: 0.0
-    max_new_tokens: 300
+    max_new_tokens: 220
 
-  # Extensible OpenAI-compatible / external vendor slots (activated automatically when env API keys exist or via Settings /api/v1/models/providers)
+  # Legacy external vendor slots (STRICTLY DISABLED in Server Mode)
   deepseek_chat:
     backend: openai_compat
-    label: DeepSeek Flash (官方 API)
-    model_id: deepseek-flash
+    model_id: deepseek-chat
     family: deepseek
     base_url_env: DEEPSEEK_BASE_URL
-    default_base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_API_KEY
-    supports_logprobs: false
-    reasoning_effort: low
+    supports_logprobs: true
     cost_per_1k_tokens_usd: 0.0004
-    timeout_s: 45
-    preset_models: [deepseek-flash]
     enabled: true
 
   qwen_cloud_plus:
     backend: openai_compat
-    label: 通义千问 Qwen Plus (DashScope)
     model_id: qwen-plus
     family: qwen_cloud
     base_url_env: QWEN_BASE_URL
-    default_base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
     api_key_env: QWEN_API_KEY
     supports_logprobs: false
     cost_per_1k_tokens_usd: 0.0008
-    timeout_s: 45
-    preset_models: [qwen-plus, qwen-max, qwen-turbo]
     enabled: true
 
   openai_gpt4o_mini:
     backend: openai_compat
-    label: OpenAI GPT-4o Mini
     model_id: gpt-4o-mini
     family: openai
     base_url_env: OPENAI_BASE_URL
-    default_base_url: https://api.openai.com/v1
     api_key_env: OPENAI_API_KEY
     supports_logprobs: true
     cost_per_1k_tokens_usd: 0.0006
-    timeout_s: 45
-    preset_models: [gpt-4o-mini, gpt-4o]
     enabled: true
 
-# Role-to-Provider Assignment Matrix (falls back cleanly to local Qwen small model when external keys are unset)
+# Role-to-Provider Assignment Matrix
+# In Server Mode, 100% of roles resolve to qwen_local_server / qwen_local_server_diverse.
 role_routing:
-  mvp_generator: [deepseek_chat, qwen_cloud_plus, openai_gpt4o_mini, qwen_local_small]
-  mvp_reviewer: [qwen_cloud_plus, deepseek_chat, openai_gpt4o_mini, qwen_local_small]
-  fast_proposer: qwen_local_small
+  mvp_generator: [qwen_local_server, deepseek_chat, qwen_cloud_plus, openai_gpt4o_mini, qwen_local_small]
+  mvp_reviewer: [qwen_local_server, qwen_cloud_plus, deepseek_chat, openai_gpt4o_mini, qwen_local_small]
+  roundtable: [qwen_local_server, qwen_local_small]
+  fast_proposer: [qwen_local_server, qwen_local_small]
   proposer_pool:
-    - qwen_local_small
-    - qwen_local_diverse
-    - qwen_local_diverse
-  reviewer: qwen_local_small
-  skeptic: qwen_local_diverse
-  advocate: qwen_local_small
-  panel_judge: qwen_local_small
-  aggregator: qwen_local_small
+    - [qwen_local_server, qwen_local_small]
+    - [qwen_local_server_diverse, qwen_local_diverse]
+    - [qwen_local_server_diverse, qwen_local_diverse]
+  reviewer: [qwen_local_server, qwen_local_small]
+  skeptic: [qwen_local_server_diverse, qwen_local_diverse]
+  advocate: [qwen_local_server, qwen_local_small]
+  panel_judge: [qwen_local_server, qwen_local_small]
+  aggregator: [qwen_local_server, qwen_local_small]

@@ -3,10 +3,11 @@ import { reducedMotion } from '../services/motion'
 import { stageState } from '../services/stageState'
 import { onUnmounted, ref, watch } from 'vue'
 import gsap from 'gsap'
-import { ArrowRight } from 'reicon-vue'
+import { ArrowRight, Moon, Sun } from 'reicon-vue'
 import introAnswerImg from '../assets/intro/intro-answer.jpg'
 import introConfusionImg from '../assets/intro/intro-confusion.jpg'
 import introRoundtableImg from '../assets/intro/intro-roundtable.jpg'
+import { isDarkTheme, toggleTheme } from '../services/theme'
 import AppIcon from './AppIcon.vue'
 import GlassLogoReveal from './GlassLogoReveal.vue'
 
@@ -231,8 +232,8 @@ onUnmounted(() => {
       <GlassLogoReveal
         v-if="stage === 'logo'"
         key="logo"
-        background="#eef3fa"
-        logo-color="#0071e3"
+        :background="isDarkTheme ? '#0f172a' : '#eef3fa'"
+        :logo-color="isDarkTheme ? '#5caeff' : '#0071e3'"
         :loop="false"
         @complete="handleLogoComplete"
       />
@@ -245,6 +246,19 @@ onUnmounted(() => {
         aria-label="智晤圆桌开场引导"
       >
         <div class="intro-showcase-glow" aria-hidden="true" />
+
+        <div class="intro-top-utility">
+          <span class="intro-brand-pill">智晤圆桌</span>
+          <button
+            type="button"
+            class="intro-theme-toggle"
+            :aria-label="isDarkTheme ? '切换到浅色主题' : '切换到深色主题'"
+            @click="toggleTheme"
+          >
+            <AppIcon :icon="isDarkTheme ? Sun : Moon" />
+            <span>{{ isDarkTheme ? '浅色' : '深色' }}</span>
+          </button>
+        </div>
 
         <!-- Hidden SVG Gooey Threshold Filter tuned cleanly for Chinese typography -->
         <svg class="intro-gooey-defs" aria-hidden="true" focusable="false">
@@ -344,3 +358,72 @@ onUnmounted(() => {
     </Transition>
   </div>
 </template>
+
+<style scoped>
+.intro-top-utility {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  max-width: 1120px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.intro-brand-pill {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--chip-bg);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  width: auto;
+  min-width: 84px;
+  text-align: center;
+}
+
+.intro-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-width: 78px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--chip-bg);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.intro-theme-toggle:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+
+@media (min-width: 960px) {
+  .intro-showcase :deep(.intro-morph-box) {
+    min-height: 110px;
+    padding: 8px 24px;
+  }
+
+  .intro-showcase :deep(.intro-morph-text) {
+    padding: 0 20px;
+    line-height: 1.32;
+  }
+}
+</style>

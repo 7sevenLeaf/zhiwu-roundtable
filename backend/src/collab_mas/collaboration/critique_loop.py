@@ -8,13 +8,17 @@ ConstructiveRefiner & DualModeJudge (Self-Refine NeurIPS 2023 + MAD_Liang EMNLP 
 """
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from ..models.registry import ModelRegistry
 from ..substrate.energy_pool import SharedEnergyPool
 from ..substrate.reasoning_memory import RankedReasoningMemory
 from ..substrate.world_model import SharedWorldModel
-from .moa_layer import ensure_clean_sentence_ending
+from .moa_layer import (
+    DEFAULT_COLLAB_MAX_NEW_TOKENS,
+    ensure_clean_sentence_ending,
+    resolve_max_new_tokens,
+)
 from .protocols import ConcernClaim, EvidenceItem
 
 # 确定性模板修复没有独立的证据校验，置信度按低于门限保守取值。
@@ -34,9 +38,18 @@ class ConstructiveRefiner:
         evidence_items: List[EvidenceItem],
         memory: RankedReasoningMemory,
         energy_pool: SharedEnergyPool,
-        max_new_tokens: int = 230,
+        max_new_tokens: Optional[int] = None,
     ) -> Tuple[str, float]:
-        if not energy_pool.can_spend(est_calls=1, est_tokens=max_new_tokens):
+        eff_max_tokens = (
+            resolve_max_new_tokens(
+                DEFAULT_COLLAB_MAX_NEW_TOKENS,
+                registry=self.registry,
+                server_default=DEFAULT_COLLAB_MAX_NEW_TOKENS,
+            )
+            if max_new_tokens is None
+            else int(max_new_tokens)
+        )
+        if not energy_pool.can_spend(est_calls=1, est_tokens=eff_max_tokens):
             return ensure_clean_sentence_ending(current_draft), FALLBACK_CONFIDENCE
 
         concerns_txt = "\n".join(
@@ -72,7 +85,7 @@ class ConstructiveRefiner:
                 {"role": "system", "content": sys_p},
                 {"role": "user", "content": user_p},
             ],
-            max_new_tokens=max_new_tokens,
+            max_new_tokens=eff_max_tokens,
             temperature=0.0,
         )
         energy_pool.record_llm_call(resp.usage.total_tokens, resp.latency_ms, resp.cost_usd)

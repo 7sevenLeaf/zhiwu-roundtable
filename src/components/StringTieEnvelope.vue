@@ -2,12 +2,12 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 
 /**
- * String Tie Envelope Footer (Vue 3 port of StringTieFooter):
+ * String Tie Envelope Hero:
  * A closing envelope with a white paper flap, two blue paper buttons with metal
  * grommets, and a physics-simulated cord that winds itself shut in a figure-eight
- * as you scroll it into view. Once sealed, the signature writes itself in.
- * Tap either button to unwind the cord, fold back the flap, and slide out the note.
- * Drag or brush past the loose cord with a finger or pointer.
+ * as you scroll it into view. Tap either button to unwind the cord, fold back the
+ * flap, and slide out the executive conclusion note. Drag or brush past the loose
+ * cord with a finger or pointer.
  */
 
 export type Pt = { x: number; y: number }
@@ -16,6 +16,8 @@ export interface EnvelopeNote {
   kicker?: string
   text?: string
   cta?: string
+  badges?: string[]
+  hint?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -39,9 +41,11 @@ const props = withDefaults(defineProps<{
   titleAccent: '结果',
   topic: '',
   note: () => ({
-    kicker: '封存的一张小纸条',
-    text: '先挑出最容易落地的一小步去试水，有新进展时，随时再回来开下一场圆桌。',
-    cta: '导出完整记录',
+    kicker: '核心共识与首步行动',
+    text: '先挑出最容易验证的一小步去做，有新进展时，随时再回来开启下一场圆桌。',
+    cta: '阅读行动建议',
+    badges: [],
+    hint: '点击蓝扣拆阅结案摘要 · 可拖拽蓝绳',
   }),
   paper: '#ffffff',
   ink: '#0d1115',
@@ -55,6 +59,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   toggle: [open: boolean]
   export: []
+  action: []
 }>()
 
 const uid = `stt${Math.random().toString(36).slice(2, 8)}`
@@ -452,7 +457,6 @@ function tick(now: number) {
   const target = sim.intent === 'sealed' && started && now >= sim.holdUntil ? p : 0
   sim.wind = sim.reduced ? target : stepWind(sim.wind, target, dt, sim.fast ? 1.4 : 0.72)
   if (sim.wind === target) sim.fast = false
-  // Keep the final ~11% cord tail free & physics-live even when sealed so the knot feels alive and interactive
   const maxLocked = Math.floor(SEGMENTS * 0.89)
   const locked = sim.wind * maxLocked
 
@@ -488,7 +492,6 @@ function tick(now: number) {
         ptr.vx *= 0.6
         ptr.vy *= 0.6
       }
-      // Subtle ambient breeze on the loose tail so the sealed knot stays visibly alive
       if (!sim.drag && sim.wind > 0.92) {
         const tailBase = Math.max(1, Math.floor(locked))
         for (let i = tailBase; i < sim.rope.x.length; i++) {
@@ -549,6 +552,11 @@ function toggle(want?: boolean) {
     open.value = false
   }
   wake()
+}
+
+function handlePrimaryCta() {
+  emit('action')
+  emit('export')
 }
 
 function toLocal(e: PointerEvent) {
@@ -691,6 +699,12 @@ onUnmounted(() => {
             </h1>
 
             <p v-if="topic" class="stt-topic-pen">{{ topic }}</p>
+
+            <div v-if="note.badges?.length" class="stt-summary-badges">
+              <span v-for="badge in note.badges" :key="badge" class="stt-summary-badge">
+                {{ badge }}
+              </span>
+            </div>
           </div>
 
           <div class="stt-dock">
@@ -698,7 +712,7 @@ onUnmounted(() => {
               ref="topRef"
               type="button"
               class="stt-btn stt-btn-top"
-              aria-label="解开信封绳结"
+              aria-label="解开信封绳结查看核心结论"
               :aria-controls="`${uid}note`"
               :aria-expanded="open"
               :tabindex="open ? -1 : 0"
@@ -753,7 +767,7 @@ onUnmounted(() => {
       </div>
 
       <div class="stt-body">
-        <div ref="letterRef" :id="`${uid}note`" class="stt-letter" role="region" aria-label="结案寄语便签">
+        <div ref="letterRef" :id="`${uid}note`" class="stt-letter" role="region" aria-label="核心共识结案便签">
           <svg class="stt-stamp" viewBox="0 0 150 64" aria-hidden="true" focusable="false">
             <circle cx="32" cy="32" r="26" />
             <circle cx="32" cy="32" r="20.5" />
@@ -763,14 +777,14 @@ onUnmounted(() => {
           <p v-if="note.kicker" class="stt-note-k">{{ note.kicker }}</p>
           <p v-if="note.text" class="stt-note-t">{{ note.text }}</p>
           <div class="stt-note-row">
-            <button type="button" class="stt-cta" @click="emit('export')">
-              <span>{{ note.cta || '导出完整记录' }}</span>
+            <button type="button" class="stt-cta" @click="handlePrimaryCta">
+              <span>{{ note.cta || '阅读行动建议' }}</span>
               <svg viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </button>
             <button type="button" class="stt-ghost" @click="toggle(false)">
-              重新系好信封
+              收起信封
             </button>
           </div>
         </div>
@@ -781,7 +795,7 @@ onUnmounted(() => {
             ref="botRef"
             type="button"
             class="stt-btn"
-            :aria-label="open ? '重新系好信封' : '解开信封绳结'"
+            :aria-label="open ? '重新系好信封' : '解开信封绳结查看核心结论'"
             :aria-controls="`${uid}note`"
             :aria-expanded="open"
             @click="toggle()"
@@ -828,6 +842,9 @@ onUnmounted(() => {
               </g>
             </svg>
           </button>
+          <span v-if="!open && note.hint" class="stt-seal-hint" aria-hidden="true">
+            {{ note.hint }}
+          </span>
         </div>
       </div>
     </div>

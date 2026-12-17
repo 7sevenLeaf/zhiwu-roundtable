@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type { RoleSnapshot } from '../domain/interview'
+import type { RoleSnapshot, Turn } from '../domain/interview'
 import { defaultLocalCatalog } from './projects'
 
 export type StageCameraMode =
@@ -27,9 +27,17 @@ export interface StageSpeechBubble {
   highlights?: string[]
   roleId: string
   roleName: string
+  expertise?: string
   text: string
   seq: number
+  round?: number
+  isSupplement?: boolean
   turnId: string
+  action?: Turn['decision']['action']
+  topic?: string
+  evidenceCount?: number
+  evidenceIds?: string[]
+  firstEvidenceLabel?: string
 }
 
 interface StageHandlers {
@@ -38,6 +46,7 @@ interface StageHandlers {
   onSaveRole?: (role: RoleSnapshot) => void
   onSelectRole?: (role: RoleSnapshot) => boolean | void
   onBubbleClick?: (bubble: StageSpeechBubble) => void
+  onBubbleEvidenceClick?: (bubble: StageSpeechBubble, event: MouseEvent) => void
 }
 
 let handlers: StageHandlers = {}
@@ -46,7 +55,6 @@ export const stageState = reactive({
   visible: true,
   sceneKey: 'setup',
   cameraMode: 'student-third-person' as StageCameraMode,
-  studentCallout: false,
   roles: defaultLocalCatalog.roles.slice(0, 1) as RoleSnapshot[],
   catalogRoles: defaultLocalCatalog.roles as RoleSnapshot[],
   inspectedRoleId: undefined as string | undefined,
@@ -64,19 +72,24 @@ export const stageState = reactive({
   flyInInProgress: false,
   speechBubble: null as StageSpeechBubble | null,
   editable: false,
-  roleStripOpen: false,
   condensedProgress: 0,
 })
 
+export type ConfigureStageOptions = Partial<typeof stageState> & {
+  /** @deprecated Ignored; preserved as optional for cross-package callers */
+  studentCallout?: boolean
+  /** @deprecated Ignored; preserved as optional for cross-package callers */
+  roleStripOpen?: boolean
+}
+
 export function configureStage(
-  options: Partial<Omit<typeof stageState, 'roleStripOpen'>> & { roleStripOpen?: boolean },
+  options: ConfigureStageOptions,
   nextHandlers: StageHandlers = {},
 ) {
   const keyChanged = options.sceneKey !== undefined && options.sceneKey !== stageState.sceneKey
   if (options.visible !== undefined) stageState.visible = options.visible
   if (options.sceneKey !== undefined) stageState.sceneKey = options.sceneKey
   if (options.cameraMode !== undefined) stageState.cameraMode = options.cameraMode
-  if (options.studentCallout !== undefined) stageState.studentCallout = options.studentCallout
   if (options.roles !== undefined) stageState.roles = options.roles
   if (options.catalogRoles !== undefined) stageState.catalogRoles = options.catalogRoles
   stageState.inspectedRoleId = options.inspectedRoleId
@@ -92,11 +105,9 @@ export function configureStage(
   stageState.speechBubble = options.speechBubble ?? null
   if (options.editable !== undefined) {
     stageState.editable = options.editable
-    if (!options.editable) stageState.roleStripOpen = false
   }
   if (options.condensedProgress !== undefined) stageState.condensedProgress = options.condensedProgress
   else if (keyChanged) stageState.condensedProgress = 0
-  if (options.roleStripOpen !== undefined) stageState.roleStripOpen = options.roleStripOpen
   handlers = nextHandlers
 }
 
@@ -120,6 +131,10 @@ export function triggerStageBubbleClick(bubble: StageSpeechBubble) {
   handlers.onBubbleClick?.(bubble)
 }
 
+export function triggerStageBubbleEvidenceClick(bubble: StageSpeechBubble, event: MouseEvent) {
+  handlers.onBubbleEvidenceClick?.(bubble, event)
+}
+
 export function setCharacterAction(roleId: string, action: CharacterAction) {
   stageState.roleActions = { ...stageState.roleActions, [roleId]: action }
 }
@@ -128,11 +143,24 @@ export function setCharacterEmotion(roleId: string, emotion: CharacterEmotion) {
   stageState.roleEmotions = { ...stageState.roleEmotions, [roleId]: emotion }
 }
 
+let flyInSafetyTimer: number | undefined
+
 export function triggerCinematicFlyIn() {
   stageState.flyInInProgress = true
   stageState.flyInToken++
+  if (typeof window !== 'undefined') {
+    window.clearTimeout(flyInSafetyTimer)
+    flyInSafetyTimer = window.setTimeout(() => {
+      stageState.flyInInProgress = false
+      flyInSafetyTimer = undefined
+    }, 2600)
+  }
 }
 
 export function finishCinematicFlyIn() {
+  if (typeof window !== 'undefined' && flyInSafetyTimer !== undefined) {
+    window.clearTimeout(flyInSafetyTimer)
+    flyInSafetyTimer = undefined
+  }
   stageState.flyInInProgress = false
 }

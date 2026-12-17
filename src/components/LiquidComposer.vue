@@ -9,12 +9,14 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   busy?: boolean
   rows?: number
+  allowEmptySubmit?: boolean
 }>(), {
   prompts: () => [],
   placeholder: '输入你想讨论的问题，或点击上方推荐问题…',
   submitAriaLabel: '开始会议',
   disabled: false,
   rows: 2,
+  allowEmptySubmit: false,
 })
 
 const emit = defineEmits<{
@@ -94,7 +96,7 @@ function handlePointerMove(event: PointerEvent) {
 
 function handleSubmit() {
   if (props.disabled) return
-  if (isEmpty.value) {
+  if (isEmpty.value && !props.allowEmptySubmit) {
     nudge.value = true
     window.setTimeout(() => { nudge.value = false }, 460)
     inputRef.value?.focus()
@@ -150,7 +152,7 @@ onUnmounted(() => window.clearTimeout(typingTimer))
       <button
         type="submit"
         class="ppc-obsidian-send"
-        :data-ready="!isEmpty && !disabled ? 'true' : 'false'"
+        :data-ready="(!isEmpty || allowEmptySubmit) && !disabled ? 'true' : 'false'"
         :disabled="disabled"
         :aria-busy="busy"
         :aria-label="busy ? '正在发送' : submitAriaLabel"

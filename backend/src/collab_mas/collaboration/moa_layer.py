@@ -9,10 +9,11 @@ Key guarantees:
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Dict, List, Optional, Tuple
 
-from ..models.registry import BlindAnonymizer, ModelRegistry
+from ..models.registry import BlindAnonymizer, ModelRegistry, is_server_mode
 from ..substrate.causal_graph import SharedCausalGraph
 from ..substrate.energy_pool import SharedEnergyPool
 from ..substrate.reasoning_memory import (
@@ -23,13 +24,55 @@ from ..substrate.reasoning_memory import (
 from ..substrate.world_model import BANNED_HALLUCINATION_PATTERNS, SharedWorldModel
 from .protocols import EvidenceItem, Proposal
 
+DEFAULT_COLLAB_MAX_NEW_TOKENS = 448
+DEFAULT_MOA_PROPOSER_MAX_NEW_TOKENS = 448
+
+
+def resolve_max_new_tokens(
+    default_tokens: int = DEFAULT_COLLAB_MAX_NEW_TOKENS,
+    *,
+    registry: Optional[ModelRegistry] = None,
+    server_default: int = DEFAULT_COLLAB_MAX_NEW_TOKENS,
+    min_tokens: int = 64,
+    max_tokens: int = 4096,
+) -> int:
+    """Resolve generation token cap avoiding Qwen4 mid-table/mid-plan truncation.
+
+    Priority:
+      1. `COLLAB_MAS_MAX_NEW_TOKENS` env override (explicit integer)
+      2. `server_default` (448) when Server Mode / local Qwen4 is active, else `default_tokens`
+      3. Optional multiplicative scale via `ZHIWU_MAX_NEW_TOKENS_SCALE` (float in [0.5, 4.0])
+    """
+    raw_override = os.environ.get("COLLAB_MAS_MAX_NEW_TOKENS", "").strip()
+    if raw_override:
+        try:
+            base = int(raw_override)
+        except ValueError:
+            base = default_tokens
+    else:
+        in_server = bool(
+            (registry is not None and getattr(registry, "server_mode", False))
+            or is_server_mode()
+        )
+        base = server_default if in_server else default_tokens
+
+    raw_scale = os.environ.get("ZHIWU_MAX_NEW_TOKENS_SCALE", "").strip()
+    scale = 1.0
+    if raw_scale:
+        try:
+            scale = max(0.5, min(4.0, float(raw_scale)))
+        except ValueError:
+            scale = 1.0
+
+    return max(min_tokens, min(max_tokens, int(round(base * scale))))
+
 
 def ensure_clean_sentence_ending(text: str) -> str:
     """Prevents mid-sentence token truncation (fixes independent_audit 31/36 missing punctuation)."""
     s = str(text or "").strip()
     if not s:
         return s
-    if s[-1] in "。！？.!?】）”\"'":
+    if s[-1] in "。！？.!?】）”\"'|":
         return s
     last_end = max(s.rfind("。"), s.rfind("！"), s.rfind("？"), s.rfind(". "), s.rfind("\n"))
     if last_end >= int(len(s) * 0.55):
@@ -60,8 +103,17 @@ class MoALayerExecutor:
         energy_pool: SharedEnergyPool,
         causal_graph: SharedCausalGraph,
         turn_index: int,
-        max_new_tokens: int = 200,
+        max_new_tokens: Optional[int] = None,
     ) -> List[Proposal]:
+        eff_max_tokens = (
+            resolve_max_new_tokens(
+                DEFAULT_MOA_PROPOSER_MAX_NEW_TOKENS,
+                registry=self.registry,
+                server_default=DEFAULT_MOA_PROPOSER_MAX_NEW_TOKENS,
+            )
+            if max_new_tokens is None
+            else int(max_new_tokens)
+        )
         n_prop = len(self.proposer_personas)
         providers = self.registry.proposer_pool(n_prop)
         ev_block = "\n".join(
@@ -72,7 +124,7 @@ class MoALayerExecutor:
 
         proposals: List[Proposal] = []
         for j, persona in enumerate(self.proposer_personas):
-            if not energy_pool.can_spend(est_calls=1, est_tokens=max_new_tokens):
+            if not energy_pool.can_spend(est_calls=1, est_tokens=eff_max_tokens):
                 break
             prov = providers[j]
             route_fam = persona.get("memory_route", "con")
@@ -94,7 +146,7 @@ class MoALayerExecutor:
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": query},
             ]
-            resp = prov.generate(messages=msgs, max_new_tokens=max_new_tokens)
+            resp = prov.generate(messages=msgs, max_new_tokens=eff_max_tokens)
             energy_pool.record_llm_call(resp.usage.total_tokens, resp.latency_ms, resp.cost_usd)
 
             clean_txt = ensure_clean_sentence_ending(resp.text)
