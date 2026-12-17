@@ -1,0 +1,168 @@
+{
+  "table_version": "v1.15",
+  "policy": "未完成年度核验（verification_status != VERIFIED 或 injectable_for_strong_rule == false）时，仅允许作为检索参考（RETRIEVAL_REFERENCE_ONLY），禁止进入强规则注入。",
+  "total_annual_rules": 11,
+  "verified_count": 0,
+  "pending_count": 11,
+  "rules": [
+    {
+      "rule_id": "V72_P02_S1",
+      "applicable_year": 2026,
+      "official_source_url": "https://yz.chsi.com.cn/zsml/ (研招网当年招生专业目录—跨考限制与初试科目)",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "目标院校当年招生专业目录是否限制跨专业报考或要求前置学位",
+        "当年初试统考/自命题科目代码"
+      ],
+      "evergreen_decision_steps": "明确职业与跨考动机，拿一套目标专业真题与大纲做一周试学并检查知识差距。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P03_S1",
+      "applicable_year": 2026,
+      "official_source_url": "目标院校研究生院官网当年接收推免生办法与学科目录",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "当年目标院系推免通知的接收学科限制",
+        "当年先修课与学位类型接收门槛"
+      ],
+      "evergreen_decision_steps": "为交通与材料两路线并排列出先修课程、个人真实科研贡献与意向导师方向对照表，未确认前保留双备选。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P03_S2",
+      "applicable_year": 2026,
+      "official_source_url": "本科所在高校教务处当年推荐优秀应届本科毕业生免试攻读研究生工作细则",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "当年本校教务处推免资格认定细则与综合/专业排名折算口径"
+      ],
+      "evergreen_decision_steps": "先核实本人推免资格确认状态，再追问本科院校与有效排名百分比口径，不把排名等同于推免名额。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P04_S2",
+      "applicable_year": 2026,
+      "official_source_url": "目标院系当年硕博连读/硕转博选拔与分流退出实施细则",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "目标院系当年硕转博考核转换条件、名额比例与分流退出文件"
+      ],
+      "evergreen_decision_steps": "当研究方向或导师适配度任一未定时，将先硕后博/硕转博纳入对比，权衡学制时间成本与中途退出权。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P07_S1",
+      "applicable_year": 2026,
+      "official_source_url": "https://graduate.ahut.edu.cn/ (安徽工业大学研究生院当年招生专业目录与复试方案)",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "安徽工业大学085404当年复试科目",
+        "当年是否包含上机考试",
+        "历年同口径报录比与复试分数统计"
+      ],
+      "evergreen_decision_steps": "直接联系目标学院官方研招咨询渠道，按待核字段清单逐项核对，不凭往届口耳相传备考。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P08_S3",
+      "applicable_year": 2026,
+      "official_source_url": "https://grawww.nju.edu.cn/ (南京大学研究生院当年推免接收办法与限报说明)",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "南京大学人工智能学硕与计算机方向当年推免接收条件",
+        "当年院系限报或兼报规则"
+      ],
+      "evergreen_decision_steps": "先评估个人实验室经历与两项目研究方向衔接度，若单一路线高度适配则集中打磨核心材料、避免盲目海投。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P13_S1",
+      "applicable_year": 2026,
+      "official_source_url": "https://yz.chsi.com.cn/zsml/ (目标院校当年商科硕士招生目录与自命题书目)",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "目标院校当年招生专业目录与考核科目书目"
+      ],
+      "evergreen_decision_steps": "对照目标项目先修清单与个人成绩单，按数学、经济学、财管、英语等真实短板排序补齐优先级。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P13_S2",
+      "applicable_year": 2026,
+      "official_source_url": "各候选院校研究生院当年国际商务/数字经济官方考试大纲",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "各候选院校当年官方考试大纲与具体考核范围"
+      ],
+      "evergreen_decision_steps": "先锁定2–3所候选校，并排对比国际商务与数字经济的核心课程及个人先修缺口后再定复习模块。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P13_S3",
+      "applicable_year": 2026,
+      "official_source_url": "各候选院校商学院当年培养方案与招生简章",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "各候选商科项目当年官方培养方案、招生细则与研究方法课程要求"
+      ],
+      "evergreen_decision_steps": "先澄清实践就业还是学术研究偏好，再按培养目标、研究方法与会计可迁移技能做多方向排序。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P16_S2",
+      "applicable_year": 2026,
+      "official_source_url": "https://yjszs.ecnu.edu.cn/ (华东师范大学研招网当年城区系与地理学系目录及培养方案)",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "华东师范大学城区系与地理学系当届官方招生目录、培养方案及同届同口径就业去向报告"
+      ],
+      "evergreen_decision_steps": "横向对比两院系培养方案、课程设置与导师研究方向；就业比较坚持同届同口径原则、拒绝单平台传闻。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    },
+    {
+      "rule_id": "V72_P17_S1",
+      "applicable_year": 2026,
+      "official_source_url": "同济大学/江南大学/湖南大学研究生招生网当年设计类初复试科目与作品集要求",
+      "last_verified_date": null,
+      "expiring_fields": [
+        "同济大学、江南大学、湖南大学当年初复试科目、作品集要求及招生计划"
+      ],
+      "evergreen_decision_steps": "先按初复试科目与作品集匹配度筛选候选校，再以本校保研去向与同届同地域同口径就业样本做辅助对比。",
+      "verification_status": "PENDING_ANNUAL_CHECK",
+      "injectable_for_strong_rule": false,
+      "fallback_policy": "RETRIEVAL_REFERENCE_ONLY",
+      "table_version": "v1.15"
+    }
+  ]
+}

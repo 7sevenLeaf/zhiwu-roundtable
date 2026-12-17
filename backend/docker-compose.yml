@@ -10,6 +10,7 @@ services:
       - "${API_PORT:-8000}:8000"
     environment:
       # 单进程 SQLite，数据目录落在具名卷 mvp-data 上。
+      COLLAB_MAS_DATA_DIR: /data
       COLLAB_MAS_MVP_DB: /data/runtime.sqlite3
       COLLAB_MAS_OFFLINE_ONLY: ${COLLAB_MAS_OFFLINE_ONLY:-true}
       COLLAB_MAS_LOG_JSON: ${COLLAB_MAS_LOG_JSON:-true}

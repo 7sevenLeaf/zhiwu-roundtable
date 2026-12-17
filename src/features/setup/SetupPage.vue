@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { vPress, vReveal } from '../../services/motion'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, AngleDown, Refresh, X } from 'reicon-vue'
+import { ArrowLeft, ArrowRight, Refresh, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
+import SelectMenu from '../../components/SelectMenu.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import StudentAccordion from '../../components/StudentAccordion.vue'
 import TeacherPickerStrip from '../../components/TeacherPickerStrip.vue'
@@ -44,10 +46,9 @@ const config = ref<InterviewConfig>({
 })
 
 const customBackground = ref('')
-const openBgMenu = ref<'major' | 'grade' | 'hours' | null>(null)
 const selectedTeacherIds = ref<string[]>([])
 
-const MAJOR_OPTIONS = ['软件工程', '计算机科学与技术', '人工智能', '数据科学', '信息管理', '自动化', '电子信息']
+const MAJORS = ['软件工程', '计算机科学与技术', '人工智能', '数据科学', '信息管理', '自动化', '电子信息']
 const GRADE_OPTIONS = [
   { value: 1, label: '大一' },
   { value: 2, label: '大二' },
@@ -55,75 +56,15 @@ const GRADE_OPTIONS = [
   { value: 4, label: '大四' },
   { value: 5, label: '研一' },
 ]
-const HOURS_OPTIONS = [4, 6, 8, 10, 12, 16]
+const majorOptions = computed(() =>
+  [...new Set([...MAJORS, config.value.major])].map(value => ({ value, label: value })),
+)
+const hourOptions = computed(() =>
+  [...new Set([4, 6, 8, 10, 12, 16, config.value.weeklyHours])]
+    .sort((a, b) => a - b)
+    .map(value => ({ value, label: `每周 ${value} 小时`, shortLabel: `${value}h/周` })),
+)
 
-const renderedBgMenu = ref<'major' | 'grade' | 'hours'>('major')
-
-function toggleBgMenu(menu: 'major' | 'grade' | 'hours') {
-  if (openBgMenu.value === menu) {
-    openBgMenu.value = null
-  } else {
-    renderedBgMenu.value = menu
-    openBgMenu.value = menu
-  }
-}
-
-function onPopoverBeforeEnter(el: Element) {
-  const node = el as HTMLElement
-  node.style.height = '0px'
-  node.style.opacity = '0'
-  node.style.transform = 'translateY(8px)'
-  node.style.overflow = 'hidden'
-}
-
-function onPopoverEnter(el: Element) {
-  const node = el as HTMLElement
-  // Force reflow so browser interpolates height smoothly even inside nested grid/flex containers
-  void node.offsetHeight
-  node.style.transition = 'height 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
-  node.style.height = `${node.scrollHeight}px`
-  node.style.opacity = '1'
-  node.style.transform = 'translateY(0)'
-}
-
-function onPopoverAfterEnter(el: Element) {
-  const node = el as HTMLElement
-  node.style.height = 'auto'
-  node.style.overflow = ''
-  node.style.transition = ''
-}
-
-function onPopoverBeforeLeave(el: Element) {
-  const node = el as HTMLElement
-  node.style.height = `${node.scrollHeight}px`
-  node.style.opacity = '1'
-  node.style.transform = 'translateY(0)'
-  node.style.overflow = 'hidden'
-}
-
-function onPopoverLeave(el: Element) {
-  const node = el as HTMLElement
-  void node.offsetHeight
-  node.style.transition = 'height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
-  node.style.height = '0px'
-  node.style.opacity = '0'
-  node.style.transform = 'translateY(6px)'
-}
-
-function pickMajor(value: string) {
-  config.value.major = value
-  openBgMenu.value = null
-}
-
-function pickGrade(value: number) {
-  config.value.grade = value
-  openBgMenu.value = null
-}
-
-function pickHours(value: number) {
-  config.value.weeklyHours = value
-  openBgMenu.value = null
-}
 const customRoles = ref<Record<string, RoleSnapshot>>({})
 const submitting = ref(false)
 const submitError = ref('')
@@ -132,10 +73,11 @@ const questionSeedOffset = ref(0)
 const studentBaseRole = computed<RoleSnapshot>(() => {
   const fromCatalog = catalog.value.roles.find((r) => r.type === 'student') ?? defaultLocalCatalog.roles[0]
   if (customStudentMode.value) {
+    const grade = GRADE_OPTIONS.find(item => item.value === config.value.grade)
     return {
       ...fromCatalog,
       name: '我 · 学生',
-      expertise: `${config.value.major} · 大${gradeChar(config.value.grade)}`,
+      expertise: `${config.value.major} · ${grade?.label ?? `${config.value.grade} 年级`}`,
       knowledgeBoundary: customBackground.value.trim() || '本人已修课程、时间安排与真实困惑',
     }
   }
@@ -193,10 +135,6 @@ const canProceedToQuestion = computed(() => selectedTeachers.value.length >= 1)
 const canStartMeeting = computed(
   () => config.value.goal.trim().length >= 2 && selectedTeachers.value.length >= 1 && !submitting.value,
 )
-
-function gradeChar(grade: number) {
-  return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)
-}
 
 function syncStage() {
   const cameraMode = step.value === 'student' ? 'student-third-person' : 'setup-invite'
@@ -311,6 +249,7 @@ function pickSuggestedQuestion(q: string) {
 }
 
 async function startMeeting() {
+  if (!canStartMeeting.value) return
   submitError.value = ''
   const roleIds = seatedRoles.value.map((r) => r.id)
   const payloadConfig: InterviewConfig = {
@@ -386,7 +325,7 @@ onMounted(async () => {
     </Transition>
   </Teleport>
 
-  <section class="setup-guided-sheet liquid-glass-sheet" :data-step="step">
+  <section v-reveal.resize="step" class="setup-guided-sheet liquid-glass-sheet" :data-step="step">
     <!-- STEP 1: Student Persona + Inline Expandable Background Input -->
     <template v-if="step === 'student'">
       <div class="setup-sheet-head">
@@ -415,7 +354,7 @@ onMounted(async () => {
           <div class="smooth-collapse-inner">
             <button
               type="button"
-              class="student-custom-bar"
+              class="student-custom-bar liquid-glass"
               :tabindex="customStudentMode ? -1 : 0"
               @click="openCustomStudentInput"
             >
@@ -427,73 +366,8 @@ onMounted(async () => {
 
         <div class="smooth-collapse" :class="{ 'is-open': customStudentMode }">
           <div class="smooth-collapse-inner">
-            <div class="student-custom-expanded">
-              <div class="bg-popover-anchor">
-                <Transition
-                  mode="out-in"
-                  @before-enter="onPopoverBeforeEnter"
-                  @enter="onPopoverEnter"
-                  @after-enter="onPopoverAfterEnter"
-                  @before-leave="onPopoverBeforeLeave"
-                  @leave="onPopoverLeave"
-                >
-                  <div
-                    v-if="openBgMenu"
-                    :key="openBgMenu"
-                    class="bg-popover-motion"
-                  >
-                    <div
-                      class="bg-glass-popover liquid-glass"
-                      role="menu"
-                      :aria-label="renderedBgMenu === 'major' ? '选择专业' : renderedBgMenu === 'grade' ? '选择年级' : '选择每周投入时间'"
-                    >
-                      <template v-if="renderedBgMenu === 'major'">
-                  <button
-                    v-for="item in MAJOR_OPTIONS"
-                    :key="item"
-                    type="button"
-                    role="menuitemradio"
-                    class="bg-popover-item"
-                    :class="{ 'is-active': config.major === item }"
-                    :aria-checked="config.major === item"
-                    @click="pickMajor(item)"
-                  >
-                    {{ item }}
-                  </button>
-                </template>
-                <template v-else-if="renderedBgMenu === 'grade'">
-                  <button
-                    v-for="item in GRADE_OPTIONS"
-                    :key="item.value"
-                    type="button"
-                    role="menuitemradio"
-                    class="bg-popover-item"
-                    :class="{ 'is-active': config.grade === item.value }"
-                    :aria-checked="config.grade === item.value"
-                    @click="pickGrade(item.value)"
-                  >
-                    {{ item.label }}
-                  </button>
-                </template>
-                <template v-else>
-                  <button
-                    v-for="h in HOURS_OPTIONS"
-                    :key="h"
-                    type="button"
-                    role="menuitemradio"
-                    class="bg-popover-item"
-                    :class="{ 'is-active': config.weeklyHours === h }"
-                    :aria-checked="config.weeklyHours === h"
-                    @click="pickHours(h)"
-                  >
-                    每周 {{ h }} 小时
-                  </button>
-                    </template>
-                  </div>
-                </div>
-                </Transition>
-
             <LiquidComposer
+              v-if="customStudentMode"
               v-model="customBackground"
               placeholder="输入你的专业基础、已修课程或项目经历…"
               submit-aria-label="确认画像"
@@ -501,37 +375,13 @@ onMounted(async () => {
               @submit="confirmCustomStudent"
             >
               <template #left>
-                <button
-                  type="button"
-                  class="ppc-glass-chip"
-                  :class="{ 'is-open': openBgMenu === 'major' }"
-                  @click="toggleBgMenu('major')"
-                >
-                  <span>{{ config.major || '专业' }}</span>
-                  <AppIcon :icon="AngleDown" />
-                </button>
-                <button
-                  type="button"
-                  class="ppc-glass-chip"
-                  :class="{ 'is-open': openBgMenu === 'grade' }"
-                  @click="toggleBgMenu('grade')"
-                >
-                  <span>大{{ gradeChar(config.grade) }}</span>
-                  <AppIcon :icon="AngleDown" />
-                </button>
-                <button
-                  type="button"
-                  class="ppc-glass-chip"
-                  :class="{ 'is-open': openBgMenu === 'hours' }"
-                  @click="toggleBgMenu('hours')"
-                >
-                  <span>{{ config.weeklyHours }}h/周</span>
-                  <AppIcon :icon="AngleDown" />
-                </button>
+                <div class="profile-tags">
+                  <SelectMenu id="student-major" v-model="config.major" label="专业" :options="majorOptions" />
+                  <SelectMenu id="student-grade" v-model="config.grade" label="年级" :options="GRADE_OPTIONS" />
+                  <SelectMenu id="student-hours" v-model="config.weeklyHours" label="每周投入时间" :options="hourOptions" />
+                </div>
               </template>
             </LiquidComposer>
-              </div>
-            </div>
           </div>
         </div>
       </div>
@@ -552,7 +402,7 @@ onMounted(async () => {
           v-for="teacher in selectedTeachers"
           :key="teacher.id"
           type="button"
-          class="seated-chip"
+          class="seated-chip liquid-glass-pill"
           @click="removeTeacher(teacher)"
         >
           <img
@@ -598,8 +448,10 @@ onMounted(async () => {
           v-for="q in recommendedQuestions"
           :key="q"
           type="button"
-          class="suggested-question-pill"
+          v-press
+          class="suggested-question-pill liquid-glass"
           :class="{ 'is-picked': config.goal === q }"
+          :disabled="submitting"
           @click="pickSuggestedQuestion(q)"
         >
           {{ q }}
@@ -612,11 +464,13 @@ onMounted(async () => {
         placeholder="输入你想讨论的问题，或点击上方推荐问题"
         submit-aria-label="开始会议"
         :disabled="!canStartMeeting"
+        :busy="submitting"
         :rows="2"
         @submit="startMeeting"
       >
         <template #left>
-          <button type="button" class="ppc-glass-chip" @click="step = 'teachers'">
+          <span v-if="submitting" role="status">正在进入圆桌…</span>
+          <button v-else type="button" class="ppc-glass-chip" @click="step = 'teachers'">
             <AppIcon :icon="ArrowLeft" />
             <span>调整老师 ({{ selectedTeachers.length }})</span>
           </button>

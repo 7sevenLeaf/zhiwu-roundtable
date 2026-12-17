@@ -18,10 +18,17 @@ from .response_verifier import CONFLICT
 DRIFT_RULES: Dict[str, Tuple[re.Pattern, float]] = {
     "gpa": (re.compile(r"你(?:的)?(?:绩点|GPA)\s*[:：]?\s*(\d(?:\.\d{1,2})?)", re.I), 0.01),
     "avg_score": (re.compile(r"你(?:的)?均分\s*[:：]?\s*(\d{2,3}(?:\.\d{1,2})?)"), 0.51),
-    "rank_pct": (re.compile(r"你(?:的)?排名\s*(?:前)?\s*(\d{1,2}(?:\.\d{1,2})?)%"), 0.51),
+    "rank_pct": (re.compile(r"你(?:的)?排名\s*(?:前)?\s*(100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)%"), 0.51),
 }
-CONTINUITY_BLOCKS = {"profile_mismatch": "user_confirmed", "fact_conflict": "official_fact"}
+CONTINUITY_BLOCKS = {
+    "profile_mismatch": "user_confirmed",
+    "fact_conflict": "official_fact",
+    "citation_contradiction": "official_fact",
+}
 CONTINUITY_WARNS = {"hard_claim_unsupported", "citation_unsupported"}
+SYSTEM_COORDINATOR_SPEAKERS = frozenset({"RoundtableSupervisor", "AdminSecretary"})
+_NEG_EXCLUDE_CTX_RE = re.compile(r"(?:放弃|不考|不想考|不再考|已排除|排除|改考|换掉|转向|不再考虑|不要考|避开)")
+_AFFIRM_REC_CTX_RE = re.compile(r"(?:建议|推荐|优先|冲刺|报考|选择|考虑|锁死|重点看|主攻|目标(?:定在|选))")
 
 
 class ConsistencyIssue(BaseModel):
@@ -61,15 +68,18 @@ def check_turn(segments: Sequence[ReplySegment], mentors: Dict[str, "object"], t
     for index, segment in enumerate(segments):
         flags = set(segment.verify_flags)
         if segment.speaker:
-            mentor = mentors.get(segment.speaker)
-            if mentor is None:
-                report.issues.append(ConsistencyIssue(
-                    kind="role_fidelity", severity="block", detail="发言导师不在本轮候选集合",
-                    evidence_strength=SOURCE_STRENGTH["official_fact"], segment_index=index))
-            elif "mentor_scope" in flags:
-                report.issues.append(ConsistencyIssue(
-                    kind="role_fidelity", severity="block", detail=f"{mentor.cn_name}发言超出知识边界",
-                    evidence_strength=SOURCE_STRENGTH["official_fact"], segment_index=index))
+            if segment.speaker in SYSTEM_COORDINATOR_SPEAKERS:
+                mentor = None
+            else:
+                mentor = mentors.get(segment.speaker)
+                if mentor is None:
+                    report.issues.append(ConsistencyIssue(
+                        kind="role_fidelity", severity="block", detail="发言导师不在本轮候选集合",
+                        evidence_strength=SOURCE_STRENGTH["official_fact"], segment_index=index))
+                elif "mentor_scope" in flags:
+                    report.issues.append(ConsistencyIssue(
+                        kind="role_fidelity", severity="block", detail=f"{mentor.cn_name}发言超出知识边界",
+                        evidence_strength=SOURCE_STRENGTH["official_fact"], segment_index=index))
         elif "mentor_scope" in flags:
             report.issues.append(ConsistencyIssue(
                 kind="role_fidelity", severity="block", detail="发言超出导师知识边界",
@@ -102,6 +112,23 @@ def check_turn(segments: Sequence[ReplySegment], mentors: Dict[str, "object"], t
                         kind="state_drift", severity="warn",
                         detail=f"回复称{field}={claimed}，已确认值为{actual}",
                         evidence_strength=strength_of("user_confirmed"), segment_index=index))
+
+        # Check excluded/abandoned school recommendation drift against user-confirmed world.excluded_schools
+        excluded_schools = list(getattr(world, "excluded_schools", None) or [])
+        if excluded_schools and segment.speaker not in SYSTEM_COORDINATOR_SPEAKERS:
+            for clause in re.split(r"[。！？!?；;\n]+", segment.text):
+                if not clause.strip():
+                    continue
+                for es in excluded_schools[:10]:
+                    if es and es in clause and _AFFIRM_REC_CTX_RE.search(clause) and not _NEG_EXCLUDE_CTX_RE.search(clause):
+                        report.issues.append(ConsistencyIssue(
+                            kind="fact_continuity",
+                            severity="block",
+                            detail=f"回复推荐了学生已明确排除的院校（{es}）",
+                            evidence_strength=strength_of("user_confirmed"),
+                            segment_index=index,
+                        ))
+                        break
 
     report.passed = not any(issue.severity == "block" for issue in report.issues)
     return report

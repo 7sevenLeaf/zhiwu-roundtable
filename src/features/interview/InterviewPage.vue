@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { contextMotion, expandMotion, reducedMotion, sheetMotion, vReveal } from '../../services/motion'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { AngleUp, ArrowRight, FileText, Lightbulb, List, Pause, Play, Refresh, Sidebar, SkipNext, X } from 'reicon-vue'
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
-import HighlightText from '../../components/HighlightText.vue'
+import SpeechBlocks from '../../components/SpeechBlocks.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
@@ -77,12 +78,19 @@ const teacherRoles = computed(() => sceneRoles.value.filter((r) => r.type === 't
 const teacherOrder = computed(() => teacherRoles.value.map((r) => r.id))
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
 const latestTurn = computed(() => snapshot.value?.turns.at(-1))
+// A final snapshot can contain both the last reply and the completed status.
+const closingReply = ref(false)
+let closeTimer: number | undefined
+watch([completed, () => latestTurn.value?.id, () => props.id], ([done, id, project], [, previous, lastProject]) => {
+  window.clearTimeout(closeTimer)
+  closingReply.value = done && !!id && !!previous && previous !== id && project === lastProject
+  if (closingReply.value) closeTimer = window.setTimeout(() => { closingReply.value = false }, 2000)
+})
 const previousTurn = computed(() => {
   const turns = snapshot.value?.turns ?? []
   return turns.length >= 2 ? turns[turns.length - 2] : undefined
 })
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const selectedTurn = ref<string>()
 const showContext = ref(false)
 const followUpInput = ref('')
@@ -117,15 +125,13 @@ const projectTitle = computed(() => {
   return findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '圆桌对话'
 })
 
-// Pick which teacher should show the floating MetaballLoader above their head
-const thinkingRoleId = computed<string | undefined>(() => {
-  if (completed.value) return undefined
-  if (!waitingForLive.value && !playing.value) return undefined
-  const teachers = teacherRoles.value
-  if (!teachers.length) return undefined
-  const lastId = latestTurn.value?.roleId
-  const nextTeacher = teachers.find((t) => t.id !== lastId) ?? teachers[0]
-  return nextTeacher?.id
+// Only a recorded next turn can identify a listener who is preparing to speak.
+const thinkingRoleId = computed(() => {
+  if (!playing.value || completed.value) return undefined
+  const frames = replay.value?.snapshots ?? localSim.value?.snapshots
+  const next = frames?.find(frame => frame.turns.length > (snapshot.value?.turns.length ?? 0))
+  const id = next?.turns[snapshot.value?.turns.length ?? 0]?.roleId
+  return id !== latestTurn.value?.roleId ? id : undefined
 })
 
 const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
@@ -136,6 +142,8 @@ const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
   return {
     roleId: turn.roleId,
     roleName: speaker?.name ?? '参与者',
+    student: speaker?.type === 'student',
+    highlights: turn.highlights,
     text: turn.text,
     seq: turn.seq,
     turnId: turn.id,
@@ -284,9 +292,10 @@ function syncHeaderAndStage() {
   const roleEmotions: Record<string, CharacterEmotion> = {}
   const activeRoles = stageRoles.value.length ? stageRoles.value : defaultLocalCatalog.roles.slice(0, 3)
 
-  if (completed.value) {
+  const finished = completed.value && !closingReply.value
+  if (finished) {
     activeRoles.forEach((r) => {
-      roleActions[r.id] = r.type === 'student' ? 'celebrating' : 'nodding'
+      roleActions[r.id] = 'celebrating'
       roleEmotions[r.id] = r.type === 'student' ? 'inspired' : 'warm'
     })
   } else if (latestTurn.value) {
@@ -302,14 +311,15 @@ function syncHeaderAndStage() {
         roleActions[r.id] = 'thinking'
         roleEmotions[r.id] = 'curious'
       } else if (r.id !== latestTurn.value?.roleId) {
-        roleActions[r.id] = r.type === 'student' && latestTurn.value?.decision.evidenceIds.length ? 'writing' : 'nodding'
+        const takingNotes = r.type === 'student' && latestTurn.value?.decision.evidenceIds.length
+        roleActions[r.id] = takingNotes ? 'writing' : r.id === previousTurn.value?.roleId ? 'nodding' : 'listening'
       }
     })
   }
 
   const cameraMode = inspectedRoleId.value && !fullLogOpen.value
     ? 'role-inspect'
-    : !fullLogOpen.value && !completed.value && (latestTurn.value || thinkingRoleId.value)
+    : !fullLogOpen.value && !finished && (latestTurn.value || thinkingRoleId.value)
       ? 'meeting-focus'
       : 'overview'
 
@@ -322,7 +332,11 @@ function syncHeaderAndStage() {
       studentCallout: false,
       roles: activeRoles,
       catalogRoles: defaultLocalCatalog.roles,
-      activeRoleId: inspectedRoleId.value ?? latestTurn.value?.roleId,
+      activeRoleId: finished ? undefined : latestTurn.value?.roleId,
+      inspectedRoleId: inspectedRoleId.value ?? undefined,
+      turnId: latestTurn.value?.id,
+      paired: latestTurn.value?.decision.action === 'ask' || previousTurn.value?.decision.action === 'ask',
+      waiting: waitingForLive.value,
       thinkingRoleId: thinkingRoleId.value,
       linkFromRoleId: previousTurn.value?.roleId,
       linkToRoleId: latestTurn.value?.roleId,
@@ -484,6 +498,8 @@ watch(
     roleEditing,
     fullLogOpen,
     inspectedRoleId,
+    closingReply,
+    waitingForLive,
     thinkingRoleId,
     () => props.id,
     () => props.mode,
@@ -518,6 +534,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.clearTimeout(closeTimer)
   pause()
   setActivePlayingProject(null)
   setHeaderContextToggle(undefined)
@@ -529,7 +546,7 @@ onUnmounted(() => {
   <section class="meeting-stage" aria-label="圆桌会议">
     <template v-if="snapshot">
       <!-- Context Drawer (toggled from topbar Sliders button) -->
-      <Transition name="fade-slide">
+      <Transition v-bind="contextMotion">
         <div v-if="showContext" class="meeting-context-popover liquid-glass-sheet">
           <div class="meeting-context-head">
             <span>访谈背景与进度</span>
@@ -537,13 +554,7 @@ onUnmounted(() => {
               <AppIcon :icon="X" />
             </button>
           </div>
-          <p class="meeting-context-goal">{{ snapshot.config.goal }}</p>
-          <ProgressDetails
-            :config="snapshot.config"
-            :roles="sceneRoles"
-            :progress="snapshot.progress"
-            :source-label="mode === 'live' ? '实时生成' : '演示回放'"
-          />
+          <ProgressDetails :snapshot="snapshot" :roles="sceneRoles" />
         </div>
       </Transition>
 
@@ -561,7 +572,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Half-Height Role Inspector Drawer (opened by clicking any 3D character) -->
-      <Transition name="sheet-up">
+      <Transition v-bind="sheetMotion">
         <aside
           v-if="inspectedRole && !fullLogOpen"
           class="role-inspector-drawer liquid-glass-sheet"
@@ -595,11 +606,11 @@ onUnmounted(() => {
           </div>
 
           <div class="role-drawer-scroll">
-            <div class="role-state-box">
+            <div class="role-state-box liquid-glass">
               <span class="role-section-kicker">当前状态与关注</span>
               <p class="role-boundary-text">{{ inspectedRole.knowledgeBoundary }}</p>
               <ul v-if="inspectedRoleChanges.length" class="role-change-list">
-                <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item">
+                <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item liquid-glass">
                   <span class="role-change-seq">第 {{ sc.seq }} 轮</span>
                   <span>{{ sc.field }}：{{ sc.after }}</span>
                 </li>
@@ -613,14 +624,14 @@ onUnmounted(() => {
                   v-for="turn in inspectedRoleTurns"
                   :id="`role-turn-${turn.id}`"
                   :key="turn.id"
-                  class="role-turn-card"
+                  class="role-turn-card liquid-glass"
                   :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
                 >
                   <div class="role-turn-head">
                     <span class="role-turn-topic">{{ turn.topic }}</span>
                     <span class="role-turn-seq">第 {{ turn.seq }} 轮</span>
                   </div>
-                  <p class="role-turn-text"><HighlightText :text="turn.text" /></p>
+                  <SpeechBlocks class="role-turn-text" :student="inspectedRole.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
                   <EvidenceLinks
                     v-if="turn.decision.evidenceIds.length"
                     :ids="turn.decision.evidenceIds"
@@ -739,7 +750,7 @@ onUnmounted(() => {
 
       <!-- Fullscreen Transparent Transcript Overlay (3D Roundtable stays stationary behind) -->
       <Teleport to="body">
-        <Transition name="sheet-up">
+        <Transition v-bind="sheetMotion">
           <div
             v-if="fullLogOpen"
             class="meeting-transcript-overlay"
@@ -853,7 +864,7 @@ onUnmounted(() => {
                       @click="jumpFromSwimlane(turn.id)"
                     >
                       <span class="swimlane-card-topic">{{ turn.topic }}</span>
-                      <span class="swimlane-card-text"><HighlightText :text="turn.text" /></span>
+                      <SpeechBlocks class="swimlane-card-text" preview="lane" :student="role.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
                     </button>
                     <div v-if="turn.decision.evidenceIds.length" class="swimlane-ev-list">
                       <button
@@ -874,7 +885,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div v-else class="transcript-scroll-body">
+          <div v-else v-reveal="transcriptFilterRoleId" class="transcript-scroll-body">
             <article
               v-for="turn in filteredTranscriptTurns"
               :id="`turn-${turn.id}`"
@@ -910,7 +921,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <p class="transcript-text"><HighlightText :text="turn.text" /></p>
+                <SpeechBlocks class="transcript-text" :student="roles.get(turn.roleId)?.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
 
                 <EvidenceLinks
                   v-if="turn.decision.evidenceIds.length"
@@ -920,7 +931,7 @@ onUnmounted(() => {
                   @open="openEvidence"
                 />
 
-                <Transition name="fade-slide">
+                <Transition v-bind="expandMotion">
                   <div v-if="selectedTurn === turn.id" class="transcript-decision">
                     <p class="transcript-reason">{{ turn.decision.reason }}</p>
                   </div>

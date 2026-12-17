@@ -10,6 +10,8 @@
    - 以与待评画像来源不重叠的原始人物对应组件文本估计各字段背景基线 b_c；
    - 按 a_{ij,c} = max{0, (r_{ij,c} - b_c) / (1 - b_c)} 校准，分别报告原始与校准相似度（描述性指标）。
 6. 叠加「角色忠实度四维」：事实一致性、观点一致性、知识边界契合度、表达特征匹配度。
+
+另提供 ``emotion_quality``：基于逐轮情绪轨迹评估边界合规、方向一致与基线恢复。
 """
 from __future__ import annotations
 
@@ -354,6 +356,65 @@ def evaluate_role_fidelity(personas: list[Persona], five_metrics: dict[str, Any]
         "knowledge_boundary_adherence": boundary,
         "expression_feature_match": expression,
         "per_persona_conflict_audits": [audit_persona_conflicts(p) for p in personas],
+    }
+
+
+def emotion_quality(records: list[dict]) -> dict:
+    """评估情绪模拟轨迹，输入为每轮记录 baseline / before / after / kind。
+
+    - boundary_rate  情绪值始终落在 [0, 10] 的比例；
+    - direction_rate 事件方向与情绪变化一致的比例，允许在量表端点饱和；
+    - recovery_rate  向本轮回弹目标移动且不过冲的比例，已达目标时维持原值；
+    - mean_deviation 各轮情绪值相对人物基线的平均绝对偏离。
+
+    记录为空时各项按“无违规”处理，返回 1.0，避免把无对话误判为低质量。
+    """
+    turns = len(records)
+    if turns == 0:
+        return {"turns": 0, "boundary_rate": 1.0, "direction_rate": 1.0,
+                "recovery_rate": 1.0, "mean_deviation": 0.0,
+                "passed": {"boundary_rate": True, "direction_rate": True,
+                           "recovery_rate": True}}
+
+    boundary = direction = recovery_ok = recovery_cases = 0
+    deviation = 0.0
+    for record in records:
+        baseline = float(record.get("baseline") or 0.0)
+        before = float(record.get("before") or 0.0)
+        after = float(record.get("after") or 0.0)
+        kind = str(record.get("kind") or "neutral")
+        deviation += abs(after - baseline)
+        if 0.0 <= after <= 10.0:
+            boundary += 1
+        if kind == "negative":
+            ok = after < before or after == before == 0.0
+        elif kind == "positive":
+            ok = after > before or after == before == 10.0
+        elif kind == "recovery":
+            target = float(record.get("recovery_target", baseline))
+            # 状态按两位小数保存，容许回弹目标的舍入误差。
+            ok = before <= after <= max(before, target) + 0.005
+        else:
+            ok = abs(after - before) <= 1e-9
+        direction += int(ok)
+        if kind == "recovery":
+            recovery_cases += 1
+            recovery_ok += int(ok)
+
+    boundary_rate = boundary / turns
+    direction_rate = direction / turns
+    recovery_rate = recovery_ok / recovery_cases if recovery_cases else 1.0
+    return {
+        "turns": turns,
+        "boundary_rate": round(boundary_rate, 4),
+        "direction_rate": round(direction_rate, 4),
+        "recovery_rate": round(recovery_rate, 4),
+        "mean_deviation": round(deviation / turns, 4),
+        "passed": {
+            "boundary_rate": boundary_rate == 1.0,
+            "direction_rate": direction_rate >= 0.95,
+            "recovery_rate": recovery_rate >= 0.9,
+        },
     }
 
 

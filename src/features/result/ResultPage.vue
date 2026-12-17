@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPress, vReveal } from '../../services/motion'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Download } from 'reicon-vue'
@@ -8,6 +9,7 @@ import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import HighlightText from '../../components/HighlightText.vue'
 import StringTieEnvelope from '../../components/StringTieEnvelope.vue'
 import type { Evidence, SessionResult } from '../../domain/interview'
+import { recommendationParts } from '../../domain/speech'
 import { avatarImage } from '../../services/avatars'
 import { ExportFileError, shareInterview } from '../../services/exportInterview'
 import { resetHeaderState } from '../../services/headerState'
@@ -53,7 +55,9 @@ const teachers = computed(() =>
   snapshot.value?.roles.filter((role) => role.type === 'teacher').map((role, index) => ({
     ...role,
     avatarClass: index === 1 ? 'avatar-teacher-b' : 'avatar-teacher-a',
-    recommendations: result.value?.recommendations.filter((item) => item.roleId === role.id) ?? [],
+    recommendations: result.value?.recommendations
+      .filter(item => item.roleId === role.id)
+      .map(item => ({ ...item, parts: recommendationParts(item.text, item.headline) })) ?? [],
   })) ?? [],
 )
 const visibleTeachers = computed(() =>
@@ -184,6 +188,7 @@ async function exportResult() {
       <div v-if="teachers.length > 1" class="filter-tabs" role="group" aria-label="按教师筛选">
         <button
           type="button"
+          v-press
           class="filter-tab"
           :aria-pressed="activeTeacher === 'all'"
           @click="activeTeacher = 'all'"
@@ -192,27 +197,32 @@ async function exportResult() {
           v-for="teacher in teachers"
           :key="teacher.id"
           type="button"
+          v-press
           class="filter-tab"
           :aria-pressed="activeTeacher === teacher.id"
           @click="activeTeacher = teacher.id"
         >{{ teacher.name }}</button>
       </div>
 
-      <div class="recommendation-list">
+      <div v-reveal="activeTeacher" class="recommendation-list">
         <template v-for="teacher in visibleTeachers" :key="teacher.id">
           <p v-if="!teacher.recommendations.length" class="meta-text">{{ teacher.name }} · 暂无建议</p>
 
           <article
             v-for="item in teacher.recommendations"
             :key="item.id"
-            class="recommendation-item"
-            :class="['rec-tone-accent', 'rec-tone-grid', 'rec-tone-dark'][result.recommendations.findIndex((rec) => rec.id === item.id) % 3]"
+            class="recommendation-item liquid-glass"
           >
-            <h3><HighlightText :text="item.text" /></h3>
+            <div v-for="(part, index) in item.parts" :key="index" class="speech-part" :data-kind="part.kind">
+              <span class="speech-label">{{ part.kind }}</span>
+              <component :is="index === 0 ? 'h3' : 'p'">
+                <HighlightText :text="part.text" :highlights="item.highlights" />
+              </component>
+            </div>
 
-            <p class="meta-text">适用条件：<HighlightText :text="item.conditions.join('、') || '暂无记录'" /></p>
+            <p class="speech-part meta-text" data-kind="讨论">适用条件：<HighlightText :text="item.conditions.join('、') || '暂无记录'" /></p>
 
-            <div v-if="item.pendingChecks.length" class="detail-block">
+            <div v-if="item.pendingChecks.length" class="speech-part detail-block" data-kind="问题">
               <span class="meta-text">待核实事项</span>
               <ul class="plain-list">
                 <li v-for="check in item.pendingChecks" :key="check" class="meta-text">{{ check }}</li>
@@ -263,7 +273,7 @@ async function exportResult() {
           <span class="accent-value" style="font-size: 14px">{{ result.openQuestions.length }} 项</span>
         </div>
         <ul v-if="result.openQuestions.length" class="plain-list">
-          <li v-for="question in result.openQuestions" :key="question" class="body-text">{{ question }}</li>
+          <li v-for="question in result.openQuestions" :key="question" class="speech-part body-text" data-kind="问题">{{ question }}</li>
         </ul>
         <p v-else class="meta-text">暂无</p>
       </section>

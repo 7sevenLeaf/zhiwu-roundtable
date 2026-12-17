@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPress, vReveal } from '../services/motion'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Check, Plus, Search, X } from 'reicon-vue'
 import type { RoleSnapshot } from '../domain/interview'
@@ -49,16 +50,6 @@ function isSelected(id: string) {
 
 function shortName(name: string) {
   return name.split('·')[0]?.trim() || name
-}
-
-function splitFlowTokens(text: string): string[] {
-  // Split into 2-char Chinese/word chunks for fluid staggered blur-flow animation
-  const tokens: string[] = []
-  const chars = Array.from(text)
-  for (let i = 0; i < chars.length; i += 2) {
-    tokens.push(chars.slice(i, i + 2).join(''))
-  }
-  return tokens
 }
 
 function handlePrev() {
@@ -198,7 +189,7 @@ onUnmounted(cleanupTouchDrag)
 </script>
 
 <template>
-  <section class="teacher-circular-overlay" aria-label="推荐老师画像列表">
+  <section class="teacher-circular-overlay liquid-glass-sheet" aria-label="推荐老师画像列表">
     <div class="teacher-filter-row">
       <div class="teacher-search-box liquid-glass-pill">
         <AppIcon :icon="Search" />
@@ -269,23 +260,14 @@ onUnmounted(cleanupTouchDrag)
       </div>
 
       <div class="ct-info-col">
-        <Transition name="ct-blur-swap" mode="out-in">
-          <div :key="activeItem.role.id" class="ct-copy">
-            <div class="ct-name-row">
-              <span class="ct-name">{{ shortName(activeItem.role.name) }}</span>
-              <span v-if="activeItem.recommended" class="recommend-dot" title="推荐" aria-label="推荐" />
-            </div>
-            <h3 class="ct-designation ct-flow-shimmer">{{ activeItem.role.expertise }}</h3>
-            <p class="ct-quote">
-              <span
-                v-for="(tok, idx) in splitFlowTokens(activeItem.brief)"
-                :key="idx"
-                class="ct-flow-token"
-                :style="{ animationDelay: `${40 + idx * 22}ms` }"
-              >{{ tok }}</span>
-            </p>
+        <div v-reveal="activeItem.role.id" class="ct-copy">
+          <div class="ct-name-row">
+            <span class="ct-name">{{ shortName(activeItem.role.name) }}</span>
+            <span v-if="activeItem.recommended" class="recommend-dot" title="推荐" aria-label="推荐" />
           </div>
-        </Transition>
+          <h3 class="ct-designation ct-flow-shimmer">{{ activeItem.role.expertise }}</h3>
+          <p class="ct-quote">{{ activeItem.brief }}</p>
+        </div>
 
         <div class="ct-controls-row">
           <div class="ct-arrow-group">
@@ -309,6 +291,7 @@ onUnmounted(cleanupTouchDrag)
 
           <button
             type="button"
+            v-press
             class="ct-seat-btn"
             :class="{ 'is-seated': isSelected(activeItem.role.id) }"
             @click="toggleTeacher(activeItem.role)"

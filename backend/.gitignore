@@ -1,11 +1,13 @@
-__pycache__/
+﻿__pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+.venv/
 .env
 .env.*
 !.env.example
-runtime.sqlite3*
+artifacts/mvp/*.sqlite3*
+artifacts/mvp/user_model_providers.json
+artifacts/mvp/custom_personas.json
 artifacts/frontend/
-roundtable/eval_results/eval.json
