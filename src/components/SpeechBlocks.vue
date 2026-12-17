@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { previewParts, speechParts } from '../domain/speech'
+import { speechParts } from '../domain/speech'
 import HighlightText from './HighlightText.vue'
 
 const props = defineProps<{
@@ -10,16 +10,15 @@ const props = defineProps<{
   preview?: 'stage' | 'lane'
 }>()
 
-const blocks = computed(() => {
-  const parts = speechParts(props.text, props.student)
-  if (props.preview === 'stage') return previewParts(parts)
-  return props.preview === 'lane' ? parts.slice(0, 2) : parts
-})
+const blocks = computed(() => speechParts(props.text, props.student))
 </script>
 
 <template>
   <span class="speech-blocks" :data-preview="preview">
-    <span v-for="(block, index) in blocks" :key="index" class="speech-part" :data-kind="block.kind">
+    <span
+      v-for="(block, index) in blocks" :key="block.kind"
+      class="speech-part" :class="{ 'liquid-glass': preview === 'stage' }" :data-kind="block.kind"
+    >
       <slot v-if="!index" />
       <span class="speech-copy">
         <span class="speech-label">{{ block.kind }}</span>

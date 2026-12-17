@@ -645,13 +645,17 @@ function updateLabels() {
   }
 
   const placed: PlacedLabel[] = []
-  const reserved = props.speechBubble && width < 960
-    ? Math.max(Math.min(226, height * .32), 108 + (bubbleEl.value?.offsetHeight ?? 0)) : 66
+  const desktop = width >= 960
+  const bubbleHeight = bubbleEl.value?.offsetHeight ?? 0
+  const bubbleWidth = bubbleEl.value?.offsetWidth ?? 0
+  const headerRight = Math.min(width * .28, 390) + 28
+  let bubbleTop = desktop ? 14 : 76
   for (const role of props.roles) {
     const rig = people.get(role.id)
     if (!rig) continue
-    // Anchor to static seat coordinates above the head so head nods/turns never jitter 2D overlays
-    anchor.set(rig.seatPos.x, 1.32, rig.seatPos.z)
+    // Follow the projected head horizontally, keeping the label steady during nods.
+    rig.head.getWorldPosition(anchor)
+    anchor.y = 1.32
     anchor.project(renderCamera)
     const headX = Math.round((anchor.x * 0.5 + 0.5) * width)
     const headY = Math.round((-anchor.y * 0.5 + 0.5) * height)
@@ -665,12 +669,17 @@ function updateLabels() {
 
     const el = labelElements.get(role.id)
     const halfW = Math.max(46, Math.min(82, (el?.offsetWidth || 108) * 0.5))
-    const y = Math.round(Math.max(reserved, Math.min(height - 96, headY - 24)))
+    if (desktop && role.id === props.speechBubble?.roleId && !hidden && headX < headerRight + 22) {
+      bubbleTop = 76
+    }
+    const y = Math.round(Math.min(height - 96, headY - 24))
     const x = Math.round(Math.max(halfW + 10, Math.min(width - halfW - 10, headX)))
     placed.push({ roleId: role.id, headX, headY, templeX, templeY, x, y, halfW, hidden })
   }
 
   // Stack overlapping labels above the nearest head without moving an already placed label.
+  const reserved = props.speechBubble ? bubbleTop + bubbleHeight + 52 : 66
+  for (const person of placed) person.y = Math.max(person.y, reserved)
   placed.sort((a, b) => b.y - a.y)
   for (let i = 1; i < placed.length; i++) {
     const curr = placed[i]
@@ -706,9 +715,9 @@ function updateLabels() {
     const speaker = placed.find((p) => p.roleId === props.speechBubble?.roleId)
     if (speaker && props.labelsVisible) {
       bubbleEl.value.classList.toggle('is-detached', speaker.hidden)
-      const detached = width >= 960 || speaker.hidden
-      const bubbleWidth = bubbleEl.value.offsetWidth
-      const clampedLeft = detached ? (width-bubbleWidth)/2 : Math.round(Math.min(width - bubbleWidth - 12, Math.max(12, speaker.x - bubbleWidth * 0.5)))
+      const targetX = speaker.hidden ? width / 2 : speaker.headX
+      const minLeft = desktop ? Math.max(12, Math.min(headerRight, targetX - 22)) : 12
+      const clampedLeft = Math.round(THREE.MathUtils.clamp(targetX - bubbleWidth / 2, minLeft, width - bubbleWidth - 12))
       const bubbleCenter = clampedLeft + bubbleWidth * 0.5
       const overlappingPills = placed.filter(
         (person) => !person.hidden && (
@@ -719,9 +728,8 @@ function updateLabels() {
       const highestPillTop = overlappingPills.length
         ? Math.min(...overlappingPills.map((person) => person.y - 34))
         : speaker.y - 34
-      const bubbleHeight = bubbleEl.value.offsetHeight || 96
-      const clampedTop = width >= 960 ? 14 : speaker.hidden ? 76 : Math.round(Math.max(76, highestPillTop - bubbleHeight - 16))
-      const tailX = Math.round(Math.max(22, Math.min(bubbleWidth - 22, speaker.x - clampedLeft)))
+      const clampedTop = speaker.hidden ? bubbleTop : Math.round(Math.max(bubbleTop, highestPillTop - bubbleHeight - 16))
+      const tailX = THREE.MathUtils.clamp(targetX - clampedLeft, 22, bubbleWidth - 22)
 
       bubbleEl.value.style.left = `${clampedLeft}px`
       bubbleEl.value.style.top = `${clampedTop}px`
@@ -730,11 +738,11 @@ function updateLabels() {
 
       if (bubbleConnectorEl.value) {
         const tailTipY = clampedTop + bubbleHeight + 7
-        const pillTopY = speaker.y - 36
-        if (!detached && pillTopY - tailTipY > 6) {
+        const pillTopY = speaker.y - (labelElements.get(speaker.roleId)?.offsetHeight ?? 32)
+        if (!speaker.hidden && pillTopY > tailTipY) {
           bubbleConnectorEl.value.setAttribute('x1', `${clampedLeft + tailX}`)
           bubbleConnectorEl.value.setAttribute('y1', `${tailTipY}`)
-          bubbleConnectorEl.value.setAttribute('x2', `${speaker.x}`)
+          bubbleConnectorEl.value.setAttribute('x2', `${speaker.headX}`)
           bubbleConnectorEl.value.setAttribute('y2', `${pillTopY}`)
           bubbleConnectorEl.value.style.visibility = 'visible'
         } else {
@@ -1203,7 +1211,7 @@ onUnmounted(() => {
         <span class="thought-bubble thought-bubble-3" />
       </div>
 
-      <Transition name="bubble-pop">
+      <Transition name="bubble-pop" appear>
         <button
           v-if="speechBubble"
           :key="speechBubble.turnId"

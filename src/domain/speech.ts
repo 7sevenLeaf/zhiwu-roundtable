@@ -1,4 +1,5 @@
-type Kind = '问题' | '讨论' | '结论'
+const order = ['问题', '讨论', '结论'] as const
+type Kind = typeof order[number]
 
 export interface SpeechPart {
   kind: Kind
@@ -14,7 +15,7 @@ function classify(sentence: string, student: boolean): Kind {
   return '讨论'
 }
 
-export function speechParts(text: string, student: boolean): SpeechPart[] {
+function classifyParts(text: string, student: boolean): SpeechPart[] {
   const parts: SpeechPart[] = []
   for (const sentence of text.split(/(?<=[。！？!?；\n][”」]?)(?=[^。！？!?；\n”」])/u)) {
     const kind = classify(sentence.trim(), student)
@@ -29,15 +30,18 @@ export function speechParts(text: string, student: boolean): SpeechPart[] {
   return parts
 }
 
-export function previewParts(parts: SpeechPart[]): SpeechPart[] {
-  const main = parts.find(part => part.kind === '结论')
-    ?? parts.find(part => part.kind === '问题') ?? parts[0]
-  const detail = parts.find(part => part.kind !== main.kind)
-  return detail ? [main, detail] : [main]
+export function speechParts(text: string, student: boolean): SpeechPart[] {
+  const parts = classifyParts(text, student)
+  const blocks: SpeechPart[] = []
+  for (const kind of order) {
+    const group = parts.filter(part => part.kind === kind)
+    if (group.length) blocks.push({ kind, text: group.map(part => part.text).join('\n') })
+  }
+  return blocks
 }
 
 export function recommendationParts(text: string, headline?: string): SpeechPart[] {
-  const parts = speechParts(text, false)
+  const parts = classifyParts(text, false)
   const action = parts.find(part => part.kind === '结论')
   if (headline && !text.replace(/\s+/g, ' ').includes(headline)) {
     return [{ kind: '结论', text: headline }, ...parts]

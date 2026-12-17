@@ -2,6 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { conversationShot, roomView } from '../src/components/seminar/camera.ts'
+import { speechParts } from '../src/domain/speech.ts'
+
+test('气泡和记录按问题、讨论、结论展示，同类内容保留先后顺序', () => {
+  assert.deepEqual(speechParts('建议先复现。每周只有两小时。可以拆开吗？时间有限。', false), [
+    { kind: '问题', text: '可以拆开吗？' },
+    { kind: '讨论', text: '每周只有两小时。\n时间有限。' },
+    { kind: '结论', text: '建议先复现。' },
+  ])
+  assert.deepEqual(speechParts('时间有限。如何选？', true).map(part => part.kind), ['问题', '讨论'])
+  assert.deepEqual(speechParts('建议先做实验。实验需要两小时。', false).map(part => part.kind), ['讨论', '结论'])
+})
 
 const left = { x: -.96, z: -.18 }
 const middle = { x: 0, z: -.975 }
