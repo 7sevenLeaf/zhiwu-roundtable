@@ -2403,3 +2403,92 @@
   }
 }
 
+
+
+/* ── Semantic Speech Layering (问题 / 讨论 / 结论 from SpeechBlocks) ── */
+.iv-turn-blocks {
+  margin: 0;
+}
+
+.iv-turn-blocks .speech-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.iv-turn-blocks .speech-part {
+  display: block;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: var(--text);
+}
+
+.iv-turn-blocks .speech-part[data-kind='问题'] {
+  background: rgba(14, 165, 233, 0.08);
+  border-color: rgba(14, 165, 233, 0.22);
+}
+
+.iv-turn-blocks .speech-part[data-kind='讨论'] {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.iv-turn-blocks .speech-part[data-kind='结论'] {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.24);
+}
+
+:root[data-theme='dark'] .iv-turn-blocks .speech-part[data-kind='问题'] {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+:root[data-theme='dark'] .iv-turn-blocks .speech-part[data-kind='结论'] {
+  background: rgba(52, 211, 153, 0.11);
+  border-color: rgba(52, 211, 153, 0.26);
+}
+
+.iv-turn-blocks .speech-copy {
+  display: block;
+  white-space: pre-line;
+}
+
+.iv-turn-blocks .speech-label {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 7px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.iv-turn-blocks .speech-part[data-kind='问题'] .speech-label {
+  background: rgba(14, 165, 233, 0.16);
+  color: #0369a1;
+}
+
+.iv-turn-blocks .speech-part[data-kind='讨论'] .speech-label {
+  background: var(--chip-bg);
+  color: var(--text-secondary);
+}
+
+.iv-turn-blocks .speech-part[data-kind='结论'] .speech-label {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+}
+
+:root[data-theme='dark'] .iv-turn-blocks .speech-part[data-kind='问题'] .speech-label {
+  color: #7dd3fc;
+}
+
+:root[data-theme='dark'] .iv-turn-blocks .speech-part[data-kind='结论'] .speech-label {
+  color: #6ee7b7;
+}

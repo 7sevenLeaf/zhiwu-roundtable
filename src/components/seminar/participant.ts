@@ -9,6 +9,8 @@ export interface WhitePersonTemplate {
 
 export interface WhitePersonRig {
   object: THREE.Group
+  rightHand: THREE.Object3D
+  neck: THREE.Object3D
   torso: THREE.Object3D
   head: THREE.Object3D
   leftArm: THREE.Object3D
@@ -101,6 +103,8 @@ export function createWhitePerson(
 
   return {
     object,
+    rightHand: requiredPart(object, 'hand_R'),
+    neck: requiredPart(object, 'neck'),
     torso: requiredPart(object, 'chest'),
     head,
     leftArm: requiredPart(object, 'arm_L'),

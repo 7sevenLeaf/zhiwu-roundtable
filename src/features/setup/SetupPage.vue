@@ -45,6 +45,7 @@ import { createLocalProject, defaultLocalCatalog, registerLiveProject } from '..
 import { replayCases, type ReplayCase } from '../../services/replay'
 import { getRoleTheme } from '../../services/roleTheme'
 import { isServerAuthenticated, serverModeState } from '../../services/serverMode'
+import { rolesForStage } from '../../services/campusAppearance'
 import { configureStage } from '../../services/stageState'
 import { stopSpeech, toggleSpeak, ttsState } from '../../services/tts'
 import '../../styles/setup-persona.css'
@@ -420,7 +421,7 @@ function syncStage() {
       visible: true,
       sceneKey: `setup:${step.value}`,
       cameraMode,
-      roles: seatedRoles.value,
+      roles: rolesForStage(seatedRoles.value, config.value.background),
       catalogRoles: catalog.value.roles,
       activeRoleId: step.value === 'student' ? seatedRoles.value[0]?.id : undefined,
       editable: step.value === 'teachers',

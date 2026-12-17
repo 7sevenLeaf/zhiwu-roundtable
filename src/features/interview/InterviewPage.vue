@@ -31,6 +31,8 @@ import HighlightText from '../../components/HighlightText.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
+import SpeechBlocks from '../../components/SpeechBlocks.vue'
+import { rolesForStage } from '../../services/campusAppearance'
 import type { Evidence, RoleSnapshot, Turn } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { getTurnReaction, toggleTurnReaction } from '../../services/feedback'
@@ -821,7 +823,7 @@ function syncHeaderAndStage() {
       visible: true,
       sceneKey: `${props.mode}:${props.id}`,
       cameraMode,
-      roles: activeRoles,
+      roles: rolesForStage(activeRoles, snapshot.value?.config.background),
       catalogRoles: defaultLocalCatalog.roles,
       activeRoleId: inspectedRoleId.value ?? latestTurn.value?.roleId,
       thinkingRoleId: thinkingRoleId.value,
@@ -1455,8 +1457,13 @@ onUnmounted(() => {
                 </button>
               </div>
 
-              <!-- Full Readable Statement -->
-              <p class="iv-turn-text"><HighlightText :text="turn.text" /></p>
+              <!-- Full Readable Statement with Semantic Layering (问题 / 讨论 / 结论) -->
+              <div class="iv-turn-text iv-turn-blocks">
+                <SpeechBlocks
+                  :text="turn.text"
+                  :student="roles.get(turn.roleId)?.type === 'student'"
+                />
+              </div>
 
               <!-- Inline Persona State Evolution Capsules -->
               <div v-if="turn.stateChanges?.length" class="iv-state-changes">

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { ArrowRight, FileText, Stop, VolumeHigh } from 'reicon-vue'
+import campusURL from '../assets/seminar/hunnan.png'
 import roomURL from '../assets/seminar/seminar-room.webp'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
@@ -19,6 +20,9 @@ import { isDarkTheme } from '../services/theme'
 import { toggleSpeak, ttsState } from '../services/tts'
 import AppIcon from './AppIcon.vue'
 import HighlightText from './HighlightText.vue'
+import { conversationShot, roomView } from './seminar/camera'
+import { createCampusSkins } from './seminar/campusSkins'
+import { perform, type Performer } from './seminar/motion'
 import { createWhitePerson, loadWhitePerson, type WhitePersonTemplate } from './seminar/participant'
 import { createSeminarRoom } from './seminar/room'
 import '../styles/interview-stage.css'
@@ -170,24 +174,16 @@ const fallbackDialogueArc = computed(() => {
   }
 })
 
-interface CharacterRig {
+interface CharacterRig extends Performer {
   group: THREE.Group
   seatPos: THREE.Vector3
   baseRotY: number
-  torso: THREE.Object3D
-  head: THREE.Object3D
-  leftArm: THREE.Object3D
-  rightArm: THREE.Object3D
-  leftForearm: THREE.Object3D
-  rightForearm: THREE.Object3D
   roleMaterials: THREE.MeshStandardMaterial[]
   accentHex: string
   accentColor: THREE.Color
   floorRingMat: THREE.MeshBasicMaterial
   nameplateStripMat: THREE.MeshStandardMaterial
-  phase: number
   enteredAt: number
-  lookYaw: number
 }
 
 const people = new Map<string, CharacterRig>()
@@ -227,6 +223,7 @@ interface CameraTween {
 
 let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
+const renderCamera = new THREE.PerspectiveCamera()
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
 let peopleGroup: THREE.Group
@@ -274,8 +271,10 @@ const darkNightBg = new THREE.Color('#0b1322')
 
 let whitePersonTemplate: WhitePersonTemplate | undefined
 let roomPanorama: THREE.Texture
+let campusTexture: THREE.Texture | null = null
 let architecture: ReturnType<typeof createSeminarRoom>
 let disposed = false
+const campusSkins = createCampusSkins()
 
 function shortRoleName(name: string) {
   return name.split('·')[0]?.trim() || name
@@ -572,9 +571,14 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
   group.add(floorRing)
 
   const body = createWhitePerson(whitePersonTemplate!, theme.accent, role.type === 'student')
+  body.object.position.y = 0.012
   group.add(body.object)
+  // Attach real campus 3D avatar skins (student-f/m, teacher-f/m) while preserving seat rig & persona trim
+  campusSkins.attach(body, role)
 
-  // --- Photorealistic Tabletop Props with Persona Color Details ---
+  // --- Photorealistic Tabletop Props with Persona Color Details & Animated Writing Pen ---
+  let pen: THREE.Mesh | undefined
+  let heldPen: THREE.Mesh | undefined
   if (role.type === 'teacher' && index % 2 === 0) {
     const laptopBase = new THREE.Mesh(
       new RoundedBoxGeometry(0.32, 0.01, 0.22, 2, 0.003),
@@ -611,7 +615,7 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     notebook.receiveShadow = true
     group.add(notebook)
 
-    const pen = new THREE.Mesh(
+    pen = new THREE.Mesh(
       new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8),
       new THREE.MeshStandardMaterial({ color: accentColor, metalness: 0.45, roughness: 0.28 }),
     )
@@ -619,6 +623,11 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     pen.rotation.y = 0.32
     pen.position.set(0.015, 0.805, 0.46)
     group.add(pen)
+    heldPen = pen.clone()
+    heldPen.rotation.set(0.36, 0, -0.42)
+    heldPen.position.set(0.006, 0.042, 0.115)
+    heldPen.visible = false
+    body.rightHand.add(heldPen)
   }
 
   // Tabletop Acrylic Identity Nameplate with Luminous Persona Color Bar
@@ -673,9 +682,13 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     accentColor,
     floorRingMat,
     nameplateStripMat,
+    cue: '',
+    since: 0,
     phase: index * 1.45,
     enteredAt: performance.now(),
     lookYaw: 0,
+    pen,
+    heldPen,
   }
 }
 
@@ -907,23 +920,20 @@ function cameraPresetForMode(mode: StageCameraMode): CameraPreset {
         ? props.linkFromRoleId
         : (props.thinkingRoleId && props.thinkingRoleId !== focalId ? props.thinkingRoleId : undefined)
       const partner = partnerId ? people.get(partnerId) : undefined
-
-      let azimuth = 0
-      if (Math.abs(focal.seatPos.x) > 0.18) {
-        azimuth = THREE.MathUtils.clamp(-focal.seatPos.x * 0.30, -0.36, 0.36)
-      } else if (partner && Math.abs(partner.seatPos.x) > 0.18) {
-        azimuth = THREE.MathUtils.clamp(-partner.seatPos.x * 0.18, -0.22, 0.22)
-      }
-
+      const aspect = Math.max(0.45, (host.value?.clientWidth || 390) / (host.value?.clientHeight || 844))
+      const portrait = aspect < 1
       const isThinkingOnly = !props.activeRoleId && Boolean(props.thinkingRoleId)
+      const shot = conversationShot(
+        focal.seatPos,
+        partner?.seatPos,
+        Boolean(partner && props.linkFromRoleId && props.linkFromRoleId !== focalId),
+        aspect,
+        portrait,
+        isThinkingOnly,
+      )
       return {
-        azimuth,
-        radius: Math.max(3.25, baseRadius * (isThinkingOnly ? 0.98 : 0.96)),
-        y: isThinkingOnly ? 1.48 : 1.46,
-        targetX: focal.seatPos.x * 0.18 + (partner ? partner.seatPos.x * 0.06 : 0),
-        targetY: 1.05,
-        targetZ: focal.seatPos.z * 0.12,
-        fov: isThinkingOnly ? 45.6 : 45.0,
+        ...shot,
+        radius: Math.max(3.05, shot.radius),
       }
     }
   }
@@ -1069,13 +1079,13 @@ function updateLabels() {
     const rig = people.get(role.id)
     if (!rig) continue
     anchor.set(rig.seatPos.x, 1.32, rig.seatPos.z)
-    anchor.project(camera)
+    anchor.project(renderCamera)
     const headX = Math.round((anchor.x * 0.5 + 0.5) * width)
     const headY = Math.round((-anchor.y * 0.5 + 0.5) * height)
     const hidden = anchor.z > 1 || anchor.z < -1
 
     anchor.set(rig.seatPos.x, 1.19, rig.seatPos.z)
-    anchor.project(camera)
+    anchor.project(renderCamera)
     const templeX = Math.round((anchor.x * 0.5 + 0.5) * width)
     const templeY = Math.round((-anchor.y * 0.5 + 0.5) * height)
 
@@ -1309,84 +1319,14 @@ function animate(time: number) {
         let rel = worldAngle - rig.baseRotY
         while (rel > Math.PI) rel -= Math.PI * 2
         while (rel < -Math.PI) rel += Math.PI * 2
-        targetYaw = THREE.MathUtils.clamp(rel, -0.40, 0.40)
+        targetYaw = THREE.MathUtils.clamp(rel, -0.88, 0.88)
       }
     } else if (action === 'speaking') {
       targetYaw = Math.sin(tSec * 0.55 + rig.phase) * 0.16
     }
-    rig.lookYaw = THREE.MathUtils.damp(rig.lookYaw, targetYaw, 3.0, delta)
 
-    let torsoPitch = 0.004 + Math.sin(p * 1.15) * 0.004
-    let headPitch = Math.sin(p * 0.85) * 0.012
-    let headRoll = Math.sin(p * 0.55) * 0.008
-    let leftArmX = 0
-    let rightArmX = 0
-    let leftArmZ = 0
-    let rightArmZ = 0
-    let leftElbow = 0
-    let rightElbow = 0
-
-    if (action === 'speaking') {
-      const cadence = Math.sin(p * 2.3) * 0.6 + Math.sin(p * 3.9 + 0.8) * 0.4
-      const emphasis = Math.max(0, Math.sin(p * 1.35))
-      torsoPitch = 0.028 + Math.sin(p * 1.4) * 0.008
-      headPitch = 0.012 + cadence * 0.038
-      headRoll = Math.sin(p * 1.45) * 0.026
-      leftArmX = -0.02 - emphasis * 0.028
-      rightArmX = -0.025 - (1 - emphasis) * 0.032
-      leftArmZ = 0.018 + Math.sin(p * 1.8) * 0.014
-      rightArmZ = -0.018 + Math.cos(p * 1.6) * 0.014
-      leftElbow = -0.055 + Math.sin(p * 2.1) * 0.048
-      rightElbow = -0.068 + Math.cos(p * 1.85) * 0.052
-    } else if (action === 'thinking') {
-      torsoPitch = -0.012 + Math.sin(p * 0.7) * 0.004
-      headPitch = 0.095 + Math.sin(p * 0.85) * 0.012
-      headRoll = 0.068 + Math.sin(p * 0.6) * 0.01
-      rightArmX = -0.04
-      rightElbow = -0.105 + Math.sin(p * 0.9) * 0.012
-    } else if (action === 'nodding') {
-      const cycle = ((p * 0.92) % 3.4) / 3.4
-      const nodPulse = cycle < 0.32 ? Math.sin((cycle / 0.32) * Math.PI * 2) * (1 - cycle / 0.32) : 0
-      torsoPitch = 0.012 + nodPulse * 0.01
-      headPitch = 0.018 + nodPulse * 0.072
-      headRoll = Math.sin(p * 0.75) * 0.016
-    } else if (action === 'raising_hand') {
-      torsoPitch = 0.042 + Math.sin(p * 1.2) * 0.006
-      headPitch = -0.032 + Math.sin(p * 1.5) * 0.014
-      rightArmX = -0.12
-      rightArmZ = -0.035
-      rightElbow = -0.195 + Math.sin(p * 1.9) * 0.018
-    } else if (action === 'writing') {
-      torsoPitch = 0.036
-      headPitch = 0.155 + Math.sin(p * 1.4) * 0.01
-      headRoll = -0.025
-      rightArmX = -0.025
-      rightElbow = -0.048 + Math.sin(p * 5.2) * 0.024
-    } else if (action === 'greeting') {
-      torsoPitch = 0.022
-      headPitch = 0.048 + Math.sin(p * 2.2) * 0.028
-      rightArmX = -0.055
-      rightElbow = -0.095 + Math.sin(p * 2.4) * 0.032
-    } else if (action === 'celebrating') {
-      torsoPitch = -0.01 + Math.sin(p * 1.8) * 0.01
-      headPitch = -0.012 + Math.sin(p * 2.4) * 0.032
-      headRoll = Math.sin(p * 1.4) * 0.022
-      leftElbow = -0.04 + Math.sin(p * 2.2) * 0.02
-      rightElbow = -0.04 + Math.cos(p * 2.2) * 0.02
-    }
-
-    const emotionPitch = emotion === 'curious' ? -0.018 : emotion === 'inspired' ? -0.026 : emotion === 'warm' ? 0.01 : 0
-    rig.torso.rotation.x = THREE.MathUtils.damp(rig.torso.rotation.x, torsoPitch, 4.2, delta)
-    rig.torso.rotation.y = THREE.MathUtils.damp(rig.torso.rotation.y, rig.lookYaw * 0.22, 3.2, delta)
-    rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, headPitch + emotionPitch, 4.5, delta)
-    rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, rig.lookYaw * 0.78, 3.8, delta)
-    rig.head.rotation.z = THREE.MathUtils.damp(rig.head.rotation.z, headRoll, 3.8, delta)
-    rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, leftArmX, 4.2, delta)
-    rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, rightArmX, 4.2, delta)
-    rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, leftArmZ, 4.2, delta)
-    rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, rightArmZ, 4.2, delta)
-    rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, leftElbow, 4.8, delta)
-    rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, rightElbow, 4.8, delta)
+    const motionTurn = props.speechBubble?.turnId ?? props.sceneKey
+    perform(rig, action, emotion, motionTurn, targetYaw, time, delta, reducedMotion.matches)
   }
 
   // Update tabletop speaker focus halo (colored dynamically per speaking persona!)
@@ -1430,9 +1370,17 @@ function animate(time: number) {
     }
   }
 
+  // Anti-wall-clipping camera clamp keeping orbits inside seminar walls & outside chair backs
+  renderCamera.copy(camera)
+  if (!flyInActive.value) {
+    const view = roomView(camera.position, controls.target, people.values())
+    renderCamera.position.set(view.x, view.y, view.z)
+    renderCamera.lookAt(controls.target)
+  }
+  renderCamera.updateMatrixWorld()
   architecture.partition.visible = true
   architecture.ceiling.visible = true
-  renderer.render(scene, camera)
+  renderer.render(scene, renderCamera)
   updateLabels()
 }
 
@@ -1455,7 +1403,7 @@ function onPointerMove(event: PointerEvent) {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
   pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-  raycaster.setFromCamera(pointer, camera)
+  raycaster.setFromCamera(pointer, renderCamera)
   const hits = raycaster.intersectObjects(peopleGroup.children, true)
   renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab'
 }
@@ -1466,7 +1414,7 @@ function onPointerUp(event: PointerEvent) {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
   pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-  raycaster.setFromCamera(pointer, camera)
+  raycaster.setFromCamera(pointer, renderCamera)
   const hits = raycaster.intersectObjects(peopleGroup.children, true)
   if (!hits.length) return
   let node: THREE.Object3D | null = hits[0].object
@@ -1579,7 +1527,9 @@ onMounted(async () => {
   tableBounceLight.position.set(0, 1.82, 0)
   scene.add(tableBounceLight)
 
-  architecture = createSeminarRoom(roomPanorama)
+  campusTexture = loader.load(campusURL)
+  campusTexture.colorSpace = THREE.SRGBColorSpace
+  architecture = createSeminarRoom(campusTexture)
   scene.add(architecture.room)
   scene.add(createRealisticTable())
 
@@ -1692,6 +1642,8 @@ onUnmounted(() => {
     speakerHaloMat?.dispose()
   }
   dialogueArcBeadMat?.dispose()
+  campusSkins.dispose()
+  campusTexture?.dispose()
   if (renderer) {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     renderer.domElement.removeEventListener('pointerup', onPointerUp)

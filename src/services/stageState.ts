@@ -11,6 +11,7 @@ export type StageCameraMode =
 
 export type CharacterAction =
   | 'idle'
+  | 'listening'
   | 'speaking'
   | 'thinking'
   | 'nodding'
