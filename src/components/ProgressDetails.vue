@@ -22,7 +22,7 @@ defineProps<{ progress: Progress }>()
       <dt>待澄清问题</dt>
       <dd v-if="progress.openQuestions.length">
         <ul class="plain-list">
-          <li v-for="question in progress.openQuestions" :key="question">{{ question }}</li>
+          <li v-for="question in progress.openQuestions" :key="question" class="speech-part" data-kind="问题">{{ question }}</li>
         </ul>
       </dd>
       <dd v-else class="meta-text">暂无</dd>

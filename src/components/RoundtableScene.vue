@@ -19,7 +19,7 @@ import {
   type StageCameraMode,
   type StageSpeechBubble,
 } from '../services/stageState'
-import HighlightText from './HighlightText.vue'
+import SpeechBlocks from './SpeechBlocks.vue'
 
 const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
@@ -645,6 +645,8 @@ function updateLabels() {
   }
 
   const placed: PlacedLabel[] = []
+  const reserved = props.speechBubble && width < 960
+    ? Math.max(Math.min(226, height * .32), 108 + (bubbleEl.value?.offsetHeight ?? 0)) : 66
   for (const role of props.roles) {
     const rig = people.get(role.id)
     if (!rig) continue
@@ -663,7 +665,6 @@ function updateLabels() {
 
     const el = labelElements.get(role.id)
     const halfW = Math.max(46, Math.min(82, (el?.offsetWidth || 108) * 0.5))
-    const reserved = props.speechBubble && width < 960 ? Math.min(226,height*.32) : 66
     const y = Math.round(Math.max(reserved, Math.min(height - 96, headY - 24)))
     const x = Math.round(Math.max(halfW + 10, Math.min(width - halfW - 10, headX)))
     placed.push({ roleId: role.id, headX, headY, templeX, templeY, x, y, halfW, hidden })
@@ -677,7 +678,7 @@ function updateLabels() {
     const overlaps = placed.slice(0, i).filter(prev =>
       !prev.hidden && Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6)
     const start = curr.y
-    const minY = props.speechBubble && width < 960 ? Math.min(226,height*.32) : 66
+    const minY = reserved
     while (overlaps.some(prev => Math.abs(curr.y - prev.y) < 38)) {
       curr.y -= 40
       if (curr.y < minY) {
@@ -1208,15 +1209,15 @@ onUnmounted(() => {
           :key="speechBubble.turnId"
           ref="bubbleEl"
           type="button"
-          class="roundtable-speech-bubble liquid-glass"
+          class="roundtable-speech-bubble"
           @click="emit('bubbleClick', speechBubble)"
         >
-          <span class="rt-bubble-head">
-            <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
-            <span class="rt-bubble-seq">第 {{ speechBubble.seq }} 轮</span>
-          </span>
-          <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
-          <span class="rt-bubble-tail" aria-hidden="true" />
+          <SpeechBlocks preview="stage" :student="speechBubble.student" :text="speechBubble.text" :highlights="speechBubble.highlights">
+            <span class="rt-bubble-head">
+              <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
+              <span class="rt-bubble-seq">第 {{ speechBubble.seq }} 轮</span>
+            </span>
+          </SpeechBlocks>
         </button>
       </Transition>
     </div>

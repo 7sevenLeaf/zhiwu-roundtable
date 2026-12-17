@@ -23,6 +23,7 @@ const progressSchema = z.object({
 })
 
 const turnSchema = z.object({
+  headline: text.optional(), highlights: texts.optional(),
   id, seq: version, roleId: id, topic: text, text,
   decision: z.object({
     action: z.enum(['open', 'ask', 'supplement', 'switch_topic']), reason: text, evidenceIds: ids,
@@ -52,6 +53,7 @@ export const evidenceSchema = z.object({
 })
 
 const recommendationSchema = z.object({
+  headline: text.optional(), highlights: texts.optional(),
   id, roleId: id, turnId: id, text, conditions: texts, kind: z.enum(['fact', 'role_opinion', 'model_inference']),
   evidenceIds: ids, pendingChecks: texts,
 })

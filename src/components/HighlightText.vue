@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 const props = defineProps<{
   text: string
+  highlights?: string[]
 }>()
 
 interface TextSegment {
@@ -20,9 +21,13 @@ const segments = computed<TextSegment[]>(() => {
   const result: TextSegment[] = []
   let lastIndex = 0
   let match: RegExpExecArray | null
-  HIGHLIGHT_REGEX.lastIndex = 0
+  const phrases = props.highlights?.filter(v => v && source.includes(v))
+  const pattern = phrases?.length
+    ? new RegExp(phrases.map(v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+    : HIGHLIGHT_REGEX
+  pattern.lastIndex = 0
 
-  while ((match = HIGHLIGHT_REGEX.exec(source)) !== null) {
+  while ((match = pattern.exec(source)) !== null) {
     const start = match.index
     const value = match[0]
     if (start > lastIndex) {

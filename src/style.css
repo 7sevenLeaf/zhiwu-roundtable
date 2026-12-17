@@ -1886,8 +1886,12 @@ h3 {
   background: var(--bg);
 }
 
-.recommendation-item > h3 {
-  font-size: 20px;
+.recommendation-item .speech-part > :is(h3, p) {
+  margin: 3px 0 0;
+}
+
+.recommendation-item .speech-part h3 {
+  font-size: 18px;
   line-height: 1.45;
 }
 
@@ -4741,29 +4745,106 @@ select:focus-visible {
   }
 }
 
+[data-kind="问题"] {
+  --part-bg: #fff3c4;
+  --part-ink: #805707;
+}
+
+[data-kind="讨论"] {
+  --part-bg: #e3f1ff;
+  --part-ink: #205c94;
+}
+
+[data-kind="结论"] {
+  --part-bg: #def6e7;
+  --part-ink: #176343;
+}
+
+.speech-blocks {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.speech-part {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  border-radius: 13px;
+  padding: 9px 11px;
+  background: var(--part-bg);
+  color: #182831;
+  overflow-wrap: anywhere;
+}
+
+.speech-label {
+  display: inline-block;
+  margin-right: .55em;
+  font-size: .86em;
+  font-weight: 700;
+  color: var(--part-ink);
+}
+
+.speech-part .hl-mark,
+.speech-part .meta-text {
+  color: var(--part-ink);
+}
+
+.speech-part[data-kind="结论"] .speech-copy,
+.speech-part[data-kind="结论"] .hl-text {
+  font-weight: 650;
+}
+
+.speech-copy {
+  white-space: pre-line;
+}
+
+[data-preview] .speech-copy {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+[data-preview="lane"] .speech-part {
+  padding: 5px 6px;
+  border-radius: 8px;
+}
+
 .roundtable-speech-bubble {
   position: absolute;
   z-index: 8;
-  width: 224px;
+  width: min(340px, 89vw);
   max-width: calc(100% - 24px);
-  padding: 10px 12px;
-  border-radius: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
   text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   pointer-events: auto;
   cursor: pointer;
   visibility: hidden;
-  overflow: visible;
-  border: 1px solid rgba(255, 255, 255, 0.68);
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(10px) saturate(180%);
-  -webkit-backdrop-filter: blur(10px) saturate(180%);
-  box-shadow:
-    inset 1.5px 1.5px 1px 0 rgba(255, 255, 255, 0.8),
-    inset -1px -1px 1px 0 rgba(255, 255, 255, 0.55),
-    0 8px 20px rgba(15, 23, 42, 0.14);
+}
+
+[data-preview="stage"] {
+  font-size: 13px;
+  line-height: 1.48;
+}
+
+[data-preview="stage"] .speech-part {
+  position: relative;
+  padding: 7px 12px;
+  border-radius: 16px;
+  box-shadow: inset 0 1px 1px #ffffffde, 0 5px 15px #0f172a21;
+}
+
+[data-preview="stage"] .speech-part + .speech-part {
+  padding-block: 6px;
+  font-size: .94em;
+}
+
+[data-preview="stage"] .speech-part:only-child .speech-copy {
+  -webkit-line-clamp: 3;
 }
 
 .roundtable-speech-bubble.is-detached .rt-bubble-tail { display: none; }
@@ -4775,9 +4856,7 @@ select:focus-visible {
   width: 13px;
   height: 13px;
   transform: translateX(-50%) rotate(45deg);
-  background: rgba(255, 255, 255, 0.84);
-  border-right: 1px solid rgba(0, 113, 227, 0.28);
-  border-bottom: 1px solid rgba(0, 113, 227, 0.28);
+  background: var(--part-bg);
   border-bottom-right-radius: 3px;
   pointer-events: none;
 }
@@ -4799,16 +4878,6 @@ select:focus-visible {
   font-size: 11px;
   color: #6a6a6a;
   font-variant-numeric: tabular-nums;
-}
-
-.rt-bubble-text {
-  font-size: 13px;
-  line-height: 1.48;
-  color: #181818;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .bubble-pop-enter-active {
@@ -5620,12 +5689,6 @@ select:focus-visible {
 .swimlane-card-text {
   font-size: 11.5px;
   line-height: 1.45;
-  color: #181818;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
 }
 
 .swimlane-ev-list {
@@ -6040,7 +6103,7 @@ select:focus-visible {
     margin: 0;
   }
   .roundtable-speech-bubble { width: min(39vw,540px); }
-  .rt-bubble-text { font-size: 15px; -webkit-line-clamp: 2; }
+  [data-preview="stage"] { font-size: 15px; }
   .rt-bubble-tail, .rt-bubble-connector { display: none; }
 }
 
@@ -6072,7 +6135,7 @@ select:focus-visible {
   .setup-guided-sheet.liquid-glass-sheet[data-step="teachers"] { max-height: calc(52dvh - 104px); }
 }
 @media (max-width: 959px) and (max-height: 740px) {
-  .rt-bubble-text { -webkit-line-clamp: 2; }
+  [data-preview="stage"] .speech-part + .speech-part .speech-copy { -webkit-line-clamp: 1; }
   .roundtable-speech-bubble { width: min(340px, 93vw); }
 }
 
@@ -6133,7 +6196,7 @@ select:focus-visible {
   }
   .workspace-topbar.liquid-glass-bar { margin-inline: 12px; padding: 8px 13px; }
   .roundtable-person-label { font-size: 12px; min-height: 29px; gap: 4px; padding: 3px 8px 3px 4px; }
-  .roundtable-speech-bubble.liquid-glass { width: min(300px, 89vw); }
+  .roundtable-speech-bubble { width: min(300px, 89vw); }
   .meeting-bottom-dock.liquid-glass-sheet { padding: 6px 12px 12px; gap: 7px; }
 }
 @media (max-width: 480px) and (max-height: 640px) {

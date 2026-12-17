@@ -5,7 +5,7 @@ import { AngleUp, ArrowRight, FileText, Lightbulb, List, Pause, Play, Refresh, S
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
-import HighlightText from '../../components/HighlightText.vue'
+import SpeechBlocks from '../../components/SpeechBlocks.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
@@ -140,6 +140,8 @@ const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
   return {
     roleId: turn.roleId,
     roleName: speaker?.name ?? '参与者',
+    student: speaker?.type === 'student',
+    highlights: turn.highlights,
     text: turn.text,
     seq: turn.seq,
     turnId: turn.id,
@@ -550,7 +552,7 @@ onUnmounted(() => {
               <AppIcon :icon="X" />
             </button>
           </div>
-          <p class="meeting-context-goal">{{ snapshot.config.goal }}</p>
+          <p class="meeting-context-goal speech-part" data-kind="问题">{{ snapshot.config.goal }}</p>
           <ProgressDetails
             :config="snapshot.config"
             :roles="sceneRoles"
@@ -633,7 +635,7 @@ onUnmounted(() => {
                     <span class="role-turn-topic">{{ turn.topic }}</span>
                     <span class="role-turn-seq">第 {{ turn.seq }} 轮</span>
                   </div>
-                  <p class="role-turn-text"><HighlightText :text="turn.text" /></p>
+                  <SpeechBlocks class="role-turn-text" :student="inspectedRole.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
                   <EvidenceLinks
                     v-if="turn.decision.evidenceIds.length"
                     :ids="turn.decision.evidenceIds"
@@ -866,7 +868,7 @@ onUnmounted(() => {
                       @click="jumpFromSwimlane(turn.id)"
                     >
                       <span class="swimlane-card-topic">{{ turn.topic }}</span>
-                      <span class="swimlane-card-text"><HighlightText :text="turn.text" /></span>
+                      <SpeechBlocks class="swimlane-card-text" preview="lane" :student="role.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
                     </button>
                     <div v-if="turn.decision.evidenceIds.length" class="swimlane-ev-list">
                       <button
@@ -923,7 +925,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <p class="transcript-text"><HighlightText :text="turn.text" /></p>
+                <SpeechBlocks class="transcript-text" :student="roles.get(turn.roleId)?.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
 
                 <EvidenceLinks
                   v-if="turn.decision.evidenceIds.length"
