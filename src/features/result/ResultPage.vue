@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPress, vReveal } from '../../services/motion'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
@@ -889,7 +890,7 @@ function printReport() {
           <article
             v-for="rec in filteredRecommendations"
             :key="rec.item.id"
-            class="rec-editorial-card surface-card"
+            class="rec-editorial-card liquid-glass"
             :style="{
               '--role-accent': rec.theme.accent,
               '--role-soft': isDarkTheme ? rec.theme.darkSoftBg : rec.theme.softBg,

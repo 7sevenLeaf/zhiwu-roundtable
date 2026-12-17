@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onUnmounted } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { reducedMotion } from '../services/motion'
 import { ArrowRight, Sparkles, Stop, VolumeUp } from 'reicon-vue'
 import { studentPersonaAvatar } from '../services/avatars'
 import type { StudentPersona } from '../services/personas'
@@ -33,6 +34,18 @@ const rows = computed(() => {
   }
   return result
 })
+
+const list = ref<HTMLElement>()
+watch(() => props.activeId, id => {
+  if (!id || !list.value || !window.matchMedia('(max-width: 480px)').matches) return
+  const row = list.value.querySelector<HTMLElement>('.cc-row.has-active')
+  if (row) {
+    list.value.scrollBy({
+      top: row.getBoundingClientRect().top - list.value.getBoundingClientRect().top,
+      behavior: reducedMotion.matches ? 'instant' : 'smooth',
+    })
+  }
+}, { flush: 'post' })
 
 function gradeChar(grade: number) {
   return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)

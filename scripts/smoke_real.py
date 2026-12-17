@@ -29,7 +29,7 @@ def call(base, path, *, method="GET", body=None, token=None, key=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="http://127.0.0.1:8000/api/v1")
-    parser.add_argument("--turns", type=int, default=4)
+    parser.add_argument("--turns", type=int, choices=range(2, 9), default=4, help="讨论轮次预算")
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args()
     base = args.base.rstrip("/")
@@ -38,10 +38,11 @@ def main():
     assert status == 201 and access["accessToken"]
     token = access["accessToken"]
     _, catalog = call(base, "/catalog")
-    role_ids = ["stu-default", "T05_research", "T09_career"]
-    assert set(role_ids) <= {role["id"] for role in catalog["roles"]}
+    student_id = next(role["id"] for role in catalog["roles"] if role["type"] == "student")
+    teacher_ids = [role["id"] for role in catalog["roles"] if role["type"] == "teacher"][:2]
+    assert len(teacher_ids) >= 1
+    role_ids = [student_id, *teacher_ids]
     payload = {
-        "caseId": "preset-research-career",
         "config": {
             "major": "软件工程", "grade": 2,
             "goal": "每周时间有限，比较科研入门和工程实践该怎么选",
@@ -62,7 +63,8 @@ def main():
         _, snapshot = call(base, f"/sessions/{session_id}", token=token)
         if snapshot["version"] != last_version:
             print(f"状态={snapshot['status']} 阶段={snapshot['stage']} "
-                  f"话轮={len(snapshot['turns'])}/{args.turns} 版本={snapshot['version']}", flush=True)
+                  f"已完成轮次={snapshot['progress'].get('completedRounds', 0)}/{args.turns} "
+                  f"发言数={len(snapshot['turns'])} 版本={snapshot['version']}", flush=True)
             last_version = snapshot["version"]
         if snapshot["status"] == "failed":
             raise RuntimeError(f"真实生成失败：{snapshot['failure']}")
@@ -72,9 +74,13 @@ def main():
     else:
         raise TimeoutError("真实访谈未在限定时间内完成")
 
-    assert len(snapshot["turns"]) == args.turns
-    assert snapshot["progress"]["remainingTurns"] == 0
-    assert [turn["seq"] for turn in snapshot["turns"]] == list(range(1, args.turns + 1))
+    turns = snapshot["turns"]
+    completed_rounds = snapshot["progress"]["completedRounds"]
+    assert 1 <= completed_rounds <= args.turns and completed_rounds <= len(turns)
+    if snapshot["endReason"] == "turn_limit":
+        assert completed_rounds == args.turns
+        assert snapshot["progress"]["remainingTurns"] == 0
+    assert [turn["seq"] for turn in turns] == list(range(1, len(turns) + 1))
     assert all(turn["text"].strip() for turn in snapshot["turns"])
     _, result = call(base, f"/sessions/{session_id}/result", token=token)
     assert result["recommendations"]
@@ -83,7 +89,7 @@ def main():
         call(base, f"/sessions/{session_id}/evidence/{evidence['id']}", token=token)
     _, exported = call(base, f"/sessions/{session_id}/export", token=token)
     assert exported["session"]["id"] == session_id
-    assert len(exported["turns"]) == args.turns
+    assert exported["turns"] == turns
     assert exported["result"] == result
     print(json.dumps({
         "ok": True, "sessionId": session_id, "turns": len(snapshot["turns"]),

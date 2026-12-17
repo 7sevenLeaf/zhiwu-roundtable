@@ -62,7 +62,7 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="participant-dialog" :aria-labelledby="headingId" @click.self="close">
+  <dialog ref="dialog" class="participant-dialog liquid-glass-modal" :aria-labelledby="headingId" @click.self="close">
     <form v-if="selected" class="participant-form" @submit.prevent="save">
       <div class="top-nav participant-head-row">
         <div class="participant-identity-row">

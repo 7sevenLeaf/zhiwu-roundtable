@@ -23,6 +23,8 @@ export type CharacterAction =
 export type CharacterEmotion = 'neutral' | 'curious' | 'inspired' | 'warm' | 'focused'
 
 export interface StageSpeechBubble {
+  student: boolean
+  highlights?: string[]
   roleId: string
   roleName: string
   expertise?: string
@@ -55,6 +57,11 @@ export const stageState = reactive({
   cameraMode: 'student-third-person' as StageCameraMode,
   roles: defaultLocalCatalog.roles.slice(0, 1) as RoleSnapshot[],
   catalogRoles: defaultLocalCatalog.roles as RoleSnapshot[],
+  inspectedRoleId: undefined as string | undefined,
+  turnId: undefined as string | undefined,
+  paired: false,
+  waiting: false,
+  ready: false,
   activeRoleId: undefined as string | undefined,
   thinkingRoleId: undefined as string | undefined,
   linkFromRoleId: undefined as string | undefined,
@@ -85,6 +92,10 @@ export function configureStage(
   if (options.cameraMode !== undefined) stageState.cameraMode = options.cameraMode
   if (options.roles !== undefined) stageState.roles = options.roles
   if (options.catalogRoles !== undefined) stageState.catalogRoles = options.catalogRoles
+  stageState.inspectedRoleId = options.inspectedRoleId
+  stageState.turnId = options.turnId
+  stageState.paired = options.paired ?? false
+  stageState.waiting = options.waiting ?? false
   stageState.activeRoleId = options.activeRoleId
   stageState.thinkingRoleId = options.thinkingRoleId
   stageState.linkFromRoleId = options.linkFromRoleId

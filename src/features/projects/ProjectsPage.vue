@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { menuMotion, vPress, vReveal } from '../../services/motion'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -346,7 +347,7 @@ onMounted(() => {
       <li
         v-for="item in filteredProjects"
         :key="projectKey(item.project)"
-        class="project-card"
+        class="project-card liquid-glass"
         :class="{
           'is-flowing': item.meta.isFlowing,
           'is-completed': item.cardStatus === 'completed',

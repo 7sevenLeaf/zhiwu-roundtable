@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { contextMotion, expandMotion, reducedMotion, sheetMotion, vReveal } from '../../services/motion'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
@@ -27,7 +28,6 @@ import {
 import AppIcon from '../../components/AppIcon.vue'
 import EvidenceDialog from '../../components/EvidenceDialog.vue'
 import EvidenceLinks from '../../components/EvidenceLinks.vue'
-import HighlightText from '../../components/HighlightText.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
@@ -160,15 +160,23 @@ const sceneRoles = computed<RoleSnapshot[]>(() => {
 const roles = computed(
   () => new Map(sceneRoles.value.map((role) => [role.id, role])),
 )
+const stageRoles = computed(() => rolesForStage(sceneRoles.value, snapshot.value?.config.background))
 const teacherRoles = computed(() => sceneRoles.value.filter((r) => r.type === 'teacher'))
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
 const latestTurn = computed(() => snapshot.value?.turns.at(-1))
+// A final snapshot can contain both the last reply and the completed status.
+const closingReply = ref(false)
+let closeTimer: number | undefined
+watch([completed, () => latestTurn.value?.id, () => props.id], ([done, id, project], [, previous, lastProject]) => {
+  window.clearTimeout(closeTimer)
+  closingReply.value = done && !!id && !!previous && previous !== id && project === lastProject
+  if (closingReply.value) closeTimer = window.setTimeout(() => { closingReply.value = false }, 2000)
+})
 const previousTurn = computed(() => {
   const turns = snapshot.value?.turns ?? []
   return turns.length >= 2 ? turns[turns.length - 2] : undefined
 })
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= 960 : false)
 
 const activeTab = ref<WorkbenchTab>('stream')
@@ -312,6 +320,8 @@ const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
   const evIds = turn.decision.evidenceIds
   const firstEv = evIds.length ? evidencePool.value.find((e) => e.id === evIds[0]) : undefined
   return {
+    student: speaker?.type === 'student',
+    highlights: turn.highlights,
     roleId: turn.roleId,
     roleName: speaker?.name ?? '参与者',
     expertise: speaker?.expertise,
@@ -785,11 +795,12 @@ function syncHeaderAndStage() {
 
   const roleActions: Record<string, CharacterAction> = {}
   const roleEmotions: Record<string, CharacterEmotion> = {}
-  const activeRoles = sceneRoles.value.length ? sceneRoles.value : defaultLocalCatalog.roles.slice(0, 3)
+  const activeRoles = stageRoles.value.length ? stageRoles.value : defaultLocalCatalog.roles.slice(0, 3)
 
-  if (completed.value) {
+  const finished = completed.value && !closingReply.value
+  if (finished) {
     activeRoles.forEach((r) => {
-      roleActions[r.id] = r.type === 'student' ? 'celebrating' : 'nodding'
+      roleActions[r.id] = 'celebrating'
       roleEmotions[r.id] = r.type === 'student' ? 'inspired' : 'warm'
     })
   } else if (latestTurn.value) {
@@ -805,7 +816,8 @@ function syncHeaderAndStage() {
         roleActions[r.id] = 'thinking'
         roleEmotions[r.id] = 'curious'
       } else if (r.id !== latestTurn.value?.roleId) {
-        roleActions[r.id] = r.type === 'student' && latestTurn.value?.decision.evidenceIds.length ? 'writing' : 'nodding'
+        const takingNotes = r.type === 'student' && latestTurn.value?.decision.evidenceIds.length
+        roleActions[r.id] = takingNotes ? 'writing' : r.id === previousTurn.value?.roleId ? 'nodding' : 'listening'
       }
     })
   }
@@ -825,7 +837,11 @@ function syncHeaderAndStage() {
       cameraMode,
       roles: rolesForStage(activeRoles, snapshot.value?.config.background),
       catalogRoles: defaultLocalCatalog.roles,
-      activeRoleId: inspectedRoleId.value ?? latestTurn.value?.roleId,
+      activeRoleId: finished ? undefined : latestTurn.value?.roleId,
+      inspectedRoleId: inspectedRoleId.value ?? undefined,
+      turnId: latestTurn.value?.id,
+      paired: latestTurn.value?.decision.action === 'ask' || previousTurn.value?.decision.action === 'ask',
+      waiting: waitingForLive.value,
       thinkingRoleId: thinkingRoleId.value,
       linkFromRoleId: previousTurn.value?.roleId,
       linkToRoleId: latestTurn.value?.roleId,
@@ -898,6 +914,8 @@ watch(
     activeTab,
     isDesktop,
     inspectedRoleId,
+    closingReply,
+    waitingForLive,
     thinkingRoleId,
     evidencePool,
     () => props.id,
@@ -943,6 +961,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.clearTimeout(closeTimer)
   pause()
   stopSpeech()
   clearSupplementNoticeTimer()
@@ -1116,7 +1135,7 @@ onUnmounted(() => {
                   v-for="turn in inspectedRoleTurns"
                   :id="`role-turn-${turn.id}`"
                   :key="turn.id"
-                  class="role-turn-card"
+                  class="role-turn-card liquid-glass"
                   :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
                 >
                   <div class="role-turn-head">
@@ -1137,7 +1156,7 @@ onUnmounted(() => {
                       </button>
                     </div>
                   </div>
-                  <p class="role-turn-text"><HighlightText :text="turn.text" /></p>
+                  <SpeechBlocks class="role-turn-text" :student="inspectedRole.type === 'student'" :highlights="turn.highlights" :text="turn.text" />
                   <EvidenceLinks
                     v-if="turn.decision.evidenceIds.length"
                     :ids="turn.decision.evidenceIds"
@@ -2039,7 +2058,7 @@ onUnmounted(() => {
 
       <!-- Wide Fullscreen Swimlane Timeline Overlay -->
       <Teleport to="body">
-        <Transition name="sheet-up">
+        <Transition v-bind="sheetMotion">
           <div
             v-if="swimlaneOpen"
             class="meeting-transcript-overlay iv-swimlane-modal"

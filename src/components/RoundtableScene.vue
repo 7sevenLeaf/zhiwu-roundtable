@@ -19,7 +19,7 @@ import {
 import { isDarkTheme } from '../services/theme'
 import { toggleSpeak, ttsState } from '../services/tts'
 import AppIcon from './AppIcon.vue'
-import HighlightText from './HighlightText.vue'
+import SpeechBlocks from './SpeechBlocks.vue'
 import { conversationShot, roomView } from './seminar/camera'
 import { createCampusSkins } from './seminar/campusSkins'
 import { perform, type Performer } from './seminar/motion'
@@ -1891,7 +1891,7 @@ onUnmounted(() => {
             class="rt-bubble-body-hit"
             @click="emit('bubbleClick', speechBubble)"
           >
-            <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
+            <SpeechBlocks class="rt-bubble-text" preview="stage" :student="speechBubble.student" :highlights="speechBubble.highlights" :text="speechBubble.text" />
           </button>
 
           <button
@@ -2031,7 +2031,7 @@ onUnmounted(() => {
               class="rt-bubble-body-hit"
               @click="emit('bubbleClick', speechBubble)"
             >
-              <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
+              <SpeechBlocks class="rt-bubble-text" preview="stage" :student="speechBubble.student" :highlights="speechBubble.highlights" :text="speechBubble.text" />
             </button>
 
             <button

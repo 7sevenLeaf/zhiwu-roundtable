@@ -28,6 +28,8 @@ const progressSchema = z.object({
 })
 
 const turnSchema = z.object({
+  headline: text.optional(),
+  highlights: texts.optional(),
   id,
   seq: version,
   roleId: id,
@@ -63,6 +65,7 @@ export const evidenceSchema = z.object({
 })
 
 const recommendationSchema = z.object({
+  headline: text.optional(), highlights: texts.optional(),
   id, roleId: id, turnId: id, text, conditions: texts, kind: z.enum(['fact', 'role_opinion', 'model_inference']),
   evidenceIds: ids, pendingChecks: texts,
 })
