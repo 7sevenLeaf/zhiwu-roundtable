@@ -1880,11 +1880,10 @@ h3 {
 
 .recommendation-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 24px;
-  border: 1px solid var(--line);
   border-radius: 24px;
-  background: var(--bg);
 }
 
 .recommendation-item .speech-part > :is(h3, p) {
@@ -3002,6 +3001,7 @@ h3 {
 }
 
 /* Core Apple Liquid Glass Surface */
+.speech-part,
 .liquid-glass,
 .liquid-glass-sheet,
 .liquid-glass-bar,
@@ -3024,6 +3024,7 @@ h3 {
     background 260ms ease;
 }
 
+.speech-part::before,
 .liquid-glass::before,
 .liquid-glass-sheet::before,
 .liquid-glass-dock::before {
@@ -3364,6 +3365,7 @@ h3 {
    Refined Authentic Apple Liquid Glass (Crystal-Clear Refraction)
    ========================================================================== */
 
+.speech-part,
 .liquid-glass,
 .liquid-glass-sheet,
 .liquid-glass-bar,
@@ -3382,6 +3384,7 @@ h3 {
     background 260ms ease;
 }
 
+.speech-part::before,
 .liquid-glass::before,
 .liquid-glass-sheet::before,
 .liquid-glass-bar::before,
@@ -4770,11 +4773,15 @@ select:focus-visible {
 
 .speech-part {
   display: block;
+  flex-shrink: 0;
   min-width: 0;
   margin: 0;
   border-radius: 13px;
   padding: 9px 11px;
-  background: var(--part-bg);
+  background: linear-gradient(150deg, #ffffff85, #ffffff12 70%),
+    color-mix(in srgb, var(--part-bg) 68%, transparent);
+  backdrop-filter: blur(14px) saturate(155%);
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
   color: #182831;
   overflow-wrap: anywhere;
 }
@@ -4836,10 +4843,6 @@ select:focus-visible {
   overflow: visible;
   padding: 7px 12px;
   border-radius: 18px;
-  background: linear-gradient(150deg, #ffffff85, #ffffff12 70%),
-    color-mix(in srgb, var(--part-bg) 68%, transparent);
-  backdrop-filter: blur(14px) saturate(155%);
-  -webkit-backdrop-filter: blur(14px) saturate(155%);
 }
 
 [data-preview="stage"] .speech-part::before {
@@ -4913,7 +4916,7 @@ select:focus-visible {
 
 .meeting-stage {
   position: relative;
-  min-height: 100dvh;
+  flex: 1;
   pointer-events: none;
 }
 
@@ -5058,7 +5061,7 @@ select:focus-visible {
   transform: translateX(-50%);
   width: calc(100% - 28px);
   max-width: 412px;
-  max-height: 48dvh;
+  max-height: min(56dvh, 100dvh - 154px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
   z-index: 28;
   padding: 16px;
   border-radius: 26px;
@@ -5068,6 +5071,8 @@ select:focus-visible {
 }
 
 .role-drawer-head {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5100,14 +5105,25 @@ select:focus-visible {
 }
 
 .role-drawer-scroll {
+  min-height: 0;
+  margin: -4px;
+  padding: 4px 4px 12px;
   overflow-y: auto;
-  scrollbar-width: none;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #34496355 transparent;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.role-drawer-scroll::-webkit-scrollbar,
+.role-drawer-scroll > *,
+.meeting-context-popover > *,
+.transcript-msg-row {
+  flex-shrink: 0;
+}
+
 .transcript-scroll-body::-webkit-scrollbar {
   display: none;
 }
@@ -5145,7 +5161,6 @@ select:focus-visible {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.45);
 }
 
 .role-change-seq {
@@ -5158,14 +5173,13 @@ select:focus-visible {
 .role-turn-card {
   padding: 10px 12px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.68);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .role-turn-head {
+  gap: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5178,6 +5192,7 @@ select:focus-visible {
 }
 
 .role-turn-seq {
+  flex-shrink: 0;
   color: #6a6a6a;
 }
 
@@ -5291,6 +5306,8 @@ select:focus-visible {
 }
 
 .transcript-bubble {
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex: 1;
   max-width: 82%;
   padding: 12px 14px;
@@ -5298,7 +5315,6 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.56);
 }
 
 .transcript-bubble-head {
@@ -5315,6 +5331,7 @@ select:focus-visible {
 }
 
 .transcript-head-right {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -5540,7 +5557,8 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
+  min-height: 28px;
+  max-width: 100%;
   padding: 0 9px 0 5px;
   border-radius: 999px;
   border: 1px solid rgba(0, 113, 227, 0.22);
@@ -5681,7 +5699,7 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.72);
+  overflow-wrap: anywhere;
 }
 
 .swimlane-card-main {

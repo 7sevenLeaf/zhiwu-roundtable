@@ -17,7 +17,7 @@ const blocks = computed(() => speechParts(props.text, props.student))
   <span class="speech-blocks" :data-preview="preview">
     <span
       v-for="(block, index) in blocks" :key="block.kind"
-      class="speech-part" :class="{ 'liquid-glass': preview === 'stage' }" :data-kind="block.kind"
+      class="speech-part" :data-kind="block.kind"
     >
       <slot v-if="!index" />
       <span class="speech-copy">

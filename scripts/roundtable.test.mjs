@@ -52,6 +52,19 @@ test('圆桌卡片沿用液态玻璃的背景和折射效果', () => {
   }
 })
 
+test('角色状态和发言卡片按内容撑开，分类分块共用玻璃折射', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.match(css, /\.role-drawer-scroll\s*\{[^}]*overflow-y:\s*auto/, '角色详情需要能滚动到最后一条发言')
+  assert.match(css, /\.role-drawer-scroll\s*>\s*\*[^{}]*\{[^}]*flex-shrink:\s*0/, '状态卡和发言列表不能被压缩')
+  assert.match(css, /\.speech-part::before,[^{}]*\.liquid-glass::before,[^{}]*\{[^}]*filter:\s*url\(#glass-distortion\)/)
+  assert.match(css, /\.speech-part\s*\{[^}]*color-mix\([^)]*var\(--part-bg\)[^)]*transparent/, '分类分块应保留半透明底色')
+  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/\.(role-turn-card|role-change-item|transcript-bubble|swimlane-card|recommendation-item)\s*$/.test(selectors)) {
+      assert.doesNotMatch(body, /background(?:-color)?:/, '发言卡片应使用统一的玻璃背景')
+    }
+  }
+})
+
 test('手动旋转和缩放的极限位置始终留在墙面和吊灯内侧，避开椅背', () => {
   const seats = [left, middle, right].map(seatPos => ({seatPos}))
   for (const center of [{x: 0, z: 0}, left, middle, right]) {
