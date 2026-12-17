@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { conversationShot, roomView } from './seminar/camera'
 import { createSeminarRoom } from './seminar/room'
+import { createCampusSkins } from './seminar/campusSkins'
 import { perform, type Performer } from './seminar/motion'
 import campusURL from '../assets/seminar/hunnan.png'
 import { stageState } from '../services/stageState'
@@ -289,7 +290,7 @@ function createRealisticTable(): THREE.Group {
   return group
 }
 
-// One shared smooth white character, seated at the existing ergonomic chair.
+const campusSkins = createCampusSkins()
 function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): CharacterRig {
   const span = Math.min(Math.PI * 1.57, Math.max(1.5, (total - 1) * 1.38))
   const angle = Math.PI + (total === 1 ? 0 : (0.5 - index / (total - 1)) * span)
@@ -358,6 +359,7 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
   const body = createWhitePerson(whitePersonTemplate!)
   body.object.position.y = .012
   group.add(body.object)
+  campusSkins.attach(body, role)
 
   // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
   let pen: THREE.Mesh | undefined
@@ -1140,6 +1142,7 @@ watch(() => props.flyInToken, async token => {
 
 onUnmounted(() => {
   disposed = true
+  campusSkins.dispose()
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
   if (controls) {
@@ -1154,7 +1157,7 @@ onUnmounted(() => {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
     renderer.domElement.removeEventListener('pointermove', onPointerMove)
-    disposeObject(scene, false)
+    disposeObject(scene)
     if (whitePersonTemplate) disposeObject(whitePersonTemplate.object, false)
     campus.dispose()
     roomPanorama.dispose()

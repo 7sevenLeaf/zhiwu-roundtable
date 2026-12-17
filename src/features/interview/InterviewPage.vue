@@ -12,6 +12,7 @@ import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
 import type { Evidence, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
+import { rolesForStage } from '../../services/campusAppearance'
 import { headerState, setHeaderContextToggle } from '../../services/headerState'
 import { getLiveEvidence } from '../../services/live'
 import { recordLastRoundtable } from '../../services/onboarding'
@@ -72,6 +73,7 @@ const sceneRoles = computed(
       .map((role) => roles.value.get(role.id))
       .filter((role): role is RoleSnapshot => Boolean(role)) ?? [],
 )
+const stageRoles = computed(() => rolesForStage(sceneRoles.value, snapshot.value?.config.background))
 const teacherRoles = computed(() => sceneRoles.value.filter((r) => r.type === 'teacher'))
 const teacherOrder = computed(() => teacherRoles.value.map((r) => r.id))
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
@@ -288,7 +290,7 @@ function syncHeaderAndStage() {
 
   const roleActions: Record<string, CharacterAction> = {}
   const roleEmotions: Record<string, CharacterEmotion> = {}
-  const activeRoles = sceneRoles.value.length ? sceneRoles.value : defaultLocalCatalog.roles.slice(0, 3)
+  const activeRoles = stageRoles.value.length ? stageRoles.value : defaultLocalCatalog.roles.slice(0, 3)
 
   const finished = completed.value && !closingReply.value
   if (finished) {
