@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
+import { menuMotion } from '../services/motion'
 import { nextTick, ref, watch } from 'vue'
 import { AngleDown, Check } from 'reicon-vue'
 import AppIcon from './AppIcon.vue'
@@ -131,7 +132,7 @@ watch(open, (visible, _, cleanup) => {
     </button>
 
     <Teleport to="body">
-      <Transition name="select-pop">
+      <Transition v-bind="menuMotion">
         <div v-if="open" ref="list" class="select-options liquid-glass" :id="id + '-options'" :style="placement" role="listbox" :aria-labelledby="id" @keydown="onListKeydown">
           <button
             v-for="option in options"

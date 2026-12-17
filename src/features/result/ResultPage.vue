@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vPress, vReveal } from '../../services/motion'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Download } from 'reicon-vue'
@@ -187,6 +188,7 @@ async function exportResult() {
       <div v-if="teachers.length > 1" class="filter-tabs" role="group" aria-label="按教师筛选">
         <button
           type="button"
+          v-press
           class="filter-tab"
           :aria-pressed="activeTeacher === 'all'"
           @click="activeTeacher = 'all'"
@@ -195,13 +197,14 @@ async function exportResult() {
           v-for="teacher in teachers"
           :key="teacher.id"
           type="button"
+          v-press
           class="filter-tab"
           :aria-pressed="activeTeacher === teacher.id"
           @click="activeTeacher = teacher.id"
         >{{ teacher.name }}</button>
       </div>
 
-      <div class="recommendation-list">
+      <div v-reveal="activeTeacher" class="recommendation-list">
         <template v-for="teacher in visibleTeachers" :key="teacher.id">
           <p v-if="!teacher.recommendations.length" class="meta-text">{{ teacher.name }} · 暂无建议</p>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reducedMotion } from '../services/motion'
 import { computed, ref, watch } from 'vue'
 import { studentPersonaAvatar } from '../services/avatars'
 import type { StudentPersona } from '../services/personas'
@@ -34,7 +35,12 @@ const list = ref<HTMLElement>()
 watch(() => props.activeId, id => {
   if (!id || !list.value || !window.matchMedia('(max-width: 480px)').matches) return
   const row = list.value.querySelector<HTMLElement>('.cc-row.has-active')
-  if (row) list.value.scrollTop += row.getBoundingClientRect().top - list.value.getBoundingClientRect().top
+  if (row) {
+    list.value.scrollBy({
+      top: row.getBoundingClientRect().top - list.value.getBoundingClientRect().top,
+      behavior: reducedMotion.matches ? 'instant' : 'smooth',
+    })
+  }
 }, { flush: 'post' })
 
 function gradeChar(grade: number) {

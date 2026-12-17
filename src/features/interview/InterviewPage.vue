@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { contextMotion, expandMotion, reducedMotion, sheetMotion, vReveal } from '../../services/motion'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { AngleUp, ArrowRight, FileText, Lightbulb, List, Pause, Play, Refresh, Sidebar, SkipNext, X } from 'reicon-vue'
@@ -88,7 +89,6 @@ const previousTurn = computed(() => {
   return turns.length >= 2 ? turns[turns.length - 2] : undefined
 })
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const selectedTurn = ref<string>()
 const showContext = ref(false)
 const followUpInput = ref('')
@@ -544,7 +544,7 @@ onUnmounted(() => {
   <section class="meeting-stage" aria-label="圆桌会议">
     <template v-if="snapshot">
       <!-- Context Drawer (toggled from topbar Sliders button) -->
-      <Transition name="fade-slide">
+      <Transition v-bind="contextMotion">
         <div v-if="showContext" class="meeting-context-popover liquid-glass-sheet">
           <div class="meeting-context-head">
             <span>访谈背景与进度</span>
@@ -570,7 +570,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Half-Height Role Inspector Drawer (opened by clicking any 3D character) -->
-      <Transition name="sheet-up">
+      <Transition v-bind="sheetMotion">
         <aside
           v-if="inspectedRole && !fullLogOpen"
           class="role-inspector-drawer liquid-glass-sheet"
@@ -748,7 +748,7 @@ onUnmounted(() => {
 
       <!-- Fullscreen Transparent Transcript Overlay (3D Roundtable stays stationary behind) -->
       <Teleport to="body">
-        <Transition name="sheet-up">
+        <Transition v-bind="sheetMotion">
           <div
             v-if="fullLogOpen"
             class="meeting-transcript-overlay"
@@ -883,7 +883,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div v-else class="transcript-scroll-body">
+          <div v-else v-reveal="transcriptFilterRoleId" class="transcript-scroll-body">
             <article
               v-for="turn in filteredTranscriptTurns"
               :id="`turn-${turn.id}`"
@@ -929,7 +929,7 @@ onUnmounted(() => {
                   @open="openEvidence"
                 />
 
-                <Transition name="fade-slide">
+                <Transition v-bind="expandMotion">
                   <div v-if="selectedTurn === turn.id" class="transcript-decision">
                     <p class="transcript-reason">{{ turn.decision.reason }}</p>
                   </div>

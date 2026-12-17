@@ -1284,6 +1284,7 @@ h3 {
 .select-options.liquid-glass {
   position: fixed;
   z-index: 500;
+  transform-origin: 50% 0%;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px;
@@ -1293,17 +1294,6 @@ h3 {
 .select-option span { overflow-wrap: anywhere; }
 .select-option:focus-visible,
 .select-option:hover { background: rgba(255, 255, 255, .42); }
-
-.select-pop-enter-active,
-.select-pop-leave-active {
-  transition: opacity 150ms ease, transform 180ms ease;
-}
-
-.select-pop-enter-from,
-.select-pop-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
 
 .select-option {
   width: 100%;
@@ -1435,17 +1425,6 @@ h3 {
   background: var(--surface);
   display: grid;
   gap: 16px;
-}
-
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: opacity 180ms ease, transform 180ms ease;
-}
-
-.fade-slide-enter-from,
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
 }
 
 .chat-stream {
@@ -1928,8 +1907,6 @@ h3 {
   .strip-reveal-leave-active,
   .params-reveal-enter-active,
   .params-reveal-leave-active,
-  .fade-slide-enter-active,
-  .fade-slide-leave-active,
   .message-list-enter-active,
   .message-list-leave-active,
   .roundtable-panel,
@@ -3088,16 +3065,11 @@ h3 {
 
 .mobile-bottom-nav.liquid-glass-dock .bottom-nav-icon-btn {
   height: 46px;
-  transition: transform 360ms cubic-bezier(0.175, 0.885, 0.32, 1.65), color 180ms ease;
+  transition: color 180ms ease, background 180ms ease;
 }
 
 .mobile-bottom-nav.liquid-glass-dock .bottom-nav-icon-btn:hover {
-  transform: scale(1.1);
   background: rgba(255, 255, 255, 0.38);
-}
-
-.mobile-bottom-nav.liquid-glass-dock .bottom-nav-icon-btn:active {
-  transform: scale(0.94);
 }
 
 /* Glass-styled Inner Cards, Pills & Modals */
@@ -3734,23 +3706,6 @@ h3 {
   overflow: hidden;
 }
 
-.ct-blur-swap-enter-active,
-.ct-blur-swap-leave-active {
-  transition: opacity 260ms ease, transform 260ms ease, filter 260ms ease;
-}
-
-.ct-blur-swap-enter-from {
-  opacity: 0;
-  transform: translateY(8px);
-  filter: blur(6px);
-}
-
-.ct-blur-swap-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-  filter: blur(6px);
-}
-
 .ct-controls-row {
   display: flex;
   align-items: center;
@@ -4163,22 +4118,6 @@ h3 {
   100% { background-position: 110% 0; }
 }
 
-.ct-flow-token {
-  display: inline-block;
-  opacity: 0;
-  filter: blur(8px);
-  transform: translateY(6px);
-  animation: ctWordFlow 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes ctWordFlow {
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0);
-  }
-}
-
 /* ==========================================================================
    Always-Transparent Liquid Glass Composer + Morphing Tag Popovers
    ========================================================================== */
@@ -4315,24 +4254,6 @@ h3 {
   background: #181818;
   border-color: #181818;
   color: #ffffff;
-}
-
-.glass-popover-enter-active {
-  transition:
-    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.glass-popover-leave-active {
-  transition:
-    opacity 180ms ease,
-    transform 220ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.glass-popover-enter-from,
-.glass-popover-leave-to {
-  opacity: 0;
-  transform: translateY(10px) scale(0.92);
 }
 
 .spring-expand-enter-active {
@@ -5473,21 +5394,6 @@ select:focus-visible {
   gap: 12px;
 }
 
-.sheet-up-enter-active {
-  transition: opacity 260ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.sheet-up-leave-active {
-  transition: opacity 200ms ease, transform 220ms ease;
-}
-
-.sheet-up-enter-from,
-.sheet-up-leave-to {
-  opacity: 0;
-  transform: translateY(28px);
-}
-
-
 /* ==========================================================================
    Student Similarity Badge & Liquid Glass Project More Menu
    ========================================================================== */
@@ -6427,23 +6333,19 @@ select:focus-visible {
     max-height: 74dvh;
     transform: none;
   }
-  .role-inspector-drawer.sheet-up-enter-from, .role-inspector-drawer.sheet-up-leave-to {
-    transform: translateX(32px);
-  }
   .intro-showcase { max-width: 680px; margin: auto; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .roundtable-person-label.is-speaking, .rt-speaking-wave i { animation: none; }
   .intro-warp-leave-active { transition: opacity .16s; }
+  .intro-warp-leave-to { transform: none; filter: none; }
+  .ct-flow-shimmer { animation: none; }
+  .cc-rows-2col *, .smooth-collapse, .ct-card-photo { transition: none; }
 }
 
 /* ==========================================================================
    String Tie Envelope Footer (Result Page Closing Motion)
    ========================================================================== */
-
-.bg-popover-motion {
-  will-change: height, opacity, transform;
-}
 
 .result-envelope-footer {
   margin-top: 28px;

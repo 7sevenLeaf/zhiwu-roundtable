@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reducedMotion } from '../services/motion'
 import { stageState } from '../services/stageState'
 import { onUnmounted, ref, watch } from 'vue'
 import gsap from 'gsap'
@@ -188,7 +189,7 @@ function handleEnterClick() {
     morphRaf = 0
   }
   masterTl?.kill()
-  if (showcaseRef.value) {
+  if (showcaseRef.value && !reducedMotion.matches) {
     gsap.to(showcaseRef.value.querySelector('.intro-showcase-visual'), {
       scale: 1.26,
       y: -14,
@@ -211,6 +212,7 @@ watch(showcaseRef, (el) => {
   if (!el) return
   showStaticText(activeIndex.value)
   gsapCtx?.revert()
+  if (reducedMotion.matches) return
   gsapCtx = gsap.context(() => {
     playClipLoop(activeIndex.value)
   }, el)

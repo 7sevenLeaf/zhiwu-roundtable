@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expandMotion, vPress, vReveal } from '../../services/motion'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, AngleDown, Refresh, X } from 'reicon-vue'
@@ -66,48 +67,6 @@ function toggleBgMenu(menu: 'major' | 'grade' | 'hours') {
     renderedBgMenu.value = menu
     openBgMenu.value = menu
   }
-}
-
-function onPopoverBeforeEnter(el: Element) {
-  const node = el as HTMLElement
-  node.style.height = '0px'
-  node.style.opacity = '0'
-  node.style.transform = 'translateY(8px)'
-  node.style.overflow = 'hidden'
-}
-
-function onPopoverEnter(el: Element) {
-  const node = el as HTMLElement
-  // Force reflow so browser interpolates height smoothly even inside nested grid/flex containers
-  void node.offsetHeight
-  node.style.transition = 'height 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
-  node.style.height = `${node.scrollHeight}px`
-  node.style.opacity = '1'
-  node.style.transform = 'translateY(0)'
-}
-
-function onPopoverAfterEnter(el: Element) {
-  const node = el as HTMLElement
-  node.style.height = 'auto'
-  node.style.overflow = ''
-  node.style.transition = ''
-}
-
-function onPopoverBeforeLeave(el: Element) {
-  const node = el as HTMLElement
-  node.style.height = `${node.scrollHeight}px`
-  node.style.opacity = '1'
-  node.style.transform = 'translateY(0)'
-  node.style.overflow = 'hidden'
-}
-
-function onPopoverLeave(el: Element) {
-  const node = el as HTMLElement
-  void node.offsetHeight
-  node.style.transition = 'height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
-  node.style.height = '0px'
-  node.style.opacity = '0'
-  node.style.transform = 'translateY(6px)'
 }
 
 function pickMajor(value: string) {
@@ -387,7 +346,7 @@ onMounted(async () => {
     </Transition>
   </Teleport>
 
-  <section class="setup-guided-sheet liquid-glass-sheet" :data-step="step">
+  <section v-reveal.resize="step" class="setup-guided-sheet liquid-glass-sheet" :data-step="step">
     <!-- STEP 1: Student Persona + Inline Expandable Background Input -->
     <template v-if="step === 'student'">
       <div class="setup-sheet-head">
@@ -430,14 +389,7 @@ onMounted(async () => {
           <div class="smooth-collapse-inner">
             <div class="student-custom-expanded">
               <div class="bg-popover-anchor">
-                <Transition
-                  mode="out-in"
-                  @before-enter="onPopoverBeforeEnter"
-                  @enter="onPopoverEnter"
-                  @after-enter="onPopoverAfterEnter"
-                  @before-leave="onPopoverBeforeLeave"
-                  @leave="onPopoverLeave"
-                >
+                <Transition v-bind="expandMotion" mode="out-in">
                   <div
                     v-if="openBgMenu"
                     :key="openBgMenu"
@@ -599,6 +551,7 @@ onMounted(async () => {
           v-for="q in recommendedQuestions"
           :key="q"
           type="button"
+          v-press
           class="suggested-question-pill liquid-glass"
           :class="{ 'is-picked': config.goal === q }"
           :disabled="submitting"

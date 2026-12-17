@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reducedMotion, vPress } from './services/motion'
 import { App } from '@capacitor/app'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
@@ -34,7 +35,7 @@ const showBottomNav = computed(() => {
 
 async function handleEnterFromIntro() {
   if (route.name !== 'setup') await router.replace({ name: 'setup' })
-  triggerCinematicFlyIn()
+  if (!reducedMotion.matches) triggerCinematicFlyIn()
   completeIntro()
 }
 
@@ -133,6 +134,7 @@ watch(
       >
         <button
           type="button"
+          v-press
           class="bottom-nav-icon-btn"
           :class="{ 'is-active': route.name === 'setup' }"
           aria-label="新建圆桌"
@@ -143,6 +145,7 @@ watch(
 
         <button
           type="button"
+          v-press
           class="bottom-nav-icon-btn"
           :class="{ 'is-active': route.name === 'projects' }"
           aria-label="项目列表"

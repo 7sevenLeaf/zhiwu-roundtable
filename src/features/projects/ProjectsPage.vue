@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { menuMotion, vPress, vReveal } from '../../services/motion'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -197,6 +198,7 @@ onMounted(() => {
       <button
         type="button"
         role="tab"
+        v-press
         class="filter-tag-pill"
         :class="{ 'is-active': filterTab === 'all' }"
         :aria-selected="filterTab === 'all'"
@@ -207,6 +209,7 @@ onMounted(() => {
       <button
         type="button"
         role="tab"
+        v-press
         class="filter-tag-pill"
         :class="{ 'is-active': filterTab === 'running' }"
         :aria-selected="filterTab === 'running'"
@@ -217,6 +220,7 @@ onMounted(() => {
       <button
         type="button"
         role="tab"
+        v-press
         class="filter-tag-pill"
         :class="{ 'is-active': filterTab === 'completed' }"
         :aria-selected="filterTab === 'completed'"
@@ -228,7 +232,7 @@ onMounted(() => {
 
     <p v-if="notice" class="status-text">{{ notice }}</p>
 
-    <ul v-if="enrichedProjects.length" class="projects-list">
+    <ul v-if="enrichedProjects.length" v-reveal="filterTab" class="projects-list">
       <li
         v-for="{ project, meta } in enrichedProjects"
         :key="projectKey(project)"
@@ -309,7 +313,7 @@ onMounted(() => {
               <AppIcon :icon="MoreH" />
             </button>
 
-            <Transition name="glass-popover">
+            <Transition v-bind="menuMotion">
               <div
                 v-if="openMenuKey === projectKey(project)"
                 class="project-more-menu liquid-glass"
@@ -360,7 +364,7 @@ onMounted(() => {
       </li>
     </ul>
 
-    <div v-else class="projects-empty">
+    <div v-else v-reveal class="projects-empty">
       <p>暂无符合条件的圆桌项目</p>
     </div>
 
