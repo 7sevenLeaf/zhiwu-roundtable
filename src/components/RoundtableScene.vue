@@ -1170,7 +1170,10 @@ onUnmounted(() => {
 <template>
   <div ref="host" class="roundtable-scene" :class="{ 'is-flyin-active': flyInActive }" role="region" aria-label="三维师生圆桌">
     <div v-if="modelLoadError" class="roundtable-model-error" role="status">人物暂时无法显示，请刷新重试</div>
-    <img v-if="flyInActive" ref="opening" class="campus-opening" :src="campusURL" alt="" />
+    <div v-if="flyInActive" ref="opening" class="campus-opening" aria-hidden="true">
+      <div class="intro-showcase-glow" />
+      <img :src="campusURL" alt="" />
+    </div>
     <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
       <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
       <line ref="bubbleConnectorEl" class="rt-bubble-connector" />

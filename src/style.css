@@ -5799,16 +5799,20 @@ select:focus-visible {
     transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.workspace-content.is-flyin-hidden {
+.workspace-content.is-flyin-hidden,
+.mobile-bottom-nav.is-flyin-hidden {
   opacity: 0;
-  transform: translateY(28px);
   pointer-events: none;
+  visibility: hidden;
+  transition: none;
+}
+
+.workspace-content.is-flyin-hidden {
+  transform: translateY(28px);
 }
 
 .mobile-bottom-nav.is-flyin-hidden {
-  opacity: 0;
   transform: translateX(-50%) translateY(34px);
-  pointer-events: none;
 }
 
 .intro-warp-leave-active {
@@ -5900,6 +5904,10 @@ select:focus-visible {
   justify-content: space-between;
   align-items: center;
   gap: clamp(10px, 2dvh, 18px);
+}
+
+.intro-showcase,
+.campus-opening {
   background: linear-gradient(180deg, #f4f8fe 0%, #eaf1fa 100%);
   overflow: hidden;
 }
@@ -6317,6 +6325,12 @@ select:focus-visible {
   position: absolute;
   inset: 0;
   z-index: 12;
+  pointer-events: none;
+}
+
+.campus-opening > img {
+  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
