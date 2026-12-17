@@ -5,19 +5,16 @@ import {
   stageState,
   triggerStageAddRole,
   triggerStageBubbleClick,
-  triggerStageRemoveRole,
+  triggerStageBubbleEvidenceClick,
   triggerStageSaveRole,
   triggerStageSelectRole,
 } from '../services/stageState'
 import ParticipantEditDialog from './ParticipantEditDialog.vue'
-import RoleLibrary from './RoleLibrary.vue'
 
 const RoundtableScene = defineAsyncComponent(() => import('./RoundtableScene.vue'))
 
 const dragActive = ref(false)
 const participantDialog = ref<InstanceType<typeof ParticipantEditDialog>>()
-
-const selectedIds = computed(() => stageState.roles.map((r) => r.id))
 
 const stageMotionStyle = computed(() => {
   const p = stageState.condensedProgress
@@ -67,19 +64,6 @@ function handleSelectRole(role: RoleSnapshot) {
     :style="stageMotionStyle"
     aria-label="圆桌主舞台"
   >
-    <Transition name="strip-reveal">
-      <div v-if="stageState.editable && stageState.roleStripOpen" class="stage-role-strip" data-role-strip-open>
-        <RoleLibrary
-          :roles="stageState.catalogRoles"
-          :selected-role-ids="selectedIds"
-          removable
-          @add="triggerStageAddRole"
-          @remove="triggerStageRemoveRole"
-          @drag-state="dragActive = $event"
-        />
-      </div>
-    </Transition>
-
     <div
       class="roundtable-panel"
       :class="{ 'is-role-dragover': dragActive }"
@@ -92,7 +76,6 @@ function handleSelectRole(role: RoleSnapshot) {
         :roles="stageState.roles"
         :scene-key="stageState.sceneKey"
         :camera-mode="stageState.cameraMode"
-        :student-callout="stageState.studentCallout"
         :active-role-id="stageState.activeRoleId"
         :thinking-role-id="stageState.thinkingRoleId"
         :link-from-role-id="stageState.linkFromRoleId"
@@ -104,6 +87,7 @@ function handleSelectRole(role: RoleSnapshot) {
         :labels-visible="stageState.condensedProgress < 0.62"
         @select="handleSelectRole"
         @bubble-click="triggerStageBubbleClick"
+        @bubble-evidence-click="triggerStageBubbleEvidenceClick"
       />
     </div>
 

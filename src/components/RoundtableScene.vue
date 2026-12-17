@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createSeminarRoom } from './seminar/room'
-import roomURL from '../assets/seminar/seminar-room.webp'
-import { createWhitePerson, loadWhitePerson, type WhitePersonTemplate } from './seminar/participant'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { ArrowRight, FileText, Stop, VolumeHigh } from 'reicon-vue'
+import roomURL from '../assets/seminar/seminar-room.webp'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
+import { getActionBadge, getRoleTheme, type RoleThemeProfile } from '../services/roleTheme'
 import {
   finishCinematicFlyIn,
   type CharacterAction,
@@ -15,13 +15,18 @@ import {
   type StageCameraMode,
   type StageSpeechBubble,
 } from '../services/stageState'
+import { isDarkTheme } from '../services/theme'
+import { toggleSpeak, ttsState } from '../services/tts'
+import AppIcon from './AppIcon.vue'
 import HighlightText from './HighlightText.vue'
+import { createWhitePerson, loadWhitePerson, type WhitePersonTemplate } from './seminar/participant'
+import { createSeminarRoom } from './seminar/room'
+import '../styles/interview-stage.css'
 
 const props = withDefaults(defineProps<{
   roles: RoleSnapshot[]
   sceneKey?: string
   cameraMode?: StageCameraMode
-  studentCallout?: boolean
   activeRoleId?: string
   thinkingRoleId?: string
   linkFromRoleId?: string
@@ -34,7 +39,6 @@ const props = withDefaults(defineProps<{
 }>(), {
   sceneKey: 'setup',
   cameraMode: 'overview',
-  studentCallout: false,
   roleActions: () => ({}),
   roleEmotions: () => ({}),
   flyInToken: 0,
@@ -45,10 +49,12 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   select: [role: RoleSnapshot]
   bubbleClick: [bubble: StageSpeechBubble]
+  bubbleEvidenceClick: [bubble: StageSpeechBubble, event: MouseEvent]
 }>()
 
 const host = ref<HTMLElement>()
 const modelLoadError = ref(false)
+const webglFallback = ref(false)
 const introSettled = ref(false)
 const flyInActive = ref(false)
 const bubbleEl = ref<HTMLElement>()
@@ -56,6 +62,113 @@ const bubbleConnectorEl = ref<SVGLineElement>()
 const thinkingEl = ref<HTMLElement>()
 const labelElements = new Map<string, HTMLElement>()
 const lineElements = new Map<string, SVGLineElement>()
+
+function canCreateWebGLContext(): boolean {
+  if (typeof document === 'undefined') return false
+  try {
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2', { failIfMajorPerformanceCaveat: false })
+      || probe.getContext('webgl', { failIfMajorPerformanceCaveat: false })
+    if (!gl) return false
+    const lose = (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')
+    lose?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
+interface FallbackSeatLayout {
+  role: RoleSnapshot
+  theme: RoleThemeProfile
+  shortName: string
+  stance: string
+  xPct: number
+  yPct: number
+  svgX: number
+  svgY: number
+}
+
+const fallbackSeats = computed<FallbackSeatLayout[]>(() => {
+  const list = props.roles
+  const total = list.length
+  if (!total) return []
+  const cx = 250
+  const cy = 206
+  const rx = 148
+  const ry = 112
+
+  const makeSeat = (role: RoleSnapshot, svgX: number, svgY: number): FallbackSeatLayout => ({
+    role,
+    theme: themeForRole(role),
+    shortName: shortRoleName(role.name),
+    stance: shortStanceLabel(role),
+    xPct: Number(((svgX / 500) * 100).toFixed(2)),
+    yPct: Number(((svgY / 400) * 100).toFixed(2)),
+    svgX,
+    svgY,
+  })
+
+  if (total === 1) {
+    return [makeSeat(list[0], cx, 108)]
+  }
+
+  const students = list.filter((r) => r.type === 'student')
+  const teachers = list.filter((r) => r.type !== 'student')
+  const seats: FallbackSeatLayout[] = []
+
+  // Seat mentors across the upper-to-side arc facing the student with generous collision-free spacing
+  const tCount = teachers.length
+  const teacherAnglesDeg: Record<number, number[]> = {
+    1: [-90],
+    2: [-132, -48],
+    3: [-164, -90, -16],
+    4: [-174, -125, -55, -6],
+    5: [-176, -138, -90, -42, -4],
+  }
+  const presetDeg = teacherAnglesDeg[tCount]
+  teachers.forEach((role, idx) => {
+    const deg = presetDeg
+      ? presetDeg[idx]
+      : (-176 + (tCount <= 1 ? 86 : (idx / (tCount - 1)) * 172))
+    const rad = (deg * Math.PI) / 180
+    const svgX = Math.round(cx + Math.cos(rad) * rx)
+    const svgY = Math.round(cy + Math.sin(rad) * ry)
+    seats.push(makeSeat(role, svgX, svgY))
+  })
+
+  // Seat student at the near edge of the seminar table (POV position facing the mentors)
+  students.forEach((role, idx) => {
+    const offset = students.length > 1 ? (idx - (students.length - 1) / 2) * 140 : 0
+    seats.push(makeSeat(role, Math.round(cx + offset), 326))
+  })
+
+  return seats
+})
+
+const fallbackActiveSeat = computed(() => {
+  const activeId = ttsState.speakingRoleId ?? props.activeRoleId ?? props.thinkingRoleId
+  if (!activeId) return null
+  return fallbackSeats.value.find((s) => s.role.id === activeId) ?? null
+})
+
+const fallbackDialogueArc = computed(() => {
+  if (!props.linkFromRoleId || !props.linkToRoleId || props.linkFromRoleId === props.linkToRoleId) return null
+  if (props.cameraMode === 'student-third-person' || props.cameraMode === 'setup-invite') return null
+  const from = fallbackSeats.value.find((s) => s.role.id === props.linkFromRoleId)
+  const to = fallbackSeats.value.find((s) => s.role.id === props.linkToRoleId)
+  if (!from || !to) return null
+  const sx = Math.round(250 + (from.svgX - 250) * 0.58)
+  const sy = Math.round(206 + (from.svgY - 206) * 0.58)
+  const ex = Math.round(250 + (to.svgX - 250) * 0.58)
+  const ey = Math.round(206 + (to.svgY - 206) * 0.58)
+  const mx = Math.round((sx + ex) * 0.5)
+  const my = Math.round(Math.min(sy, ey) - 24)
+  return {
+    path: `M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}`,
+    color: to.theme.accent,
+  }
+})
 
 interface CharacterRig {
   group: THREE.Group
@@ -67,6 +180,11 @@ interface CharacterRig {
   rightArm: THREE.Object3D
   leftForearm: THREE.Object3D
   rightForearm: THREE.Object3D
+  roleMaterials: THREE.MeshStandardMaterial[]
+  accentHex: string
+  accentColor: THREE.Color
+  floorRingMat: THREE.MeshBasicMaterial
+  nameplateStripMat: THREE.MeshStandardMaterial
   phase: number
   enteredAt: number
   lookYaw: number
@@ -112,6 +230,10 @@ let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
 let peopleGroup: THREE.Group
+let hemiLight: THREE.HemisphereLight | null = null
+let windowSunLight: THREE.DirectionalLight | null = null
+let coolFillLight: THREE.DirectionalLight | null = null
+let tableBounceLight: THREE.PointLight | null = null
 let resizeObserver: ResizeObserver | undefined
 let frameId = 0
 let lastFrameTime = performance.now()
@@ -131,6 +253,7 @@ let speakerHalo: THREE.Mesh | null = null
 let speakerHaloMat: THREE.MeshBasicMaterial | null = null
 let speakerHaloPos = new THREE.Vector3(0, 0.785, -0.42)
 let speakerHaloOpacity = 0
+const speakerHaloTargetColor = new THREE.Color('#0071e3')
 
 let dialogueArcMesh: THREE.Mesh | null = null
 let dialogueArcMat: THREE.MeshBasicMaterial | null = null
@@ -140,7 +263,6 @@ let dialogueArcCurve: THREE.QuadraticBezierCurve3 | null = null
 let dialogueArcStartTime = 0
 let activeDialogueKey = ''
 
-// Smooth screen-space tracking helpers
 const shuttleSamplePos = new THREE.Vector3()
 const arcBeadPos = new THREE.Vector3()
 
@@ -148,6 +270,7 @@ const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 const anchor = new THREE.Vector3()
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const darkNightBg = new THREE.Color('#0b1322')
 
 let whitePersonTemplate: WhitePersonTemplate | undefined
 let roomPanorama: THREE.Texture
@@ -158,6 +281,47 @@ function shortRoleName(name: string) {
   return name.split('·')[0]?.trim() || name
 }
 
+function themeForRole(role: RoleSnapshot): RoleThemeProfile {
+  return getRoleTheme(role.id, role.name, role.expertise)
+}
+
+function shortStanceLabel(role: RoleSnapshot): string {
+  const theme = themeForRole(role)
+  return theme.stanceTag.replace(/派$/, '')
+}
+
+function roleLabelStyle(role: RoleSnapshot) {
+  const theme = themeForRole(role)
+  return {
+    '--role-accent': theme.accent,
+    '--role-soft': isDarkTheme.value ? theme.darkSoftBg : theme.softBg,
+    '--role-border': theme.border,
+  }
+}
+
+const bubbleTheme = computed(() => {
+  const b = props.speechBubble
+  if (!b) return null
+  return getRoleTheme(b.roleId, b.roleName, b.expertise)
+})
+
+const bubbleActionBadge = computed(() => {
+  const b = props.speechBubble
+  if (!b || !b.action) return null
+  return getActionBadge(b.action, Boolean(b.isSupplement))
+})
+
+const isBubbleSpeaking = computed(() => {
+  const b = props.speechBubble
+  return Boolean(b && ttsState.speakingKey === `turn:${b.turnId}`)
+})
+
+function toggleBubbleTts() {
+  const b = props.speechBubble
+  if (!b) return
+  toggleSpeak(`turn:${b.turnId}`, b.text, b.roleId, b.roleName)
+}
+
 function setLabelElement(id: string, element: unknown) {
   if (element instanceof HTMLElement) labelElements.set(id, element)
   else labelElements.delete(id)
@@ -166,6 +330,44 @@ function setLabelElement(id: string, element: unknown) {
 function setLineElement(id: string, element: unknown) {
   if (element instanceof SVGLineElement) lineElements.set(id, element)
   else lineElements.delete(id)
+}
+
+function applySceneTheme(dark: boolean) {
+  if (!scene || !renderer) return
+  if (architecture?.partition) {
+    architecture.partition.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial && obj.material.map === roomPanorama) {
+        obj.material.color.set(dark ? '#2b3c5a' : '#ffffff')
+      }
+    })
+  }
+  if (dark) {
+    scene.background = darkNightBg
+    scene.environmentIntensity = 0.2
+    renderer.toneMappingExposure = 0.62
+    hemiLight?.color.set('#466794')
+    hemiLight?.groundColor.set('#141c2b')
+    if (hemiLight) hemiLight.intensity = 0.72
+    windowSunLight?.color.set('#9ec6ff')
+    if (windowSunLight) windowSunLight.intensity = 0.54
+    coolFillLight?.color.set('#4674b8')
+    if (coolFillLight) coolFillLight.intensity = 0.5
+    tableBounceLight?.color.set('#ffe4be')
+    if (tableBounceLight) tableBounceLight.intensity = 1.5
+  } else {
+    scene.background = roomPanorama
+    scene.environmentIntensity = 0.42
+    renderer.toneMappingExposure = 0.88
+    hemiLight?.color.set('#eef4fc')
+    hemiLight?.groundColor.set('#c6b9a8')
+    if (hemiLight) hemiLight.intensity = 0.85
+    windowSunLight?.color.set('#fff8ee')
+    if (windowSunLight) windowSunLight.intensity = 1.75
+    coolFillLight?.color.set('#d7e6f7')
+    if (coolFillLight) coolFillLight.intensity = 0.62
+    tableBounceLight?.color.set('#fff8ee')
+    if (tableBounceLight) tableBounceLight.intensity = 0.42
+  }
 }
 
 // Separate colour, relief and roughness maps keep the oak grain matte at grazing angles.
@@ -254,14 +456,12 @@ function createRealisticTable(): THREE.Group {
     envMapIntensity: 1.3,
   })
 
-  // Light oak veneer with a softly bevelled edge.
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.73, 0.038, 72), topMat)
   top.position.y = 0.764
   top.castShadow = true
   top.receiveShadow = true
   group.add(top)
 
-  // Architectural brushed gunmetal tapered pedestal
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.21, 0.71, 40), metalBaseMat)
   column.position.y = 0.37
   column.castShadow = true
@@ -275,22 +475,33 @@ function createRealisticTable(): THREE.Group {
   return group
 }
 
-// One shared smooth white character, seated at the existing ergonomic chair.
+// Role-differentiated architectural figure seated at ergonomic chair with persona accent trim & nameplate.
 function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): CharacterRig {
   const span = Math.min(Math.PI * 1.57, Math.max(1.5, (total - 1) * 1.38))
   const angle = Math.PI + (total === 1 ? 0 : (0.5 - index / (total - 1)) * span)
-  const seatRadius = .975
+  const seatRadius = 0.975
   const seatPos = new THREE.Vector3(Math.sin(angle) * seatRadius, 0, Math.cos(angle) * seatRadius)
   const baseRotY = Math.atan2(-seatPos.x, 0.22 - seatPos.z)
+
+  const theme = themeForRole(role)
+  const accentColor = new THREE.Color(theme.accent)
 
   const group = new THREE.Group()
   group.position.copy(seatPos)
   group.rotation.y = baseRotY
   group.userData = { roleId: role.id }
 
-  // --- Modern Ergonomic Leather & Brushed Steel Conference Chair ---
+  // --- Modern Ergonomic Leather & Brushed Steel Conference Chair with Persona Accent Trim ---
   const metalMat = new THREE.MeshStandardMaterial({ color: '#343b41', roughness: 0.3, metalness: 0.78 })
-  const leatherMat = new THREE.MeshStandardMaterial({ color: '#485760', roughness: 0.76, metalness: 0 })
+  const leatherColor = new THREE.Color('#485760').lerp(accentColor, role.type === 'student' ? 0.1 : 0.16)
+  const leatherMat = new THREE.MeshStandardMaterial({ color: leatherColor, roughness: 0.74, metalness: 0 })
+  const accentTrimMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    emissive: accentColor,
+    emissiveIntensity: 0.22,
+    roughness: 0.32,
+    metalness: 0.25,
+  })
   const chair = new THREE.Group()
   chair.position.z = -0.14
 
@@ -310,15 +521,23 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
   backShell.rotation.x = -0.09
   backShell.castShadow = true
   chair.add(backShell)
+
+  // Signature colored crest strip along top of chair backrest
+  const crestTrim = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.026, 0.052, 3, 0.01), accentTrimMat)
+  crestTrim.position.set(0, 1.055, -0.26)
+  crestTrim.rotation.x = -0.09
+  chair.add(crestTrim)
+
   for (const x of [-0.18, 0.18]) {
     const support = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 12), metalMat)
     support.position.set(x, 0.57, -0.245)
     support.castShadow = true
     chair.add(support)
   }
-  const lumbarSeam = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.008, 0.006, 2, 0.003), metalMat)
+  const lumbarSeam = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.012, 0.01, 2, 0.004), accentTrimMat)
   lumbarSeam.position.set(0, 0.73, -0.19)
   chair.add(lumbarSeam)
+
   for (const side of [-1, 1]) {
     const armPost = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.21, 12), metalMat)
     armPost.position.set(side * 0.28, 0.575, 0.015)
@@ -340,10 +559,22 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
   }
   group.add(chair)
 
-  const body = createWhitePerson(whitePersonTemplate!)
+  // Subtle role-colored floor ring under chair (pulses bright when speaking)
+  const floorRingMat = new THREE.MeshBasicMaterial({
+    color: accentColor,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+  })
+  const floorRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.365, 44), floorRingMat)
+  floorRing.rotation.x = -Math.PI / 2
+  floorRing.position.set(0, 0.006, -0.14)
+  group.add(floorRing)
+
+  const body = createWhitePerson(whitePersonTemplate!, theme.accent, role.type === 'student')
   group.add(body.object)
 
-  // --- Photorealistic Tabletop Props (Brushed Aluminum Laptop / Hardcover Notebook + Real Glass Tumbler) ---
+  // --- Photorealistic Tabletop Props with Persona Color Details ---
   if (role.type === 'teacher' && index % 2 === 0) {
     const laptopBase = new THREE.Mesh(
       new RoundedBoxGeometry(0.32, 0.01, 0.22, 2, 0.003),
@@ -361,10 +592,19 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     laptopLid.rotation.x = -0.22
     laptopLid.castShadow = true
     group.add(laptopLid)
+
+    const laptopBadge = new THREE.Mesh(
+      new RoundedBoxGeometry(0.09, 0.014, 0.004, 2, 0.002),
+      accentTrimMat,
+    )
+    laptopBadge.position.set(-0.04, 0.91, 0.586)
+    laptopBadge.rotation.x = -0.22
+    group.add(laptopBadge)
   } else {
+    const coverColor = new THREE.Color('#f3f1ec').lerp(accentColor, 0.28)
     const notebook = new THREE.Mesh(
       new RoundedBoxGeometry(0.28, 0.016, 0.2, 2, 0.004),
-      new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ color: coverColor, roughness: 0.72 }),
     )
     notebook.position.set(-0.04, 0.791, 0.46)
     notebook.rotation.y = 0.06
@@ -373,7 +613,7 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
 
     const pen = new THREE.Mesh(
       new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8),
-      new THREE.MeshStandardMaterial({ color: '#2b2f36', metalness: 0.78, roughness: 0.2 }),
+      new THREE.MeshStandardMaterial({ color: accentColor, metalness: 0.45, roughness: 0.28 }),
     )
     pen.rotation.z = Math.PI / 2
     pen.rotation.y = 0.32
@@ -381,7 +621,34 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     group.add(pen)
   }
 
-  // Physical refractive water glass + ceramic cup
+  // Tabletop Acrylic Identity Nameplate with Luminous Persona Color Bar
+  const nameplateBody = new THREE.Mesh(
+    new RoundedBoxGeometry(0.145, 0.042, 0.014, 2, 0.003),
+    new THREE.MeshStandardMaterial({ color: '#242b35', roughness: 0.35, metalness: 0.5 }),
+  )
+  nameplateBody.position.set(0.145, 0.803, 0.56)
+  nameplateBody.rotation.x = -0.24
+  nameplateBody.rotation.y = -0.18
+  nameplateBody.castShadow = true
+  group.add(nameplateBody)
+
+  const nameplateStripMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    emissive: accentColor,
+    emissiveIntensity: 0.35,
+    roughness: 0.22,
+    metalness: 0.15,
+  })
+  const nameplateStrip = new THREE.Mesh(
+    new RoundedBoxGeometry(0.136, 0.011, 0.017, 2, 0.002),
+    nameplateStripMat,
+  )
+  nameplateStrip.position.set(0.145, 0.818, 0.561)
+  nameplateStrip.rotation.x = -0.24
+  nameplateStrip.rotation.y = -0.18
+  group.add(nameplateStrip)
+
+  // Physical refractive water glass
   const glassCup = new THREE.Mesh(
     new THREE.CylinderGeometry(0.036, 0.031, 0.092, 24),
     new THREE.MeshPhysicalMaterial({
@@ -394,7 +661,7 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
       envMapIntensity: 1.4,
     }),
   )
-  glassCup.position.set(0.22, 0.829, 0.49)
+  glassCup.position.set(0.24, 0.829, 0.47)
   group.add(glassCup)
 
   return {
@@ -402,6 +669,10 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
     seatPos,
     baseRotY,
     ...body,
+    accentHex: theme.accent,
+    accentColor,
+    floorRingMat,
+    nameplateStripMat,
     phase: index * 1.45,
     enteredAt: performance.now(),
     lookYaw: 0,
@@ -411,7 +682,13 @@ function createPersonAtSeat(role: RoleSnapshot, index: number, total: number): C
 function disposeObject(root: THREE.Object3D, preserveSharedPerson = true) {
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      if (preserveSharedPerson && obj.userData.sharedWhitePerson) return
+      if (preserveSharedPerson && obj.userData.sharedWhitePerson) {
+        if (obj.userData.clonedRoleMaterial) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+          for (const material of mats) material.dispose()
+        }
+        return
+      }
       obj.geometry.dispose()
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const material of mats) {
@@ -444,17 +721,17 @@ function createRadialGlowTexture(inner: string, mid: string, outer: string) {
 
 function initSceneEffects() {
   softGlowTexture = createRadialGlowTexture(
-    'rgba(255, 255, 255, 0.95)',
-    'rgba(126, 200, 255, 0.55)',
-    'rgba(126, 200, 255, 0)',
+    'rgba(255, 255, 255, 0.96)',
+    'rgba(255, 255, 255, 0.56)',
+    'rgba(255, 255, 255, 0)',
   )
+  // Neutral white radial texture so MeshBasicMaterial.color tints cleanly to each mentor's accent
   haloTexture = createRadialGlowTexture(
-    'rgba(0, 113, 227, 0.58)',
-    'rgba(74, 168, 255, 0.30)',
-    'rgba(74, 168, 255, 0)',
+    'rgba(255, 255, 255, 0.72)',
+    'rgba(255, 255, 255, 0.34)',
+    'rgba(255, 255, 255, 0)',
   )
 
-  // Subtle luminous depth motes floating along the open corridor during intro shuttle
   const moteCount = 48
   shuttleMotePositions = new Float32Array(moteCount * 3)
   for (let i = 0; i < moteCount; i++) {
@@ -466,6 +743,7 @@ function initSceneEffects() {
   moteGeo.setAttribute('position', new THREE.BufferAttribute(shuttleMotePositions, 3))
   const moteMat = new THREE.PointsMaterial({
     map: softGlowTexture,
+    color: '#7ec8ff',
     size: 0.14,
     transparent: true,
     opacity: 0,
@@ -477,20 +755,19 @@ function initSceneEffects() {
   shuttleMotes.visible = false
   scene.add(shuttleMotes)
 
-  // Soft tabletop speaker focus halo resting cleanly above the oak top (y = 0.786)
   speakerHaloMat = new THREE.MeshBasicMaterial({
     map: haloTexture,
+    color: '#0071e3',
     transparent: true,
     opacity: 0,
     depthWrite: false,
   })
-  speakerHalo = new THREE.Mesh(new THREE.CircleGeometry(0.32, 36), speakerHaloMat)
+  speakerHalo = new THREE.Mesh(new THREE.CircleGeometry(0.34, 40), speakerHaloMat)
   speakerHalo.rotation.x = -Math.PI / 2
   speakerHalo.position.copy(speakerHaloPos)
   speakerHalo.visible = false
   scene.add(speakerHalo)
 
-  // Traveling luminous bead for inter-character conversational handoff arc
   dialogueArcBeadMat = new THREE.SpriteMaterial({
     map: softGlowTexture,
     color: '#6ec0ff',
@@ -500,7 +777,7 @@ function initSceneEffects() {
     blending: THREE.AdditiveBlending,
   })
   dialogueArcBead = new THREE.Sprite(dialogueArcBeadMat)
-  dialogueArcBead.scale.set(0.14, 0.14, 1)
+  dialogueArcBead.scale.set(0.15, 0.15, 1)
   dialogueArcBead.visible = false
   scene.add(dialogueArcBead)
 }
@@ -545,21 +822,22 @@ function syncDialogueArc() {
   const start = new THREE.Vector3(fromRig.seatPos.x * 0.64, 0.90, fromRig.seatPos.z * 0.64)
   const end = new THREE.Vector3(toRig.seatPos.x * 0.64, 0.90, toRig.seatPos.z * 0.64)
   const mid = start.clone().add(end).multiplyScalar(0.36)
-  mid.y = 1.15
+  mid.y = 1.18
 
   dialogueArcCurve = new THREE.QuadraticBezierCurve3(start, mid, end)
-  const tubeGeo = new THREE.TubeGeometry(dialogueArcCurve, 32, 0.0042, 6, false)
+  const tubeGeo = new THREE.TubeGeometry(dialogueArcCurve, 32, 0.0052, 6, false)
   dialogueArcMat = new THREE.MeshBasicMaterial({
-    color: '#48a4ff',
+    color: toRig.accentColor,
     transparent: true,
-    opacity: reducedMotion.matches ? 0.2 : 0.42,
+    opacity: reducedMotion.matches ? 0.25 : 0.48,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   })
   dialogueArcMesh = new THREE.Mesh(tubeGeo, dialogueArcMat)
   scene.add(dialogueArcMesh)
   dialogueArcStartTime = performance.now()
-  if (dialogueArcBead && !reducedMotion.matches) {
+  if (dialogueArcBead && dialogueArcBeadMat && !reducedMotion.matches) {
+    dialogueArcBeadMat.color.copy(toRig.accentColor)
     dialogueArcBead.visible = true
     dialogueArcBead.position.copy(start)
   }
@@ -716,9 +994,13 @@ function startCameraTransition(duration = 1050, isIntro = false) {
   controls.enabled = !isIntro
 }
 
-// Smooth architectural corridor shuttle fly-in: glass partition & ceiling stay visible with zero pop-in
 function startCinematicFlyIn() {
-  if (!camera || !controls) return
+  if (webglFallback.value || !camera || !controls) {
+    introSettled.value = true
+    flyInActive.value = false
+    finishCinematicFlyIn()
+    return
+  }
   const target = cameraPresetForMode(props.cameraMode)
   if (reducedMotion.matches) {
     startCameraTransition(240, false)
@@ -786,7 +1068,6 @@ function updateLabels() {
   for (const role of props.roles) {
     const rig = people.get(role.id)
     if (!rig) continue
-    // Anchor to static seat coordinates above the head so head nods/turns never jitter 2D overlays
     anchor.set(rig.seatPos.x, 1.32, rig.seatPos.z)
     anchor.project(camera)
     const headX = Math.round((anchor.x * 0.5 + 0.5) * width)
@@ -799,8 +1080,8 @@ function updateLabels() {
     const templeY = Math.round((-anchor.y * 0.5 + 0.5) * height)
 
     const el = labelElements.get(role.id)
-    const halfW = Math.max(46, Math.min(82, (el?.offsetWidth || 108) * 0.5))
-    const y = Math.round(Math.max(66, Math.min(height - 96, headY - 24)))
+    const halfW = Math.max(52, Math.min(96, (el?.offsetWidth || 124) * 0.5))
+    const y = Math.round(Math.max(76, Math.min(height - 96, headY - 24)))
     const x = Math.round(Math.max(halfW + 10, Math.min(width - halfW - 10, headX)))
     placed.push({ roleId: role.id, headX, headY, templeX, templeY, x, y, halfW, hidden })
   }
@@ -810,11 +1091,11 @@ function updateLabels() {
     const curr = placed[i]
     for (let j = 0; j < i; j++) {
       const prev = placed[j]
-      if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6 && Math.abs(curr.y - prev.y) < 38) {
-        if (prev.y - 40 >= 66) {
-          prev.y = Math.round(prev.y - 40)
+      if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6 && Math.abs(curr.y - prev.y) < 42) {
+        if (prev.y - 44 >= 76) {
+          prev.y = Math.round(prev.y - 44)
         } else {
-          curr.y = Math.round(Math.min(height - 96, prev.y + 40))
+          curr.y = Math.round(Math.min(height - 96, prev.y + 44))
         }
       }
     }
@@ -837,7 +1118,8 @@ function updateLabels() {
   if (bubbleEl.value && props.speechBubble) {
     const speaker = placed.find((p) => p.roleId === props.speechBubble?.roleId)
     if (speaker && !speaker.hidden && props.labelsVisible) {
-      const bubbleWidth = Math.min(228, width - 24)
+      const maxW = width >= 540 ? 324 : 272
+      const bubbleWidth = Math.min(maxW, width - 24)
       const clampedLeft = Math.round(Math.min(width - bubbleWidth - 12, Math.max(12, speaker.x - bubbleWidth * 0.5)))
       const bubbleCenter = clampedLeft + bubbleWidth * 0.5
       const overlappingPills = placed.filter(
@@ -847,12 +1129,13 @@ function updateLabels() {
         ),
       )
       const highestPillTop = overlappingPills.length
-        ? Math.min(...overlappingPills.map((person) => person.y - 34))
-        : speaker.y - 34
-      const bubbleHeight = bubbleEl.value.offsetHeight || 96
-      const clampedTop = Math.round(Math.max(66, highestPillTop - bubbleHeight - 16))
-      const tailX = Math.round(Math.max(22, Math.min(bubbleWidth - 22, speaker.x - clampedLeft)))
+        ? Math.min(...overlappingPills.map((person) => person.y - 38))
+        : speaker.y - 38
+      const bubbleHeight = bubbleEl.value.offsetHeight || 124
+      const clampedTop = Math.round(Math.max(70, highestPillTop - bubbleHeight - 16))
+      const tailX = Math.round(Math.max(24, Math.min(bubbleWidth - 24, speaker.x - clampedLeft)))
 
+      bubbleEl.value.style.width = `${bubbleWidth}px`
       bubbleEl.value.style.left = `${clampedLeft}px`
       bubbleEl.value.style.top = `${clampedTop}px`
       bubbleEl.value.style.setProperty('--tail-x', `${tailX}px`)
@@ -885,7 +1168,7 @@ function updateLabels() {
       const preferLeft = thinker.x > width * 0.62
       const originX = preferLeft ? thinker.x - 10 : thinker.x + 10
       const clampedX = Math.round(Math.min(width - 48, Math.max(48, originX)))
-      const clampedY = Math.round(Math.max(92, thinker.y - 36))
+      const clampedY = Math.round(Math.max(92, thinker.y - 38))
       thinkingEl.value.style.left = `${clampedX}px`
       thinkingEl.value.style.top = `${clampedY}px`
       thinkingEl.value.dataset.side = preferLeft ? 'left' : 'right'
@@ -897,6 +1180,7 @@ function updateLabels() {
 }
 
 function resolveAction(roleId: string, rig: CharacterRig, now: number): CharacterAction {
+  if (ttsState.speakingRoleId === roleId) return 'speaking'
   const explicit = props.roleActions[roleId]
   if (explicit) return explicit
   if (props.thinkingRoleId === roleId) return 'thinking'
@@ -915,7 +1199,6 @@ function animate(time: number) {
 
   if (cameraTween) {
     const raw = Math.max(0, Math.min(1, (time - cameraTween.startTime) / cameraTween.duration))
-    // Brisk rush-in + silky damped settle for shuttle; smooth quartic ease-out for conversational pan
     const rawEased = cameraTween.isCinematicDive
       ? (raw < 0.35
           ? 0.5 * Math.pow(raw / 0.35, 1.75) * 0.72
@@ -934,7 +1217,6 @@ function animate(time: number) {
       cameraTween.shuttleCurve.getPoint(eased, shuttleSamplePos)
       camera.position.copy(shuttleSamplePos)
       camera.lookAt(controls.target)
-      // Subtle banking roll through the S-curve corridor, leveling smoothly to 0 on arrival
       const bank = Math.sin(raw * Math.PI) * Math.sin(raw * Math.PI * 2) * 0.026
       camera.rotateZ(bank)
 
@@ -985,24 +1267,39 @@ function animate(time: number) {
     controls.update()
   }
 
+  const effectiveSpeakerId = ttsState.speakingRoleId ?? props.activeRoleId
+
   for (const [roleId, rig] of people) {
     const action = resolveAction(roleId, rig, time)
     const emotion = props.roleEmotions[roleId] ?? 'neutral'
     const p = tSec + rig.phase
+    const isActiveOrTts = effectiveSpeakerId === roleId
 
-    // Gentle seating entrance animation when a character first joins the table
+    // Pulse per-role floor ring and desktop nameplate strip when active/speaking
+    const targetRingOpacity = isActiveOrTts
+      ? 0.68 + Math.sin(tSec * 2.8) * 0.16
+      : props.thinkingRoleId === roleId
+        ? 0.44 + Math.sin(tSec * 3.4) * 0.12
+        : 0.2
+    rig.floorRingMat.opacity = THREE.MathUtils.damp(rig.floorRingMat.opacity, targetRingOpacity, 4.5, delta)
+    const targetEmissive = isActiveOrTts ? 0.9 + Math.sin(tSec * 3.1) * 0.22 : 0.28
+    rig.nameplateStripMat.emissiveIntensity = THREE.MathUtils.damp(
+      rig.nameplateStripMat.emissiveIntensity,
+      targetEmissive,
+      4.5,
+      delta,
+    )
+
     const entryProgress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (time - rig.enteredAt) / 560))
     const entryEase = 1 - Math.pow(1 - entryProgress, 3)
     rig.group.position.y = (1 - entryEase) * -0.055
     const entryScale = 0.955 + entryEase * 0.045
     rig.group.scale.setScalar(entryScale)
 
-    // Natural two-way conversational eye contact:
-    // Speaker looks at the person they are replying to (linkFromRoleId); listeners look at the speaker.
     let targetYaw = 0
-    const partnerId = props.activeRoleId && props.activeRoleId !== roleId
-      ? props.activeRoleId
-      : (props.activeRoleId === roleId && props.linkFromRoleId && props.linkFromRoleId !== roleId
+    const partnerId = effectiveSpeakerId && effectiveSpeakerId !== roleId
+      ? effectiveSpeakerId
+      : (effectiveSpeakerId === roleId && props.linkFromRoleId && props.linkFromRoleId !== roleId
           ? props.linkFromRoleId
           : (props.thinkingRoleId && props.thinkingRoleId !== roleId ? props.thinkingRoleId : undefined))
     if (partnerId) {
@@ -1015,12 +1312,10 @@ function animate(time: number) {
         targetYaw = THREE.MathUtils.clamp(rel, -0.40, 0.40)
       }
     } else if (action === 'speaking') {
-      // Addressing the whole table when no specific prior speaker is targeted
       targetYaw = Math.sin(tSec * 0.55 + rig.phase) * 0.16
     }
     rig.lookYaw = THREE.MathUtils.damp(rig.lookYaw, targetYaw, 3.0, delta)
 
-    // Restrained yet clearly readable conversational gestures (anatomically clean, zero table clipping)
     let torsoPitch = 0.004 + Math.sin(p * 1.15) * 0.004
     let headPitch = Math.sin(p * 0.85) * 0.012
     let headRoll = Math.sin(p * 0.55) * 0.008
@@ -1032,7 +1327,6 @@ function animate(time: number) {
     let rightElbow = 0
 
     if (action === 'speaking') {
-      // Natural multi-harmonic speech cadence (avoids mechanical sine repetition)
       const cadence = Math.sin(p * 2.3) * 0.6 + Math.sin(p * 3.9 + 0.8) * 0.4
       const emphasis = Math.max(0, Math.sin(p * 1.35))
       torsoPitch = 0.028 + Math.sin(p * 1.4) * 0.008
@@ -1051,7 +1345,6 @@ function animate(time: number) {
       rightArmX = -0.04
       rightElbow = -0.105 + Math.sin(p * 0.9) * 0.012
     } else if (action === 'nodding') {
-      // Periodic natural double-nod agreement pulse (~every 3.4s)
       const cycle = ((p * 0.92) % 3.4) / 3.4
       const nodPulse = cycle < 0.32 ? Math.sin((cycle / 0.32) * Math.PI * 2) * (1 - cycle / 0.32) : 0
       torsoPitch = 0.012 + nodPulse * 0.01
@@ -1096,19 +1389,21 @@ function animate(time: number) {
     rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, rightElbow, 4.8, delta)
   }
 
-  // Update tabletop speaker focus halo
+  // Update tabletop speaker focus halo (colored dynamically per speaking persona!)
   if (speakerHalo && speakerHaloMat) {
     const showHalo = !flyInActive.value && props.cameraMode !== 'student-third-person' && props.cameraMode !== 'setup-invite'
-    const focalId = showHalo ? (props.activeRoleId ?? props.thinkingRoleId) : undefined
+    const focalId = showHalo ? (effectiveSpeakerId ?? props.thinkingRoleId) : undefined
     const focalRig = focalId ? people.get(focalId) : undefined
     const targetOpacity = focalRig
-      ? (props.activeRoleId ? 0.76 + Math.sin(tSec * 2.4) * 0.12 : 0.45)
+      ? (effectiveSpeakerId ? 0.8 + Math.sin(tSec * 2.4) * 0.14 : 0.48)
       : 0
     if (focalRig) {
       speakerHaloPos.x = THREE.MathUtils.damp(speakerHaloPos.x, focalRig.seatPos.x * 0.44, 4.5, delta)
       speakerHaloPos.z = THREE.MathUtils.damp(speakerHaloPos.z, focalRig.seatPos.z * 0.44, 4.5, delta)
       speakerHalo.position.set(speakerHaloPos.x, 0.786, speakerHaloPos.z)
-      const pulse = 1 + Math.sin(tSec * 2.2) * 0.06
+      speakerHaloTargetColor.copy(focalRig.accentColor)
+      speakerHaloMat.color.lerp(speakerHaloTargetColor, Math.min(1, delta * 5.2))
+      const pulse = 1 + Math.sin(tSec * 2.2) * 0.07
       speakerHalo.scale.set(pulse, pulse, 1)
     }
     speakerHaloOpacity = THREE.MathUtils.damp(speakerHaloOpacity, targetOpacity, 4.2, delta)
@@ -1126,16 +1421,15 @@ function animate(time: number) {
       dialogueArcBead.position.copy(arcBeadPos)
       dialogueArcBead.visible = true
       const beadFade = travel < 0.15 ? travel / 0.15 : (travel > 0.8 ? (1 - travel) / 0.2 : 1)
-      dialogueArcBeadMat.opacity = beadFade * 0.92
-      dialogueArcMat.opacity = 0.22 + Math.sin(travel * Math.PI) * 0.28
+      dialogueArcBeadMat.opacity = beadFade * 0.94
+      dialogueArcMat.opacity = 0.26 + Math.sin(travel * Math.PI) * 0.3
     } else {
       dialogueArcBead.visible = false
       const settle = Math.min(1, Math.max(0, (elapsed - 1250) / 1400))
-      dialogueArcMat.opacity = 0.22 * (1 - settle * 0.45) + Math.sin(tSec * 1.8) * 0.025
+      dialogueArcMat.opacity = 0.24 * (1 - settle * 0.42) + Math.sin(tSec * 1.8) * 0.03
     }
   }
 
-  // Glass partition and ceiling remain visible during shuttle fly-in (camera stays inside open front corridor)
   architecture.partition.visible = true
   architecture.ceiling.visible = true
   renderer.render(scene, camera)
@@ -1198,8 +1492,26 @@ function onControlsEnd() {
 
 onMounted(async () => {
   if (!host.value) return
+  if (!canCreateWebGLContext()) {
+    webglFallback.value = true
+    introSettled.value = true
+    flyInActive.value = false
+    finishCinematicFlyIn()
+    return
+  }
+
   const width = host.value.clientWidth || 390
   const height = host.value.clientHeight || 844
+
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  } catch {
+    webglFallback.value = true
+    introSettled.value = true
+    flyInActive.value = false
+    finishCinematicFlyIn()
+    return
+  }
 
   scene = new THREE.Scene()
   const loader = new THREE.TextureLoader()
@@ -1210,13 +1522,12 @@ onMounted(async () => {
   scene.backgroundRotation.y = 0.77
   scene.environment = roomPanorama
   scene.environmentRotation.copy(scene.backgroundRotation)
-  scene.environmentIntensity = .42
+  scene.environmentIntensity = 0.42
 
   camera = new THREE.PerspectiveCamera(46, width / height, 0.04, 60)
   const preset = cameraPresetForMode(props.cameraMode)
   camera.position.set(Math.sin(preset.azimuth) * preset.radius, preset.y, Math.cos(preset.azimuth) * preset.radius)
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setSize(width, height)
   renderer.shadowMap.enabled = true
@@ -1243,31 +1554,30 @@ onMounted(async () => {
   controls.addEventListener('end', onControlsEnd)
   controls.update()
 
-  // Natural Architectural Daylight Studio Lighting
-  const hemi = new THREE.HemisphereLight('#eef4fc', '#c6b9a8', 0.85)
-  scene.add(hemi)
+  hemiLight = new THREE.HemisphereLight('#eef4fc', '#c6b9a8', 0.85)
+  scene.add(hemiLight)
 
-  const windowSun = new THREE.DirectionalLight('#fff8ee', 1.75)
-  windowSun.position.set(-5.4, 8.2, 4.4)
-  windowSun.castShadow = true
-  windowSun.shadow.mapSize.set(1024, 1024)
-  windowSun.shadow.radius = 3
-  windowSun.shadow.camera.near = 1
-  windowSun.shadow.camera.far = 24
-  windowSun.shadow.camera.left = -6
-  windowSun.shadow.camera.right = 6
-  windowSun.shadow.camera.top = 6
-  windowSun.shadow.camera.bottom = -6
-  windowSun.shadow.bias = -0.0005
-  scene.add(windowSun)
+  windowSunLight = new THREE.DirectionalLight('#fff8ee', 1.75)
+  windowSunLight.position.set(-5.4, 8.2, 4.4)
+  windowSunLight.castShadow = true
+  windowSunLight.shadow.mapSize.set(1024, 1024)
+  windowSunLight.shadow.radius = 3
+  windowSunLight.shadow.camera.near = 1
+  windowSunLight.shadow.camera.far = 24
+  windowSunLight.shadow.camera.left = -6
+  windowSunLight.shadow.camera.right = 6
+  windowSunLight.shadow.camera.top = 6
+  windowSunLight.shadow.camera.bottom = -6
+  windowSunLight.shadow.bias = -0.0005
+  scene.add(windowSunLight)
 
-  const coolFill = new THREE.DirectionalLight('#d7e6f7', 0.62)
-  coolFill.position.set(5.2, 4.8, -5.0)
-  scene.add(coolFill)
+  coolFillLight = new THREE.DirectionalLight('#d7e6f7', 0.62)
+  coolFillLight.position.set(5.2, 4.8, -5.0)
+  scene.add(coolFillLight)
 
-  const tableBounce = new THREE.PointLight('#fff8ee', 0.42, 7.0)
-  tableBounce.position.set(0, 1.8, 0)
-  scene.add(tableBounce)
+  tableBounceLight = new THREE.PointLight('#fff8ee', 0.42, 7.5)
+  tableBounceLight.position.set(0, 1.82, 0)
+  scene.add(tableBounceLight)
 
   architecture = createSeminarRoom(roomPanorama)
   scene.add(architecture.room)
@@ -1276,6 +1586,7 @@ onMounted(async () => {
   peopleGroup = new THREE.Group()
   scene.add(peopleGroup)
   initSceneEffects()
+  applySceneTheme(isDarkTheme.value)
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown)
   renderer.domElement.addEventListener('pointerup', onPointerUp)
@@ -1307,12 +1618,19 @@ onMounted(async () => {
   }
 })
 
+watch(isDarkTheme, (dark) => {
+  if (webglFallback.value) return
+  applySceneTheme(dark)
+})
+
 watch(() => props.roles, () => {
+  if (webglFallback.value) return
   rebuildPeople()
   nextTick(updateLabels)
 }, { deep: true })
 
 watch(() => [props.cameraMode, props.sceneKey], ([nextMode]) => {
+  if (webglFallback.value) return
   if (flyInActive.value && cameraTween?.isCinematicDive) {
     const target = cameraPresetForMode(props.cameraMode)
     cameraTween.toAzimuth = target.azimuth
@@ -1333,6 +1651,7 @@ watch(() => [props.cameraMode, props.sceneKey], ([nextMode]) => {
 })
 
 watch(() => [props.activeRoleId, props.thinkingRoleId, props.linkFromRoleId, props.linkToRoleId, props.speechBubble?.turnId], () => {
+  if (webglFallback.value) return
   syncDialogueArc()
   if (flyInActive.value || !camera || !controls) return
   if (props.cameraMode === 'role-inspect') {
@@ -1390,68 +1709,396 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="host" class="roundtable-scene" :class="{ 'is-flyin-active': flyInActive }" role="region" aria-label="三维师生圆桌">
-    <div v-if="modelLoadError" class="roundtable-model-error" role="status">人物暂时无法显示，请刷新重试</div>
-    <div v-if="flyInActive" class="cinematic-flyin-vignette" aria-hidden="true" />
-    <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
-      <line v-for="role in roles" :key="role.id" :ref="(element) => setLineElement(role.id, element)" />
-      <line ref="bubbleConnectorEl" class="rt-bubble-connector" />
-    </svg>
-    <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
-      <button
-        v-for="role in roles"
-        :key="role.id"
-        :ref="(element) => setLabelElement(role.id, element)"
-        type="button"
-        class="roundtable-person-label"
-        :class="{
-          'is-speaking': activeRoleId === role.id,
-          'is-thinking': thinkingRoleId === role.id && activeRoleId !== role.id,
-          'is-addressed': linkFromRoleId === role.id && activeRoleId && activeRoleId !== role.id && linkToRoleId === activeRoleId,
-        }"
-        :aria-label="`查看或编辑${role.name}`"
-        @click="emit('select', role)"
-      >
-        <img v-if="avatarImage(role)" class="avatar-img avatar-xs" :src="avatarImage(role)" :alt="role.name" />
-        <span v-else class="avatar-circle avatar-xs avatar-teacher-a" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
-        <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
-        <span v-if="activeRoleId === role.id && speechBubble" class="rt-speaking-wave" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-      </button>
+  <div
+    ref="host"
+    class="roundtable-scene"
+    :class="{
+      'is-flyin-active': flyInActive,
+      'is-dark-scene': isDarkTheme,
+      'is-2d-fallback': webglFallback,
+    }"
+    role="region"
+    aria-label="师生研讨圆桌舞台"
+  >
+    <!-- High-Craft 2D Architectural Seminar Room Fallback (Zero-Error when WebGL is unavailable) -->
+    <div v-if="webglFallback" class="rt-fallback-stage" :class="{ 'is-setup-invite': cameraMode === 'setup-invite' }">
+      <div class="rt-fallback-canvas-wrap">
+        <svg class="rt-fallback-svg" viewBox="0 0 500 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="rt-oak-grad" cx="46%" cy="38%" r="64%">
+              <stop offset="0%" :stop-color="isDarkTheme ? '#6d563f' : '#e6cfb2'" />
+              <stop offset="60%" :stop-color="isDarkTheme ? '#54402d' : '#cfa981'" />
+              <stop offset="100%" :stop-color="isDarkTheme ? '#3c2d1f' : '#b78e64'" />
+            </radialGradient>
+            <radialGradient id="rt-room-glow" cx="50%" cy="46%" r="55%">
+              <stop offset="0%" :stop-color="isDarkTheme ? 'rgba(77, 163, 255, 0.16)' : 'rgba(0, 113, 227, 0.12)'" />
+              <stop offset="100%" stop-color="rgba(0, 0, 0, 0)" />
+            </radialGradient>
+          </defs>
 
-      <div
-        v-if="thinkingRoleId"
-        ref="thinkingEl"
-        class="roundtable-thinking-bubbles"
-        aria-label="正在思考"
-      >
-        <span class="thought-bubble thought-bubble-1" />
-        <span class="thought-bubble thought-bubble-2" />
-        <span class="thought-bubble thought-bubble-3" />
+          <!-- Subtle Architectural Studio Floor & Glass Mullions -->
+          <rect x="0" y="0" width="500" height="400" fill="url(#rt-room-glow)" />
+          <g :stroke="isDarkTheme ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)'" stroke-width="1">
+            <line x1="80" y1="24" x2="80" y2="128" />
+            <line x1="190" y1="24" x2="190" y2="128" />
+            <line x1="310" y1="24" x2="310" y2="128" />
+            <line x1="420" y1="24" x2="420" y2="128" />
+            <line x1="40" y1="128" x2="460" y2="128" />
+          </g>
+
+          <!-- Outer Seating Orbit Guide -->
+          <ellipse
+            cx="250"
+            cy="206"
+            rx="150"
+            ry="114"
+            fill="none"
+            :stroke="isDarkTheme ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)'"
+            stroke-width="1.2"
+            stroke-dasharray="4 6"
+          />
+
+          <!-- Oak Circular Seminar Table -->
+          <ellipse
+            cx="250"
+            cy="216"
+            rx="98"
+            ry="62"
+            :fill="isDarkTheme ? 'rgba(0,0,0,0.45)' : 'rgba(15,23,42,0.12)'"
+          />
+          <ellipse
+            cx="250"
+            cy="206"
+            rx="96"
+            ry="60"
+            fill="url(#rt-oak-grad)"
+            :stroke="isDarkTheme ? 'rgba(255,235,205,0.22)' : 'rgba(255,255,255,0.72)'"
+            stroke-width="2"
+          />
+          <ellipse
+            cx="250"
+            cy="206"
+            rx="78"
+            ry="46"
+            fill="none"
+            :stroke="isDarkTheme ? 'rgba(255,235,205,0.12)' : 'rgba(120,82,45,0.16)'"
+            stroke-width="1"
+          />
+
+          <!-- Center Table Brand Ring -->
+          <circle
+            cx="250"
+            cy="206"
+            r="15"
+            :fill="isDarkTheme ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.42)'"
+            :stroke="fallbackActiveSeat?.theme.accent || 'var(--accent)'"
+            stroke-width="1.8"
+          />
+          <circle
+            cx="250"
+            cy="206"
+            r="5"
+            :fill="fallbackActiveSeat?.theme.accent || 'var(--accent)'"
+          />
+
+          <!-- Active Speaker Tabletop Pulse Halo -->
+          <circle
+            v-if="fallbackActiveSeat"
+            :cx="Math.round(250 + (fallbackActiveSeat.svgX - 250) * 0.44)"
+            :cy="Math.round(206 + (fallbackActiveSeat.svgY - 206) * 0.44)"
+            r="22"
+            :fill="fallbackActiveSeat.theme.accent"
+            opacity="0.22"
+            class="rt-2d-halo-pulse"
+          />
+
+          <!-- Inter-Character Conversational Arc -->
+          <g v-if="fallbackDialogueArc">
+            <path
+              :d="fallbackDialogueArc.path"
+              fill="none"
+              :stroke="fallbackDialogueArc.color"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-dasharray="6 4"
+              opacity="0.82"
+              class="rt-2d-arc"
+            />
+          </g>
+
+          <!-- Connector Lines from Seats to Table -->
+          <line
+            v-for="seat in fallbackSeats"
+            :key="`fl-${seat.role.id}`"
+            :x1="seat.svgX"
+            :y1="seat.svgY"
+            :x2="Math.round(250 + (seat.svgX - 250) * 0.56)"
+            :y2="Math.round(206 + (seat.svgY - 206) * 0.56)"
+            :stroke="seat.theme.accent"
+            stroke-width="1.5"
+            opacity="0.34"
+          />
+        </svg>
+
+        <!-- Interactive 2D Seated Role Nodes & Nameplates -->
+        <div v-show="labelsVisible" class="rt-fallback-seats">
+          <button
+            v-for="seat in fallbackSeats"
+            :key="`fs-${seat.role.id}`"
+            type="button"
+            class="roundtable-person-label rt-role-pill rt-2d-seat-pill"
+            :style="{
+              ...roleLabelStyle(seat.role),
+              left: `${seat.xPct}%`,
+              top: `${seat.yPct}%`,
+            }"
+            :class="{
+              'is-speaking': activeRoleId === seat.role.id || ttsState.speakingRoleId === seat.role.id,
+              'is-thinking': thinkingRoleId === seat.role.id && activeRoleId !== seat.role.id,
+              'is-addressed': linkFromRoleId === seat.role.id && activeRoleId && activeRoleId !== seat.role.id && linkToRoleId === activeRoleId,
+            }"
+            :aria-label="`查看${seat.role.name}画像与发言`"
+            @click="emit('select', seat.role)"
+          >
+            <span class="rt-role-avatar-ring">
+              <img v-if="avatarImage(seat.role)" class="avatar-img avatar-xs" :src="avatarImage(seat.role)" :alt="seat.role.name" />
+              <span v-else class="avatar-circle avatar-xs rt-role-fallback" aria-hidden="true">{{ seat.shortName.slice(0, 1) }}</span>
+            </span>
+            <span class="rt-role-copy">
+              <span class="roundtable-person-name">{{ seat.shortName }}</span>
+              <span class="rt-role-stance">
+                <i class="rt-stance-dot" aria-hidden="true" />
+                <span>{{ seat.stance }}</span>
+              </span>
+            </span>
+            <span
+              v-if="(activeRoleId === seat.role.id && speechBubble) || ttsState.speakingRoleId === seat.role.id"
+              class="rt-speaking-wave"
+              aria-hidden="true"
+            >
+              <i />
+              <i />
+              <i />
+            </span>
+          </button>
+        </div>
       </div>
 
+      <!-- Docked Rich Speech Bubble in 2D Stage (Clean, Zero Overlap, TTS + RAG Clickable) -->
       <Transition name="bubble-pop">
-        <button
-          v-if="speechBubble"
-          :key="speechBubble.turnId"
-          ref="bubbleEl"
-          type="button"
-          class="roundtable-speech-bubble liquid-glass"
-          @click="emit('bubbleClick', speechBubble)"
+        <div
+          v-if="labelsVisible && speechBubble && bubbleTheme"
+          :key="`fb-${speechBubble.turnId}`"
+          class="roundtable-speech-bubble rt-rich-bubble rt-2d-bubble liquid-glass"
+          :style="{
+            '--role-accent': bubbleTheme.accent,
+            '--role-soft': isDarkTheme ? bubbleTheme.darkSoftBg : bubbleTheme.softBg,
+            '--role-border': bubbleTheme.border,
+          }"
+          role="region"
+          :aria-label="`${shortRoleName(speechBubble.roleName)}的发言`"
         >
-          <span class="rt-bubble-head">
-            <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
-            <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
-              第 {{ speechBubble.round ?? speechBubble.seq }} 轮<template v-if="speechBubble.isSupplement"> · 补充信息</template>
+          <span class="rt-bubble-accent-bar" aria-hidden="true" />
+
+          <div class="rt-bubble-head">
+            <div class="rt-bubble-speaker-meta">
+              <span class="rt-bubble-dot" aria-hidden="true" />
+              <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
+              <span
+                v-if="bubbleActionBadge"
+                class="rt-bubble-badge"
+                :style="{
+                  color: bubbleActionBadge.accent,
+                  background: isDarkTheme ? bubbleActionBadge.darkSoftBg : bubbleActionBadge.softBg,
+                }"
+              >
+                {{ bubbleActionBadge.shortLabel }}
+              </span>
+            </div>
+
+            <div class="rt-bubble-head-right">
+              <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
+                第 {{ speechBubble.round ?? speechBubble.seq }} 轮
+              </span>
+              <button
+                v-if="ttsState.supported"
+                type="button"
+                class="rt-bubble-tts-btn"
+                :class="{ 'is-playing': isBubbleSpeaking }"
+                :aria-label="isBubbleSpeaking ? '停止语音播报' : `用${bubbleTheme.voiceProfile.toneLabel}声线朗读`"
+                :title="isBubbleSpeaking ? '停止朗读' : `朗读（${bubbleTheme.voiceProfile.toneLabel}声线）`"
+                @click.stop="toggleBubbleTts"
+              >
+                <AppIcon :icon="isBubbleSpeaking ? Stop : VolumeHigh" />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="rt-bubble-body-hit"
+            @click="emit('bubbleClick', speechBubble)"
+          >
+            <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
+          </button>
+
+          <button
+            v-if="(speechBubble.evidenceCount ?? 0) > 0"
+            type="button"
+            class="rt-bubble-evidence-btn"
+            @click.stop="emit('bubbleEvidenceClick', speechBubble, $event)"
+          >
+            <AppIcon :icon="FileText" />
+            <span class="rt-bubble-ev-label">
+              引用 {{ speechBubble.evidenceCount }} 份依据<template v-if="speechBubble.firstEvidenceLabel"> · {{ speechBubble.firstEvidenceLabel }}</template>
             </span>
-          </span>
-          <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
-          <span class="rt-bubble-tail" aria-hidden="true" />
-        </button>
+            <AppIcon :icon="ArrowRight" />
+          </button>
+        </div>
       </Transition>
     </div>
+
+    <!-- Native 3D WebGL Roundtable Overlays -->
+    <template v-else>
+      <div v-if="modelLoadError" class="roundtable-model-error" role="status">人物暂时无法显示，请刷新重试</div>
+      <div v-if="flyInActive" class="cinematic-flyin-vignette" aria-hidden="true" />
+      <svg class="roundtable-connectors" :class="{ 'is-settled': introSettled }" aria-hidden="true">
+        <line
+          v-for="role in roles"
+          :key="role.id"
+          :ref="(element) => setLineElement(role.id, element)"
+          :stroke="themeForRole(role).accent"
+        />
+        <line
+          ref="bubbleConnectorEl"
+          class="rt-bubble-connector"
+          :stroke="bubbleTheme?.accent || 'var(--accent)'"
+        />
+      </svg>
+      <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
+        <button
+          v-for="role in roles"
+          :key="role.id"
+          :ref="(element) => setLabelElement(role.id, element)"
+          type="button"
+          class="roundtable-person-label rt-role-pill"
+          :style="roleLabelStyle(role)"
+          :class="{
+            'is-speaking': activeRoleId === role.id || ttsState.speakingRoleId === role.id,
+            'is-thinking': thinkingRoleId === role.id && activeRoleId !== role.id,
+            'is-addressed': linkFromRoleId === role.id && activeRoleId && activeRoleId !== role.id && linkToRoleId === activeRoleId,
+          }"
+          :aria-label="`查看${role.name}画像与发言`"
+          @click="emit('select', role)"
+        >
+          <span class="rt-role-avatar-ring">
+            <img v-if="avatarImage(role)" class="avatar-img avatar-xs" :src="avatarImage(role)" :alt="role.name" />
+            <span v-else class="avatar-circle avatar-xs rt-role-fallback" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
+          </span>
+          <span class="rt-role-copy">
+            <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
+            <span class="rt-role-stance">
+              <i class="rt-stance-dot" aria-hidden="true" />
+              <span>{{ shortStanceLabel(role) }}</span>
+            </span>
+          </span>
+          <span
+            v-if="(activeRoleId === role.id && speechBubble) || ttsState.speakingRoleId === role.id"
+            class="rt-speaking-wave"
+            aria-hidden="true"
+          >
+            <i />
+            <i />
+            <i />
+          </span>
+        </button>
+
+        <div
+          v-if="thinkingRoleId"
+          ref="thinkingEl"
+          class="roundtable-thinking-bubbles"
+          aria-label="正在思考"
+        >
+          <span class="thought-bubble thought-bubble-1" />
+          <span class="thought-bubble thought-bubble-2" />
+          <span class="thought-bubble thought-bubble-3" />
+        </div>
+
+        <Transition name="bubble-pop">
+          <div
+            v-if="speechBubble && bubbleTheme"
+            :key="speechBubble.turnId"
+            ref="bubbleEl"
+            class="roundtable-speech-bubble rt-rich-bubble liquid-glass"
+            :style="{
+              '--role-accent': bubbleTheme.accent,
+              '--role-soft': isDarkTheme ? bubbleTheme.darkSoftBg : bubbleTheme.softBg,
+              '--role-border': bubbleTheme.border,
+            }"
+            role="region"
+            :aria-label="`${shortRoleName(speechBubble.roleName)}的发言`"
+          >
+            <span class="rt-bubble-accent-bar" aria-hidden="true" />
+
+            <div class="rt-bubble-head">
+              <div class="rt-bubble-speaker-meta">
+                <span class="rt-bubble-dot" aria-hidden="true" />
+                <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
+                <span
+                  v-if="bubbleActionBadge"
+                  class="rt-bubble-badge"
+                  :style="{
+                    color: bubbleActionBadge.accent,
+                    background: isDarkTheme ? bubbleActionBadge.darkSoftBg : bubbleActionBadge.softBg,
+                  }"
+                >
+                  {{ bubbleActionBadge.shortLabel }}
+                </span>
+              </div>
+
+              <div class="rt-bubble-head-right">
+                <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
+                  第 {{ speechBubble.round ?? speechBubble.seq }} 轮
+                </span>
+                <button
+                  v-if="ttsState.supported"
+                  type="button"
+                  class="rt-bubble-tts-btn"
+                  :class="{ 'is-playing': isBubbleSpeaking }"
+                  :aria-label="isBubbleSpeaking ? '停止语音播报' : `用${bubbleTheme.voiceProfile.toneLabel}声线朗读`"
+                  :title="isBubbleSpeaking ? '停止朗读' : `朗读（${bubbleTheme.voiceProfile.toneLabel}声线）`"
+                  @click.stop="toggleBubbleTts"
+                >
+                  <AppIcon :icon="isBubbleSpeaking ? Stop : VolumeHigh" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="rt-bubble-body-hit"
+              @click="emit('bubbleClick', speechBubble)"
+            >
+              <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
+            </button>
+
+            <button
+              v-if="(speechBubble.evidenceCount ?? 0) > 0"
+              type="button"
+              class="rt-bubble-evidence-btn"
+              @click.stop="emit('bubbleEvidenceClick', speechBubble, $event)"
+            >
+              <AppIcon :icon="FileText" />
+              <span class="rt-bubble-ev-label">
+                引用 {{ speechBubble.evidenceCount }} 份依据<template v-if="speechBubble.firstEvidenceLabel"> · {{ speechBubble.firstEvidenceLabel }}</template>
+              </span>
+              <AppIcon :icon="ArrowRight" />
+            </button>
+
+            <span class="rt-bubble-tail" aria-hidden="true" />
+          </div>
+        </Transition>
+      </div>
+    </template>
   </div>
 </template>

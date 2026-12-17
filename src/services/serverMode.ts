@@ -111,29 +111,58 @@ export interface ServerProjectRecord {
   }>
 }
 
+export interface LepisBehaviorParams {
+  patience?: number
+  vigilance?: number
+  expressiveness?: number
+  aggressiveness?: number
+  emotional_stability?: number
+  tradeoff_threshold?: number
+}
+
 export interface LepisPersonaCard {
   persona_id: string
   role: string
   synthetic_name: string
+  cluster_id?: number
   cluster_name?: string
   highlights?: string[]
   speaking_style?: string
   knowledge_boundary?: string[]
   negative_triggers?: string[]
+  behavior_params?: LepisBehaviorParams | null
+  required_fields?: string[]
+  adaptive_fields?: string[]
+  fields?: Record<string, string>
+}
+
+export interface LepisRoundtableTeacher {
+  id: string
+  name: string
+  title: string
+  avatar?: string
+  expertise: string
+  angle?: string
+  avoid?: string
+  style?: string
+  boundary: string
+  keywords?: string[]
 }
 
 export interface LepisCatalogResponse {
   m9_isolated: boolean
+  counts?: {
+    lepisStudents: number
+    lepisTeachers: number
+    roundtableTeachers: number
+  }
   students: LepisPersonaCard[]
   teachers: LepisPersonaCard[]
-  roundtable_teachers: Array<{
-    id: string
-    name: string
-    title: string
-    expertise: string
-    boundary: string
-    keywords?: string[]
-  }>
+  roundtable_teachers: LepisRoundtableTeacher[]
+  uiCards?: {
+    students: LepisPersonaCard[]
+    teachers: LepisPersonaCard[]
+  }
 }
 
 export class ServerModeError extends Error {
@@ -883,37 +912,106 @@ export async function fetchLepisPersonas(force = false): Promise<LepisCatalogRes
     ? ((raw.roundtable_teachers ?? raw.roundtableTeachers) as unknown[])
     : []
 
+  const mapBehaviorParams = (val: unknown): LepisBehaviorParams | null => {
+    const o = asObj(val)
+    const keys: Array<keyof LepisBehaviorParams> = [
+      'patience',
+      'vigilance',
+      'expressiveness',
+      'aggressiveness',
+      'emotional_stability',
+      'tradeoff_threshold',
+    ]
+    const out: LepisBehaviorParams = {}
+    let hasAny = false
+    for (const key of keys) {
+      if (typeof o[key] === 'number' && Number.isFinite(o[key] as number)) {
+        out[key] = o[key] as number
+        hasAny = true
+      }
+    }
+    return hasAny ? out : null
+  }
+
+  const mapStringRecord = (val: unknown): Record<string, string> | undefined => {
+    const o = asObj(val)
+    const entries = Object.entries(o).filter(([, v]) => typeof v === 'string' && v.trim().length > 0)
+    if (!entries.length) return undefined
+    return Object.fromEntries(entries) as Record<string, string>
+  }
+
   const mapCard = (entry: unknown, defaultRole: string): LepisPersonaCard => {
     const o = asObj(entry)
     return {
       persona_id: asStr(o.persona_id || o.id),
       role: asStr(o.role, defaultRole),
       synthetic_name: asStr(o.synthetic_name || o.name, '画像角色'),
+      cluster_id: typeof o.cluster_id === 'number' && Number.isFinite(o.cluster_id) ? o.cluster_id : undefined,
       cluster_name: asStr(o.cluster_name),
       highlights: asStrArray(o.highlights),
       speaking_style: asStr(o.speaking_style),
       knowledge_boundary: asStrArray(o.knowledge_boundary),
       negative_triggers: asStrArray(o.negative_triggers),
+      behavior_params: mapBehaviorParams(o.behavior_params),
+      required_fields: asStrArray(o.required_fields),
+      adaptive_fields: asStrArray(o.adaptive_fields),
+      fields: mapStringRecord(o.fields),
     }
   }
 
+  const uiCardsRaw = asObj(raw.uiCards)
+  const uiStudentsRaw = Array.isArray(uiCardsRaw.students) ? uiCardsRaw.students : []
+  const uiTeachersRaw = Array.isArray(uiCardsRaw.teachers) ? uiCardsRaw.teachers : []
+  const countsRaw = asObj(raw.counts)
+
+  const students = studentsRaw.map((s) => mapCard(s, 'student'))
+  const teachers = teachersRaw.map((t) => mapCard(t, 'teacher'))
+  const roundtableTeachers: LepisRoundtableTeacher[] = rtRaw.map((entry) => {
+    const o = asObj(entry)
+    return {
+      id: asStr(o.id),
+      name: asStr(o.name),
+      title: asStr(o.title),
+      avatar: asStr(o.avatar) || undefined,
+      expertise: asStr(o.expertise),
+      angle: asStr(o.angle) || undefined,
+      avoid: asStr(o.avoid) || undefined,
+      style: asStr(o.style) || undefined,
+      boundary: asStr(o.boundary),
+      keywords: asStrArray(o.keywords),
+    }
+  })
+
   const catalog: LepisCatalogResponse = {
     m9_isolated: asBool(raw.m9_isolated ?? raw.m9Isolated, true),
-    students: studentsRaw.map((s) => mapCard(s, 'student')),
-    teachers: teachersRaw.map((t) => mapCard(t, 'teacher')),
-    roundtable_teachers: rtRaw.map((entry) => {
-      const o = asObj(entry)
-      return {
-        id: asStr(o.id),
-        name: asStr(o.name),
-        title: asStr(o.title),
-        expertise: asStr(o.expertise),
-        boundary: asStr(o.boundary),
-        keywords: asStrArray(o.keywords),
-      }
-    }),
+    counts: {
+      lepisStudents: asNum(countsRaw.lepisStudents, students.length),
+      lepisTeachers: asNum(countsRaw.lepisTeachers, teachers.length),
+      roundtableTeachers: asNum(countsRaw.roundtableTeachers, roundtableTeachers.length),
+    },
+    students,
+    teachers,
+    roundtable_teachers: roundtableTeachers,
+    uiCards: uiStudentsRaw.length || uiTeachersRaw.length
+      ? {
+          students: uiStudentsRaw.map((s) => mapCard(s, 'student')),
+          teachers: uiTeachersRaw.map((t) => mapCard(t, 'teacher')),
+        }
+      : undefined,
   }
   serverModeState.lepisCatalog = catalog
   lepisCatalogScope = currentScope
   return catalog
+}
+
+export function getSyncedLepisCatalog(): LepisCatalogResponse | null {
+  return serverModeState.lepisCatalog
+}
+
+export function getSyncedLepisRoundtableTeacher(roleId: string): LepisRoundtableTeacher | undefined {
+  return serverModeState.lepisCatalog?.roundtable_teachers.find((item) => item.id === roleId)
+}
+
+export function getSyncedLepisMatches(): LepisArchetypeMatch[] {
+  return serverModeState.profileData?.lepis_matches ?? []
 }

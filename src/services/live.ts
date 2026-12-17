@@ -1,5 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
-import { shallowRef } from 'vue'
+import { reactive, shallowRef } from 'vue'
 import { z } from 'zod'
 import { catalogSchema, createSchema } from '../domain/catalog'
 import type { CreateSession } from '../domain/catalog'
@@ -20,10 +20,21 @@ type CatalogData = z.infer<typeof catalogSchema>
 
 const snapshotEtagCache = new Map<string, { etag: string; snapshot: SessionSnapshot }>()
 const catalogCache = new Map<string, { etag: string; data: CatalogData }>()
+const inFlightEvidence = new Map<string, Promise<Evidence | undefined>>()
+
+export const liveEvidenceCache = reactive<Record<string, Evidence>>({})
+
+function evidenceCacheKey(sessionId: string, evidenceId: string): string {
+  return `${sessionId}::${evidenceId}`
+}
 
 export function clearLiveCaches(): void {
   snapshotEtagCache.clear()
   catalogCache.clear()
+  inFlightEvidence.clear()
+  for (const key of Object.keys(liveEvidenceCache)) {
+    delete liveEvidenceCache[key]
+  }
 }
 
 onServerScopeChanged(() => {
@@ -42,6 +53,64 @@ const supplementResponseSchema = z.object({
 })
 
 export type LiveSupplementResult = z.infer<typeof supplementResponseSchema>
+
+export interface SpeakerGateDecision {
+  roleId: string
+  name: string
+  shouldSpeak: boolean
+  priority: number
+  reason: string
+}
+
+export interface SpeakerGateWave {
+  wave: number
+  round: number
+  passIndex: number
+  isSupplement: boolean
+  source: string
+  messagePreview: string
+  speakers: string[]
+  skippedRoleIds: string[]
+  decisions: SpeakerGateDecision[]
+  emotionEscalated: boolean
+}
+
+export interface ParallelBatchMetric {
+  round: number
+  roles: string[]
+  workerLatenciesMs: number[]
+  agreement?: number | null
+  distinctness?: number | null
+}
+
+export interface OrchestratorRoutingEntry {
+  step?: number
+  round?: number
+  node?: string
+  from?: string
+  to?: string
+  target?: string
+  goto?: string
+  rationale?: string
+  reason?: string
+  [key: string]: unknown
+}
+
+export interface OrchestratorTrace {
+  topology: string
+  endReason: string | null
+  converged: boolean
+  convergenceReason?: string
+  interrupted: boolean
+  interrupts?: Array<{ interruptId?: string; node?: string; when?: string; value?: unknown }>
+  checkpointId?: string | null
+  steps: number
+  routingLog: OrchestratorRoutingEntry[]
+  parallelBatches?: ParallelBatchMetric[]
+  speakerGateLog?: SpeakerGateWave[]
+  emotionEscalated?: boolean
+  elapsedMs?: number
+}
 
 function configuredBase() {
   return normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL ?? '')
@@ -311,12 +380,155 @@ export async function submitLiveSupplement(id: string, text: string): Promise<Li
 }
 
 export async function getLiveResult(snapshot: SessionSnapshot) {
-  return readResult(await authorized(sessionPath(snapshot.id) + '/result'), snapshot)
+  const result = readResult(await authorized(sessionPath(snapshot.id) + '/result'), snapshot)
+  for (const item of result.evidenceIndex) {
+    const key = evidenceCacheKey(snapshot.id, item.id)
+    const existing = liveEvidenceCache[key]
+    if (!existing || (!existing.excerpt && item.excerpt) || (!existing.sourceUrl && item.sourceUrl)) {
+      liveEvidenceCache[key] = item
+    }
+  }
+  return result
 }
 
 export async function getLiveEvidence(id: string, evidenceId: string) {
   const path = sessionPath(id) + '/evidence/' + pathSegment(evidenceId)
-  return readEvidence(await authorized(path), evidenceId)
+  const detail = readEvidence(await authorized(path), evidenceId)
+  liveEvidenceCache[evidenceCacheKey(id, evidenceId)] = detail
+  return detail
+}
+
+export function getCachedLiveEvidence(sessionId: string, evidenceId: string): Evidence | undefined {
+  return liveEvidenceCache[evidenceCacheKey(sessionId, evidenceId)]
+}
+
+export function getCachedLiveEvidenceList(sessionId: string, evidenceIds?: string[]): Evidence[] {
+  if (evidenceIds) {
+    return evidenceIds
+      .map((evId) => liveEvidenceCache[evidenceCacheKey(sessionId, evId)])
+      .filter((item): item is Evidence => Boolean(item))
+  }
+  const prefix = `${sessionId}::`
+  return Object.entries(liveEvidenceCache)
+    .filter(([key]) => key.startsWith(prefix))
+    .map(([, item]) => item)
+}
+
+export async function prefetchLiveEvidence(
+  sessionId: string,
+  evidenceIds: string[],
+  onLoaded?: (item: Evidence) => void,
+): Promise<Evidence[]> {
+  if (!sessionId || !evidenceIds.length) return []
+  const uniqueIds = Array.from(new Set(evidenceIds.filter((id) => typeof id === 'string' && id.trim().length > 0)))
+  const tasks = uniqueIds.map(async (evidenceId) => {
+    const key = evidenceCacheKey(sessionId, evidenceId)
+    const cached = liveEvidenceCache[key]
+    if (cached && (cached.status !== 'available' || Boolean(cached.excerpt || cached.sourceUrl))) {
+      return cached
+    }
+    let pending = inFlightEvidence.get(key)
+    if (!pending) {
+      pending = getLiveEvidence(sessionId, evidenceId)
+        .then((detail) => {
+          onLoaded?.(detail)
+          return detail
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlightEvidence.delete(key)
+        })
+      inFlightEvidence.set(key, pending)
+    }
+    return pending
+  })
+  const settled = await Promise.all(tasks)
+  return settled.filter((item): item is Evidence => Boolean(item))
+}
+
+function normalizeOrchestratorTrace(raw: unknown): OrchestratorTrace | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const obj = raw as Record<string, unknown>
+  const topology = typeof obj.topology === 'string' ? obj.topology : 'legacy'
+  const endReason = typeof obj.endReason === 'string' ? obj.endReason : null
+  const converged = Boolean(obj.converged)
+  const convergenceReason = typeof obj.convergenceReason === 'string' ? obj.convergenceReason : undefined
+  const interrupted = Boolean(obj.interrupted)
+  const steps = typeof obj.steps === 'number' && Number.isFinite(obj.steps) ? obj.steps : 0
+  const routingLog = Array.isArray(obj.routingLog)
+    ? (obj.routingLog.filter((item) => item && typeof item === 'object') as OrchestratorRoutingEntry[])
+    : []
+
+  const parallelBatches: ParallelBatchMetric[] | undefined = Array.isArray(obj.parallelBatches)
+    ? obj.parallelBatches
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item) => ({
+          round: typeof item.round === 'number' ? item.round : 1,
+          roles: Array.isArray(item.roles) ? item.roles.filter((r): r is string => typeof r === 'string') : [],
+          workerLatenciesMs: Array.isArray(item.workerLatenciesMs)
+            ? item.workerLatenciesMs.filter((n): n is number => typeof n === 'number')
+            : [],
+          agreement: typeof item.agreement === 'number' ? item.agreement : null,
+          distinctness: typeof item.distinctness === 'number' ? item.distinctness : null,
+        }))
+    : undefined
+
+  const speakerGateLog: SpeakerGateWave[] | undefined = Array.isArray(obj.speakerGateLog)
+    ? obj.speakerGateLog
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item) => ({
+          wave: typeof item.wave === 'number' ? item.wave : 1,
+          round: typeof item.round === 'number' ? item.round : 1,
+          passIndex: typeof item.passIndex === 'number' ? item.passIndex : 1,
+          isSupplement: Boolean(item.isSupplement),
+          source: typeof item.source === 'string' ? item.source : 'heuristic_gate',
+          messagePreview: typeof item.messagePreview === 'string' ? item.messagePreview : '',
+          speakers: Array.isArray(item.speakers) ? item.speakers.filter((r): r is string => typeof r === 'string') : [],
+          skippedRoleIds: Array.isArray(item.skippedRoleIds)
+            ? item.skippedRoleIds.filter((r): r is string => typeof r === 'string')
+            : [],
+          decisions: Array.isArray(item.decisions)
+            ? item.decisions
+                .filter((d): d is Record<string, unknown> => Boolean(d && typeof d === 'object'))
+                .map((d) => ({
+                  roleId: typeof d.roleId === 'string' ? d.roleId : '',
+                  name: typeof d.name === 'string' ? d.name : '',
+                  shouldSpeak: Boolean(d.shouldSpeak),
+                  priority: typeof d.priority === 'number' ? d.priority : 99,
+                  reason: typeof d.reason === 'string' ? d.reason : '',
+                }))
+            : [],
+          emotionEscalated: Boolean(item.emotionEscalated),
+        }))
+    : undefined
+
+  return {
+    topology,
+    endReason,
+    converged,
+    convergenceReason,
+    interrupted,
+    interrupts: Array.isArray(obj.interrupts)
+      ? (obj.interrupts as OrchestratorTrace['interrupts'])
+      : undefined,
+    checkpointId: typeof obj.checkpointId === 'string' ? obj.checkpointId : null,
+    steps,
+    routingLog,
+    parallelBatches,
+    speakerGateLog,
+    emotionEscalated: typeof obj.emotionEscalated === 'boolean' ? obj.emotionEscalated : undefined,
+    elapsedMs: typeof obj.elapsedMs === 'number' ? obj.elapsedMs : undefined,
+  }
+}
+
+export async function getLiveOrchestrator(sessionId: string): Promise<OrchestratorTrace | null> {
+  if (!sessionId) return null
+  try {
+    const raw = await authorized(sessionPath(sessionId) + '/orchestrator')
+    return normalizeOrchestratorTrace(raw)
+  } catch {
+    return null
+  }
 }
 
 export async function getLiveExport(id: string, visibleEvidence: Evidence[]) {

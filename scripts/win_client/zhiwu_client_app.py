@@ -42,7 +42,7 @@ import paramiko
 import requests
 
 APP_TITLE = "智晤圆桌客户端"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 
 DEFAULT_SSH_HOST = "172.16.33.129"
 DEFAULT_SSH_PORT = 30678
@@ -268,18 +268,47 @@ def detect_campus_bind_ips() -> list[str]:
     return found
 
 
+def _is_private_host(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host.strip()).is_private
+    except ValueError:
+        return False
+
+
+def _format_intranet_ssh_hint(remote_host: str, remote_port: int, bind_ips: list[str], detail: str) -> str:
+    ip_desc = "、".join(bind_ips) if bind_ips else "未检测到物理局域网网卡"
+    has_campus_ip = any(ip.startswith(("172.16.", "172.17.", "172.18.", "172.19.", "172.20.", "172.21.", "172.22.", "172.23.")) for ip in bind_ips)
+    if not has_campus_ip:
+        return (
+            f"无法连接校园内网实验室服务器 {remote_host}:{remote_port}（本机当前网卡为 {ip_desc}，未处于校园网内网段）。\n\n"
+            "建议处理：\n"
+            "1. 如在学校，请切换到校园网 Wi-Fi（若开了代理软件，建议将 172.16.0.0/12 加入直连或先关闭代理）后重试；\n"
+            "2. 如仅需在本机测试新版前端界面，请切换到上方「直连 / 本机模式」。"
+        )
+    return (
+        f"实验室服务器 {remote_host}:{remote_port} 连接超时或被中断（当前网卡 {ip_desc}；底层信息：{detail}）。\n\n"
+        "请确认实验室机器已开机且 SSH 服务正常，或关闭代理的虚拟网卡后重试；也可切换到上方「直连 / 本机模式」测试本机服务。"
+    )
+
+
 def open_bound_tcp_socket(
     remote_host: str,
     remote_port: int,
     *,
     timeout: float = 6.0,
 ) -> tuple[socket.socket, str | None]:
-    """Open TCP socket to SSH server, auto-binding campus WLAN/Ethernet IP to bypass DualRoute."""
-    candidates: list[str | None] = [*detect_campus_bind_ips(), None]
+    """Open TCP socket to SSH server, auto-binding campus WLAN/Ethernet IP to bypass DualRoute/TUN."""
+    bind_ips = detect_campus_bind_ips()
+    is_private = _is_private_host(remote_host)
+    # For private intranet targets (e.g. 172.16.33.129), avoid falling back to unbound `None`
+    # when physical LAN/WLAN NICs exist, because proxy TUN adapters (198.18.* / DualRoute)
+    # accept TCP locally and immediately EOF the SSH banner.
+    candidates: list[str | None] = list(bind_ips) if (is_private and bind_ips) else [*bind_ips, None]
     last_err: Exception | None = None
+    connect_timeout = min(timeout, 4.5) if (is_private and bind_ips) else timeout
     for bind_ip in candidates:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout)
+        sock.settimeout(connect_timeout)
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except Exception:
@@ -295,6 +324,8 @@ def open_bound_tcp_socket(
                 sock.close()
             except Exception:
                 pass
+    if is_private:
+        raise ConnectionError(_format_intranet_ssh_hint(remote_host, remote_port, bind_ips, str(last_err)))
     raise ConnectionError(f"无法连接到 {remote_host}:{remote_port}（最后错误：{last_err}）")
 
 
@@ -464,7 +495,14 @@ class CampusSSHTunnel:
         if client is None:
             if isinstance(last_exc, paramiko.AuthenticationException):
                 raise PermissionError("SSH 认证失败：用户名或密码错误。") from last_exc
-            raise ConnectionError(f"SSH 隧道建立失败：{last_exc}") from last_exc
+            raw_err = str(last_exc)
+            if _is_private_host(ssh_host) and (
+                "Error reading SSH protocol banner" in raw_err or "timed out" in raw_err.lower()
+            ):
+                raise ConnectionError(
+                    _format_intranet_ssh_hint(ssh_host, ssh_port, detect_campus_bind_ips(), raw_err)
+                ) from last_exc
+            raise ConnectionError(f"SSH 隧道建立失败：{raw_err}") from last_exc
 
         transport = client.get_transport()
         if transport is None or not transport.is_active():
@@ -1149,7 +1187,40 @@ def launch_gui() -> int:
                 err_msg = str(exc)
                 append_log(f"连接失败：{err_msg}")
                 root.after(0, lambda: set_badge("连接失败", "err"))
-                root.after(0, lambda: messagebox.showerror(APP_TITLE, f"连接未能完成：\n{err_msg}"))
+
+                fallback_local_url: str | None = None
+                if mode == "lab":
+                    probe_candidates: list[str] = []
+                    cfg_direct = direct_url_var.get().strip().rstrip("/")
+                    for cand in (cfg_direct, "http://127.0.0.1:18000", "http://127.0.0.1:8000"):
+                        if cand and cand not in probe_candidates:
+                            probe_candidates.append(cand)
+                    for cand in probe_candidates:
+                        try:
+                            probe_zhiwu_server(cand, timeout_s=1.5)
+                            fallback_local_url = cand
+                            break
+                        except Exception:
+                            continue
+
+                if fallback_local_url:
+                    url_hit = fallback_local_url
+                    append_log(f"检测到本机服务 {url_hit} 已就绪，可一键切换至「直连 / 本机模式」。")
+
+                    def _offer_local_switch() -> None:
+                        choice = messagebox.askyesno(
+                            APP_TITLE,
+                            f"{err_msg}\n\n检测到本机测试服务 {url_hit} 正在运行，是否立即切换为「直连 / 本机模式」并打开最新界面？",
+                        )
+                        if choice:
+                            mode_var.set("direct")
+                            direct_url_var.set(url_hit)
+                            _refresh_mode_view()
+                            _start_connect(auto_open=auto_open)
+
+                    root.after(0, _offer_local_switch)
+                else:
+                    root.after(0, lambda: messagebox.showerror(APP_TITLE, f"连接未能完成：\n{err_msg}"))
             finally:
                 set_busy(False)
 

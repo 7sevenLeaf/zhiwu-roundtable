@@ -15,6 +15,7 @@ export interface WhitePersonRig {
   rightArm: THREE.Object3D
   leftForearm: THREE.Object3D
   rightForearm: THREE.Object3D
+  roleMaterials: THREE.MeshStandardMaterial[]
 }
 
 let templatePromise: Promise<WhitePersonTemplate> | undefined
@@ -38,28 +39,74 @@ function requiredPart(root: THREE.Object3D, name: string) {
   return part
 }
 
-export function createWhitePerson(template: WhitePersonTemplate): WhitePersonRig {
+function isHeadDescendant(node: THREE.Object3D, headRoot: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = node
+  while (cur) {
+    if (cur === headRoot) return true
+    cur = cur.parent
+  }
+  return false
+}
+
+export function createWhitePerson(
+  template: WhitePersonTemplate,
+  accentHex?: string,
+  isStudent = false,
+): WhitePersonRig {
   const object = clone(template.object) as THREE.Group
+  const head = requiredPart(object, 'head')
+  const roleMaterials: THREE.MeshStandardMaterial[] = []
+  const accentColor = accentHex ? new THREE.Color(accentHex) : null
+
   object.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return
     part.castShadow = true
     part.receiveShadow = true
     part.userData.sharedWhitePerson = true
-    const materials = Array.isArray(part.material) ? part.material : [part.material]
-    for (const material of materials) {
-      if (material instanceof THREE.MeshStandardMaterial) {
-        material.roughness = Math.max(material.roughness, 0.55)
-        material.envMapIntensity = 0.72
+
+    const isHead = isHeadDescendant(part, head)
+    const rawMaterials = Array.isArray(part.material) ? part.material : [part.material]
+
+    if (accentColor) {
+      const cloned = rawMaterials.map((material) => {
+        if (!(material instanceof THREE.MeshStandardMaterial)) return material
+        const copy = material.clone()
+        copy.roughness = Math.max(copy.roughness, 0.52)
+        copy.envMapIntensity = 0.78
+
+        if (isHead) {
+          // Keep sculptural ceramic head bright with only a whisper of accent warmth
+          copy.color.set('#f7f9fc').lerp(accentColor, 0.05)
+        } else {
+          // Give torso & limbs a refined architectural porcelain tint per persona
+          const mixWeight = isStudent ? 0.16 : 0.24
+          copy.color.set('#f1f4f8').lerp(accentColor, mixWeight)
+          copy.emissive.copy(accentColor)
+          copy.emissiveIntensity = 0.04
+        }
+        roleMaterials.push(copy)
+        return copy
+      })
+      part.material = Array.isArray(part.material) ? cloned : cloned[0]
+      part.userData.clonedRoleMaterial = true
+    } else {
+      for (const material of rawMaterials) {
+        if (material instanceof THREE.MeshStandardMaterial) {
+          material.roughness = Math.max(material.roughness, 0.55)
+          material.envMapIntensity = 0.72
+        }
       }
     }
   })
+
   return {
     object,
     torso: requiredPart(object, 'chest'),
-    head: requiredPart(object, 'head'),
+    head,
     leftArm: requiredPart(object, 'arm_L'),
     rightArm: requiredPart(object, 'arm_R'),
     leftForearm: requiredPart(object, 'forearm_L'),
     rightForearm: requiredPart(object, 'forearm_R'),
+    roleMaterials,
   }
 }
