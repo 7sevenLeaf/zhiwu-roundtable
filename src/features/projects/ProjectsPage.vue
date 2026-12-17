@@ -163,7 +163,7 @@ onMounted(() => {
 <template>
   <section class="projects-page liquid-glass-sheet" aria-label="圆桌项目列表">
     <div class="projects-toolbar">
-      <div class="projects-search-box">
+      <div class="projects-search-box liquid-glass-pill">
         <AppIcon :icon="Search" />
         <input
           v-model="searchQuery"
@@ -236,9 +236,8 @@ onMounted(() => {
       <li
         v-for="{ project, meta } in enrichedProjects"
         :key="projectKey(project)"
-        class="project-row"
+        class="project-row liquid-glass"
         :class="{
-          'is-running-glow': meta.isFlowing,
           'is-menu-open': openMenuKey === projectKey(project),
         }"
       >

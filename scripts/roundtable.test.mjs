@@ -110,3 +110,18 @@ test('手机预设问题纵排、自动换行且不截断，输入区保留滚�
     }
   }
 })
+
+test('学生信息通过三个独立下拉标签选择，卡片和菜单共用液态玻璃', () => {
+  const source = name => readFileSync(new URL('../src/'+name+'.vue', import.meta.url), 'utf8')
+  const setup = source('features/setup/SetupPage')
+  for (const id of ['student-major', 'student-grade', 'student-hours']) {
+    assert.ok(setup.includes('<SelectMenu id="' + id + '"'), id + ' 应使用统一下拉列表')
+  }
+  assert.doesNotMatch(setup, /bg-popover|menuitemradio/, '标签菜单不应占用输入区高度')
+  assert.match(source('components/SelectMenu'), /<Teleport to="body">/)
+  assert.match(source('components/LiquidComposer'), /ppc-obsidian-card liquid-glass/)
+  assert.match(source('components/TeacherPickerStrip'), /teacher-circular-overlay liquid-glass-sheet/)
+  const projects = source('features/projects/ProjectsPage')
+  assert.match(projects, /project-row liquid-glass/)
+  assert.match(projects, /project-more-menu liquid-glass/)
+})

@@ -7,7 +7,7 @@ import AppIcon from './AppIcon.vue'
 const props = defineProps<{
   id: string
   modelValue: T
-  options: readonly { value: T; label: string }[]
+  options: readonly { value: T; label: string; shortLabel?: string }[]
   label: string
   disabled?: boolean
   invalid?: boolean
@@ -23,8 +23,9 @@ const root = ref<HTMLElement>()
 const list = ref<HTMLElement>()
 const open = ref(false)
 
-function selectedLabel() {
-  return props.options.find((option) => option.value === props.modelValue)?.label ?? props.label
+function selectedLabel(compact = false) {
+  const item = props.options.find(option => option.value === props.modelValue)
+  return (compact && item?.shortLabel) || item?.label || props.label
 }
 
 const placement = ref<Record<string, string>>({})
@@ -37,12 +38,15 @@ function positionMenu() {
   const bottom = top + (viewport?.height ?? window.innerHeight)
   const above = rect.top - top - 20
   const below = bottom - rect.bottom - 20
-  const flip = below < Math.min(280, props.options.length * 44 + 18) && above > below
-  const width = Math.min(window.innerWidth - 24, Math.max(rect.width, 208))
+  const maxHeight = 326
+  const flip = below < Math.min(maxHeight, props.options.length * 44 + 18) && above > below
+  const left = viewport?.offsetLeft ?? 0
+  const right = left + (viewport?.width ?? window.innerWidth)
+  const width = Math.min(right - left - 24, Math.max(rect.width, 208))
   placement.value = {
     width: width + 'px',
-    left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) + 'px',
-    maxHeight: Math.min(280, flip ? above : below) + 'px',
+    left: Math.max(left + 12, Math.min(rect.left, right - width - 12)) + 'px',
+    maxHeight: Math.min(maxHeight, flip ? above : below) + 'px',
     ...(flip ? { bottom: window.innerHeight - rect.top + 8 + 'px' } : { top: rect.bottom + 8 + 'px' }),
   }
 }
@@ -56,7 +60,7 @@ async function toggle() {
     const selected = list.value?.querySelector<HTMLElement>('[aria-selected="true"]')
     const item = selected ?? list.value?.querySelector<HTMLElement>('[role="option"]')
     item?.focus({ preventScroll: true })
-    item?.scrollIntoView({ block: 'nearest' })
+    if (item && list.value) list.value.scrollTop = item.offsetTop - (list.value.clientHeight - item.offsetHeight) / 2
   }
 }
 
@@ -105,6 +109,7 @@ watch(open, (visible, _, cleanup) => {
   document.addEventListener('pointerdown', onDocumentPointerDown, { signal })
   window.addEventListener('scroll', positionMenu, { capture: true, signal })
   window.addEventListener('resize', positionMenu, { signal })
+  window.visualViewport?.addEventListener('scroll', positionMenu, { signal })
   window.visualViewport?.addEventListener('resize', positionMenu, { signal })
   cleanup(() => controller.abort())
 })
@@ -127,7 +132,7 @@ watch(open, (visible, _, cleanup) => {
       @click="toggle"
       @keydown="onTriggerKeydown"
     >
-      <span>{{ selectedLabel() }}</span>
+      <span>{{ selectedLabel(true) }}</span>
       <AppIcon :icon="AngleDown" />
     </button>
 

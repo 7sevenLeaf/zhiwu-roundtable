@@ -189,7 +189,7 @@ onUnmounted(cleanupTouchDrag)
 </script>
 
 <template>
-  <section class="teacher-circular-overlay" aria-label="推荐老师画像列表">
+  <section class="teacher-circular-overlay liquid-glass-sheet" aria-label="推荐老师画像列表">
     <div class="teacher-filter-row">
       <div class="teacher-search-box liquid-glass-pill">
         <AppIcon :icon="Search" />

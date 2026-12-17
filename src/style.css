@@ -8,6 +8,8 @@
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 
+  --glass-surface: rgb(242 249 255 / 27%);
+  --glass-rim: inset 1px 1px 1px #ffffffc9, inset -1px -1px 1px #ffffff70;
   --bg: #ffffff;
   --sidebar-bg: #f7f7f8;
   --surface: #f5f5f7;
@@ -432,7 +434,7 @@ h3 {
 
 .project-row:hover,
 .project-row.is-active {
-  background: var(--surface-hover);
+  --glass-tint: rgb(231 245 255 / 48%);
 }
 
 .project-link {
@@ -1267,8 +1269,14 @@ h3 {
   cursor: pointer;
 }
 
+.select-trigger .reicon-frame {
+  flex: none;
+  transition: transform 180ms ease;
+}
+
 .select-trigger.is-open {
-  border-color: var(--accent);
+  border-color: rgb(0 113 227 / 44%);
+  color: #0056b5;
 }
 
 .select-trigger.is-open .reicon-frame {
@@ -1312,8 +1320,8 @@ h3 {
 }
 
 .select-option[aria-selected='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: rgb(0 113 227 / 11%);
+  color: #0056b5;
   font-weight: 600;
 }
 
@@ -2250,12 +2258,6 @@ h3 {
   color: #6a6a6a;
 }
 
-.student-custom-expanded {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .custom-student-textarea {
   width: 100%;
   padding: 14px 16px;
@@ -2708,6 +2710,7 @@ h3 {
 }
 
 .projects-list {
+  gap: 12px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2716,7 +2719,7 @@ h3 {
 }
 
 .project-row {
-  border-bottom: 1px solid rgba(24, 24, 24, 0.07);
+  flex-shrink: 0;
 }
 
 .project-row-main {
@@ -2958,7 +2961,23 @@ h3 {
   pointer-events: auto;
 }
 
-/* Core Apple Liquid Glass Surface */
+/* One surface for cards, sheets, menus and dialogs. */
+.speech-part,
+.liquid-glass,
+.liquid-glass-sheet,
+.liquid-glass-bar,
+.liquid-glass-dock,
+.liquid-glass-modal,
+.liquid-glass-pill {
+  --glass-tint: var(--glass-surface);
+  --glass-blur: 14px;
+  background: linear-gradient(145deg, #ffffff59, #ffffff0a 68%), var(--glass-tint);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(165%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(165%);
+  border: 1px solid #ffffff91;
+  box-shadow: var(--glass-rim), 0 6px 18px #102d4814, 0 2px 5px #102d480a;
+}
+
 .speech-part,
 .liquid-glass,
 .liquid-glass-sheet,
@@ -2967,35 +2986,28 @@ h3 {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.34) 100%);
-  backdrop-filter: blur(18px) saturate(185%);
-  -webkit-backdrop-filter: blur(18px) saturate(185%);
-  box-shadow:
-    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.72),
-    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.52),
-    0 12px 32px rgba(15, 23, 42, 0.10),
-    0 2px 8px rgba(15, 23, 42, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.56);
-  transition:
-    box-shadow 360ms cubic-bezier(0.175, 0.885, 0.32, 1.45),
-    transform 360ms cubic-bezier(0.175, 0.885, 0.32, 1.45),
-    background 260ms ease;
 }
 
 .speech-part::before,
 .liquid-glass::before,
 .liquid-glass-sheet::before,
+.liquid-glass-bar::before,
+.liquid-glass-modal::before,
 .liquid-glass-dock::before {
   content: '';
   position: absolute;
-  inset: -4px;
+  inset: 0;
   z-index: -1;
   border-radius: inherit;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   filter: url(#glass-distortion);
-  opacity: 0.42;
+  opacity: .75;
   pointer-events: none;
+}
+
+.liquid-glass-pill {
+  box-shadow: var(--glass-rim), 0 2px 7px #102d4812;
 }
 
 .liquid-glass-bar {
@@ -3073,18 +3085,6 @@ h3 {
 }
 
 /* Glass-styled Inner Cards, Pills & Modals */
-.persona-card,
-.suggested-question-pill,
-.student-custom-bar {
-  background: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(10px) saturate(150%);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.76),
-    0 4px 14px rgba(15, 23, 42, 0.05);
-}
-
 .persona-card.is-selected,
 .suggested-question-pill.is-picked {
   background: rgba(0, 113, 227, 0.11);
@@ -3094,8 +3094,6 @@ h3 {
     0 6px 18px rgba(0, 113, 227, 0.14);
 }
 
-.teacher-search-box,
-.projects-search-box,
 .filter-tag-pill {
   background: rgba(255, 255, 255, 0.56);
   border: 1px solid rgba(255, 255, 255, 0.7);
@@ -3313,53 +3311,6 @@ h3 {
   transform: scale(0.95);
 }
 
-
-/* ==========================================================================
-   Refined Authentic Apple Liquid Glass (Crystal-Clear Refraction)
-   ========================================================================== */
-
-.speech-part,
-.liquid-glass,
-.liquid-glass-sheet,
-.liquid-glass-bar,
-.liquid-glass-dock {
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(4px) saturate(180%);
-  -webkit-backdrop-filter: blur(4px) saturate(180%);
-  box-shadow:
-    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.65),
-    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.5),
-    0 6px 6px rgba(0, 0, 0, 0.14),
-    0 0 20px rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  transition:
-    box-shadow 500ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 260ms ease;
-}
-
-.speech-part::before,
-.liquid-glass::before,
-.liquid-glass-sheet::before,
-.liquid-glass-bar::before,
-.liquid-glass-dock::before {
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  filter: url(#glass-distortion);
-  isolation: isolate;
-  opacity: 0.85;
-}
-
-.liquid-glass-pill {
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(4px) saturate(180%);
-  -webkit-backdrop-filter: blur(4px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow:
-    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.6),
-    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.48),
-    0 6px 10px rgba(0, 0, 0, 0.1),
-    0 0 16px rgba(0, 0, 0, 0.06);
-}
 
 /* ==========================================================================
    Cue Collapsing Cards Accordion (Student Personas — Horizontal Expand)
@@ -3580,14 +3531,7 @@ h3 {
   flex-direction: column;
   gap: 10px;
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 18px;
-  background: linear-gradient(
-    180deg,
-    rgba(244, 248, 253, 0.82) 0%,
-    rgba(244, 248, 253, 0.46) 72%,
-    rgba(244, 248, 253, 0) 100%
-  );
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  border-radius: 24px;
 }
 
 .ct-stage-grid {
@@ -3780,26 +3724,11 @@ h3 {
   width: 100%;
   border-radius: 24px;
   padding: 18px 14px 12px 18px;
-  background: rgba(24, 24, 28, 0.84);
-  backdrop-filter: blur(26px) saturate(150%);
-  -webkit-backdrop-filter: blur(26px) saturate(150%);
-  box-shadow:
-    inset 0 0 0 1px rgba(214, 228, 255, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.10),
-    0 20px 52px rgba(0, 0, 0, 0.34);
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow: hidden;
   transition: box-shadow 0.32s ease;
-}
-
-.ppc-obsidian-card:focus-within {
-  box-shadow:
-    inset 0 0 0 1px rgba(214, 228, 255, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 0 0 5px rgba(95, 178, 242, 0.14),
-    0 22px 58px rgba(0, 0, 0, 0.42);
 }
 
 .ppc-obsidian-card.is-nudge {
@@ -4122,18 +4051,6 @@ h3 {
    Always-Transparent Liquid Glass Composer + Morphing Tag Popovers
    ========================================================================== */
 
-.ppc-obsidian-card {
-  background: rgba(255, 255, 255, 0.20);
-  backdrop-filter: blur(20px) saturate(185%);
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
-  box-shadow:
-    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.72),
-    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.48),
-    0 12px 30px rgba(15, 23, 42, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.56);
-  overflow: visible;
-}
-
 .ppc-obsidian-card:focus-within {
   border-color: rgba(255, 255, 255, 0.82);
   box-shadow:
@@ -4159,7 +4076,55 @@ h3 {
 }
 
 .ppc-obsidian-chips {
+  min-width: 0;
   flex-wrap: wrap;
+}
+
+.ppc-obsidian-chips:has(.profile-tags) {
+  flex: 1;
+}
+
+.profile-tags {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px;
+}
+
+.profile-tags .select-trigger {
+  min-height: 36px;
+  padding: 5px 6px;
+  border-radius: 13px;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #15293b;
+}
+
+.profile-tags .select-trigger > span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.profile-tags .select-trigger.is-open { color: #0056b5; }
+.profile-tags .reicon-frame,
+.profile-tags .reicon-frame svg { width: 12px; height: 12px; }
+
+@media (min-width: 390px) {
+  .profile-tags .select-trigger { font-size: 13px; }
+}
+
+@media (min-width: 360px) and (max-width: 375px) {
+  .profile-tags { gap: 4px; }
+  .profile-tags .select-trigger { padding-inline: 4px; }
+}
+
+@media (max-width: 359px) {
+  .student-grid-wrap:has(.profile-tags) .cc-rows-2col { max-height: 17dvh; }
+  .profile-tags { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-tags .select-menu:first-child { grid-column: 1 / -1; }
 }
 
 .ppc-glass-chip {
@@ -4186,18 +4151,6 @@ h3 {
   transform: scale(0.95);
 }
 
-.ppc-glass-chip.is-open {
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--accent);
-}
-
-.bg-popover-anchor {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .smooth-collapse {
   display: grid;
   grid-template-rows: 0fr;
@@ -4217,43 +4170,6 @@ h3 {
 .smooth-collapse-inner {
   overflow: hidden;
   min-height: 0;
-}
-
-.bg-popover-collapse.is-open {
-  margin-bottom: 4px;
-}
-
-.bg-glass-popover {
-  position: relative;
-  z-index: 40;
-  padding: 10px;
-  border-radius: 20px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(4px) saturate(180%);
-  -webkit-backdrop-filter: blur(4px) saturate(180%);
-}
-
-.bg-popover-item {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.46);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: #181818;
-  cursor: pointer;
-  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
-}
-
-.bg-popover-item.is-active {
-  background: #181818;
-  border-color: #181818;
-  color: #ffffff;
 }
 
 .spring-expand-enter-active {
@@ -4458,8 +4374,8 @@ select:focus-visible {
   display: block;
   width: 100%;
   padding: 0;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 20px;
+  overflow: visible;
 }
 
 .projects-list .project-row.is-menu-open {
@@ -4470,25 +4386,11 @@ select:focus-visible {
   width: 100%;
 }
 
-.projects-list .project-row.is-running-glow {
-  width: calc(100% + 20px);
-  margin: 8px -10px;
-  border-radius: 20px;
-  border-bottom-color: transparent;
-  overflow: visible;
-}
-
-.projects-list .project-row.is-running-glow .project-row-main {
+.projects-list .project-row-main,
+.projects-list .project-row-rename {
   position: relative;
   z-index: 2;
   padding: 14px 12px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    0 4px 16px rgba(74, 168, 255, 0.12);
 }
 
 .project-orbit-glow {
@@ -4838,9 +4740,6 @@ select:focus-visible {
   border-radius: 24px;
   display: flex;
   flex-direction: column;
-  background: rgba(248, 251, 255, .54);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  backdrop-filter: blur(20px) saturate(150%);
 }
 
 .meeting-context-head {
@@ -5497,15 +5396,7 @@ select:focus-visible {
   overflow-y: auto;
   border-radius: 26px;
   padding: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.34);
-  backdrop-filter: blur(10px) saturate(185%);
-  -webkit-backdrop-filter: blur(10px) saturate(185%);
-  box-shadow:
-    inset 2px 2px 1px 0 rgba(255, 255, 255, 0.72),
-    inset -1px -1px 1px 1px rgba(255, 255, 255, 0.52),
-    0 6px 6px rgba(0, 0, 0, 0.18),
-    0 0 24px rgba(0, 0, 0, 0.12);
+  isolation: isolate;
 }
 
 .liquid-glass-modal::backdrop {
@@ -6340,6 +6231,7 @@ select:focus-visible {
   .intro-warp-leave-active { transition: opacity .16s; }
   .intro-warp-leave-to { transform: none; filter: none; }
   .ct-flow-shimmer { animation: none; }
+  .select-trigger .reicon-frame { transition: none; }
   .cc-rows-2col *, .smooth-collapse, .ct-card-photo { transition: none; }
 }
 
@@ -6878,9 +6770,9 @@ select:focus-visible {
 
 /* Keep portrait artwork visible inside the glass rim. */
 :is(.cc-row-card, .ct-card-photo, .role-card) {
-  background: rgba(255, 255, 255, .25);
-  -webkit-backdrop-filter: blur(4px) saturate(180%);
-  backdrop-filter: blur(4px) saturate(180%);
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  backdrop-filter: blur(14px) saturate(165%);
 }
 :is(.cc-row-card, .ct-card-photo, .role-card)::before {
   content: '';
@@ -6889,7 +6781,7 @@ select:focus-visible {
   z-index: 4;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 2px 2px 1px rgba(255,255,255,.65), inset -1px -1px 1px 1px rgba(255,255,255,.5);
+  box-shadow: var(--glass-rim);
 }
 
 .roundtable-person-label.liquid-glass-pill:not(.is-speaking, .is-thinking, .is-addressed, :hover) {
@@ -6899,11 +6791,11 @@ select:focus-visible {
 .role-state-box.liquid-glass { padding: 12px; border-radius: 16px; }
 
 .select-options.liquid-glass,
-.bg-glass-popover.liquid-glass,
-.project-more-menu.liquid-glass {
-  background: rgba(244, 250, 255, .52);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  backdrop-filter: blur(18px) saturate(165%);
+.project-more-menu.liquid-glass,
+.liquid-glass-modal,
+.meeting-context-popover.liquid-glass-sheet {
+  --glass-tint: rgb(243 249 255 / 60%);
+  --glass-blur: 22px;
 }
 
 .live-options { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
@@ -6919,9 +6811,6 @@ select:focus-visible {
 .live-options label { display: flex; align-items: center; gap: 4px; }
 
 .follow-panel.liquid-glass-sheet {
-  background: rgba(247, 251, 255, .32);
-  -webkit-backdrop-filter: blur(9px) saturate(165%);
-  backdrop-filter: blur(9px) saturate(165%);
   position: fixed;
   z-index: 50;
   bottom: min(calc(192px + env(safe-area-inset-bottom)), 36dvh);
