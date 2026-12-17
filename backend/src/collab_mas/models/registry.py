@@ -823,12 +823,28 @@ class ModelRegistry:
             }
         if prov is not None:
             mid = str(getattr(prov, "model_id", name))
-            is_ready, avail_note = self._is_local_model_ready(mid)
+            configured_mid = str(getattr(prov, "configured_model_id", mid) or mid)
+            is_fallback_alias = bool(configured_mid and configured_mid != mid)
+            duplicate_of_local_small = (
+                is_fallback_alias
+                and name != "qwen_local_small"
+                and "qwen_local_small" in self.providers
+                and str(getattr(self.providers["qwen_local_small"], "model_id", "")) == mid
+            )
+            if duplicate_of_local_small:
+                is_ready = False
+                avail_note = f"本地权重未下载（当前回退 {mid.replace(chr(92), '/').split('/')[-1]}，已折叠重复项）"
+                slot_label = f"本地 3B 槽位（未下载 · 回退 {mid.replace(chr(92), '/').split('/')[-1]}）"
+            else:
+                is_ready, avail_note = self._is_local_model_ready(mid)
+                slot_label = tpl.get("label") or f"本地 Transformers · {mid.replace(chr(92), '/').split('/')[-1]}"
             return {
                 "name": name,
-                "label": tpl.get("label") or f"本地模型 ({mid})",
+                "label": slot_label,
                 "backend": "local_hf",
                 "model_id": mid,
+                "configured_model_id": configured_mid,
+                "is_fallback_alias": is_fallback_alias,
                 "family": getattr(prov, "family", "local"),
                 "base_url": "",
                 "supports_logprobs": True,
@@ -895,4 +911,110 @@ class ModelRegistry:
                 "cloud_configured": status["cloud_configured"],
                 "bot_bindings": status["bot_bindings"],
                 "providers": [self._describe_slot(k) for k in order],
+            }
+
+    def list_selectable_models(self) -> Dict[str, Any]:
+        """Return deduplicated, clearly labeled model options for frontend selectors (`GET /api/v1/models`)."""
+        with self._lock:
+            reg_info = self.list_providers()
+            raw_slots: List[Dict[str, Any]] = list(reg_info.get("providers") or [])
+            seen_keys: set[tuple[str, str]] = set()
+            available_models: List[Dict[str, Any]] = []
+            unavailable_models: List[Dict[str, Any]] = []
+            short_name_counts: Dict[str, int] = {}
+
+            def _short_model_name(model_id: str) -> str:
+                clean = (model_id or "").replace("\\", "/").strip()
+                return clean.split("/")[-1] if clean else "unknown"
+
+            def _backend_tag(slot: Dict[str, Any]) -> str:
+                backend = str(slot.get("backend") or "")
+                if backend == "local_hf":
+                    return "本地 Transformers"
+                base_url = str(slot.get("base_url") or "").lower()
+                if any(h in base_url for h in ("127.0.0.1", "localhost", "ollama", "vllm")):
+                    return "本地兼容接口"
+                if slot.get("api_type") == "relay":
+                    return "中转 API"
+                return "云端 API"
+
+            # First pass: deduplicate available providers by (backend, normalized_model_id)
+            candidates: List[Dict[str, Any]] = []
+            for slot in raw_slots:
+                mid = str(slot.get("model_id") or "").strip()
+                if not mid:
+                    continue
+                backend = str(slot.get("backend") or "local_hf")
+                norm_mid = mid.replace("\\", "/").strip().lower()
+                dedupe_key = (backend, norm_mid)
+                if slot.get("available"):
+                    if dedupe_key in seen_keys:
+                        continue
+                    seen_keys.add(dedupe_key)
+                    candidates.append(slot)
+                else:
+                    unavailable_models.append(
+                        {
+                            "id": str(slot["name"]),
+                            "provider": str(slot["name"]),
+                            "modelId": mid,
+                            "label": str(slot.get("label") or _short_model_name(mid)),
+                            "backend": backend,
+                            "sourceTag": _backend_tag(slot),
+                            "isCloud": bool(slot.get("is_cloud")),
+                            "available": False,
+                            "active": False,
+                            "note": str(slot.get("availability_note") or "未配置"),
+                        }
+                    )
+
+            for slot in candidates:
+                short_name = _short_model_name(str(slot.get("model_id") or slot["name"]))
+                short_name_counts[short_name.lower()] = short_name_counts.get(short_name.lower(), 0) + 1
+
+            used_labels: set[str] = set()
+            for slot in candidates:
+                mid = str(slot.get("model_id") or slot["name"])
+                short_name = _short_model_name(mid)
+                src_tag = _backend_tag(slot)
+                # Always include source tag so local Transformers vs local API / cloud API are unmistakable
+                display_label = f"{src_tag} · {short_name}"
+                if short_name_counts.get(short_name.lower(), 0) > 1 or display_label in used_labels:
+                    display_label = f"{src_tag} · {short_name} ({slot['name']})"
+                used_labels.add(display_label)
+                available_models.append(
+                    {
+                        "id": str(slot["name"]),
+                        "provider": str(slot["name"]),
+                        "modelId": mid,
+                        "label": display_label,
+                        "backend": str(slot.get("backend") or "local_hf"),
+                        "sourceTag": src_tag,
+                        "isCloud": bool(slot.get("is_cloud")),
+                        "available": True,
+                        "active": bool(slot.get("active")),
+                        "note": str(slot.get("availability_note") or "可用"),
+                    }
+                )
+
+            active_provider = str(reg_info.get("active_provider") or "")
+            if available_models and not any(m["active"] for m in available_models):
+                # If active_provider was a deduplicated fallback alias (e.g. qwen_local_3b -> 0.5B), highlight the canonical entry
+                active_mid = str(reg_info.get("active_model_id") or "").replace("\\", "/").lower()
+                matched = next((m for m in available_models if m["modelId"].replace("\\", "/").lower() == active_mid), None)
+                if matched is not None:
+                    matched["active"] = True
+                    active_provider = matched["id"]
+                else:
+                    available_models[0]["active"] = True
+                    active_provider = available_models[0]["id"]
+
+            return {
+                "defaultModelId": active_provider or (available_models[0]["id"] if available_models else ""),
+                "activeProvider": active_provider,
+                "activeModelId": str(reg_info.get("active_model_id") or ""),
+                "runtimeMode": str(reg_info.get("runtime_mode") or "local_free"),
+                "modeLabel": str(reg_info.get("mode_label") or ""),
+                "models": available_models,
+                "unavailableModels": unavailable_models,
             }

@@ -7,14 +7,15 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   submitAriaLabel?: string
   disabled?: boolean
-  busy?: boolean
   rows?: number
+  allowEmptySubmit?: boolean
 }>(), {
   prompts: () => [],
   placeholder: '输入你想讨论的问题，或点击上方推荐问题…',
   submitAriaLabel: '开始会议',
   disabled: false,
   rows: 2,
+  allowEmptySubmit: false,
 })
 
 const emit = defineEmits<{
@@ -94,7 +95,7 @@ function handlePointerMove(event: PointerEvent) {
 
 function handleSubmit() {
   if (props.disabled) return
-  if (isEmpty.value) {
+  if (isEmpty.value && !props.allowEmptySubmit) {
     nudge.value = true
     window.setTimeout(() => { nudge.value = false }, 460)
     inputRef.value?.focus()
@@ -117,7 +118,7 @@ onUnmounted(() => window.clearTimeout(typingTimer))
 
 <template>
   <form
-    class="ppc-obsidian-card liquid-glass"
+    class="ppc-obsidian-card"
     :class="{ 'is-nudge': nudge }"
     :style="{ '--mx': sheenPos.x, '--my': sheenPos.y }"
     @pointermove="handlePointerMove"
@@ -129,7 +130,6 @@ onUnmounted(() => window.clearTimeout(typingTimer))
         ref="inputRef"
         class="ppc-obsidian-input"
         :rows="rows"
-        :readonly="busy"
         :value="modelValue"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
         @focus="focused = true"
@@ -150,12 +150,11 @@ onUnmounted(() => window.clearTimeout(typingTimer))
       <button
         type="submit"
         class="ppc-obsidian-send"
-        :data-ready="!isEmpty && !disabled ? 'true' : 'false'"
+        :data-ready="(!isEmpty || allowEmptySubmit) && !disabled ? 'true' : 'false'"
         :disabled="disabled"
-        :aria-busy="busy"
-        :aria-label="busy ? '正在发送' : submitAriaLabel"
+        :aria-label="submitAriaLabel"
       >
-        <svg v-if="!busy" class="ppc-pixel-icon" viewBox="0 0 7 7" aria-hidden="true">
+        <svg class="ppc-pixel-icon" viewBox="0 0 7 7" aria-hidden="true">
           <rect
             v-for="([x, y], i) in ARROW_PIXELS"
             :key="i"

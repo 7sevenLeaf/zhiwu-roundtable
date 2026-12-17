@@ -6,9 +6,17 @@ const fieldRule = z.object({
   required: z.boolean(), min: z.number().optional(), max: z.number().optional(),
   minLength: z.int().nonnegative().optional(), maxLength: z.int().nonnegative().optional(),
 })
+export const orchestratorTopologySchema = z.enum(['supervisor', 'selector', 'parallel_fanout', 'swarm'])
+export type OrchestratorTopology = z.infer<typeof orchestratorTopologySchema>
+
 const roleIds = z.array(z.string().min(1)).min(2).max(6)
   .refine((items) => new Set(items).size === items.length, '同一角色不能重复加入圆桌。')
-export const createSchema = z.object({ caseId: z.string().min(1).optional(), config: configSchema, roleIds })
+export const createSchema = z.object({
+  caseId: z.string().min(1).optional(),
+  title: z.string().max(80).optional(),
+  config: configSchema,
+  roleIds,
+})
 export const catalogSchema = z.object({
   presets: z.array(z.object({
     id: z.string().min(1), title: z.string().min(1), config: configSchema, roleIds,
@@ -22,7 +30,7 @@ export const catalogSchema = z.object({
 
 export type Catalog = z.infer<typeof catalogSchema>
 export type CreateSession = z.infer<typeof createSchema>
-type FieldName = keyof InterviewConfig
+type FieldName = keyof Catalog['fields']
 
 export function catalogErrors(catalog: Catalog, config: InterviewConfig, selection: string[]) {
   const errors: Record<string, string> = {}

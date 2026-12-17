@@ -18,7 +18,7 @@ from anyio import CancelScope
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -697,9 +697,9 @@ def create_app(service=None, store=None, *, mode="adaptive", proxy_token=None, j
     app.state.admin_users = frozenset(u.strip() for u in raw_admin_users.split(",") if u.strip())
     metrics = Metrics()
     app.state.metrics = metrics
-    limiter = RateLimiter(int(os.environ.get("COLLAB_MAS_RATE_LIMIT_PER_MIN", "60"))
+    limiter = RateLimiter(int(os.environ.get("COLLAB_MAS_RATE_LIMIT_PER_MIN", "120"))
                           if rate_limit_per_min is None else rate_limit_per_min)
-    concurrency = ConcurrencyLimiter(int(os.environ.get("COLLAB_MAS_MAX_CONCURRENCY", "4"))
+    concurrency = ConcurrencyLimiter(int(os.environ.get("COLLAB_MAS_MAX_CONCURRENCY", "16"))
                                      if max_concurrency is None else max_concurrency)
     app.add_middleware(RequestGuardMiddleware, limiter=limiter, concurrency=concurrency,
                        metrics=metrics, jwt_secret=app.state.jwt_secret,
@@ -869,6 +869,49 @@ def create_app(service=None, store=None, *, mode="adaptive", proxy_token=None, j
             **status,
             "registry": service.registry.list_providers(),
         }
+
+    @app.get("/api/v1/models")
+    def list_selectable_models(_user: OptionalUser):
+        """Deduplicated, clearly labeled model list for frontend dropdowns (no duplicate Qwen2.5-0.5B entries)."""
+        if hasattr(service.registry, "list_selectable_models"):
+            return service.registry.list_selectable_models()
+        if hasattr(service.registry, "list_providers"):
+            reg = service.registry.list_providers()
+            seen: set[tuple[str, str]] = set()
+            models: list[dict[str, Any]] = []
+            for p in reg.get("providers") or []:
+                if not p.get("available"):
+                    continue
+                mid = str(p.get("model_id") or p.get("name") or "")
+                key = (str(p.get("backend") or "local_hf"), mid.replace("\\", "/").lower())
+                if key in seen:
+                    continue
+                seen.add(key)
+                short = mid.replace("\\", "/").split("/")[-1]
+                tag = "云端 API" if p.get("is_cloud") else "本地 Transformers"
+                models.append(
+                    {
+                        "id": str(p["name"]),
+                        "provider": str(p["name"]),
+                        "modelId": mid,
+                        "label": f"{tag} · {short}",
+                        "backend": str(p.get("backend") or "local_hf"),
+                        "sourceTag": tag,
+                        "isCloud": bool(p.get("is_cloud")),
+                        "available": True,
+                        "active": bool(p.get("active")),
+                        "note": str(p.get("availability_note") or "可用"),
+                    }
+                )
+            return {
+                "defaultModelId": str(reg.get("active_provider") or (models[0]["id"] if models else "")),
+                "activeProvider": str(reg.get("active_provider") or ""),
+                "activeModelId": str(reg.get("active_model_id") or ""),
+                "runtimeMode": str(reg.get("runtime_mode") or "local_free"),
+                "models": models,
+                "unavailableModels": [],
+            }
+        return {"defaultModelId": "", "activeProvider": "", "activeModelId": "", "runtimeMode": "local_free", "models": [], "unavailableModels": []}
 
     @app.get("/api/v1/models/providers")
     def list_model_providers(_user: OptionalUser):
@@ -1983,7 +2026,13 @@ def create_app(service=None, store=None, *, mode="adaptive", proxy_token=None, j
     # ------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     def interactive_demo_page():
-        """Built-in responsive mobile/desktop interactive demo for Modes 1/2/3, Growth, Model API & S9 Quality Gate."""
+        """Serve built zhiwu-roundtable SPA when ZHIWU_SERVE_FRONTEND_DIST is configured, else built-in demo UI."""
+        dist_env = (os.getenv("ZHIWU_SERVE_FRONTEND_DIST") or "").strip()
+        if dist_env:
+            dist_dir = Path(dist_env).resolve()
+            index_file = dist_dir / "index.html"
+            if index_file.is_file():
+                return FileResponse(index_file)
         return HTMLResponse(
             DEMO_UI_HTML,
             headers={
@@ -2154,6 +2203,10 @@ def create_app(service=None, store=None, *, mode="adaptive", proxy_token=None, j
             "grade": grade_str,
             "school_tier": req.school_tier,
             "goal": req.goal or req.text,
+            "text": req.text,
+            "background": req.background,
+            "courses": list(req.courses or []),
+            "weekly_hours": req.weeklyHours,
             "concern": "；".join(concern_parts),
         }
         top_k = int(req.top_k or req.topK or 5)
@@ -2280,5 +2333,23 @@ def create_app(service=None, store=None, *, mode="adaptive", proxy_token=None, j
             dep_admin=request_admin,
         )
     )
+
+    # Optional single-origin SPA asset hosting when ZHIWU_SERVE_FRONTEND_DIST points to a Vite dist/ directory
+    dist_env = (os.getenv("ZHIWU_SERVE_FRONTEND_DIST") or "").strip()
+    if dist_env:
+        dist_root = Path(dist_env).resolve()
+        if (dist_root / "index.html").is_file():
+            @app.get("/{full_path:path}", include_in_schema=False)
+            def serve_frontend_spa(full_path: str):
+                if full_path.startswith(("api/", "healthz", "metrics", "docs", "openapi.json")):
+                    raise HTTPException(404, "Not Found")
+                candidate = (dist_root / full_path).resolve()
+                try:
+                    candidate.relative_to(dist_root)
+                except ValueError as exc:
+                    raise HTTPException(404, "Not Found") from exc
+                if candidate.is_file():
+                    return FileResponse(candidate)
+                return FileResponse(dist_root / "index.html")
 
     return app

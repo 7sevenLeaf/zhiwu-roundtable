@@ -1,10 +1,10 @@
 {
-  "title": "科研入门还是工程实践",
+  "title": "大二软工 8h/周：科研复现还是工程实践？",
   "source": {
     "synthetic": true,
     "mode": "replay",
     "caseId": "plan-01",
-    "caseVersion": "example-1"
+    "caseVersion": "v2-deep"
   },
   "snapshots": [
     {
@@ -17,15 +17,29 @@
       "config": {
         "major": "软件工程",
         "grade": 2,
-        "goal": "比较科研入门和工程实践",
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
         "weeklyHours": 8,
-        "maxTurns": 4
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
       },
       "progress": {
         "currentTopic": null,
         "coveredTopics": [],
         "openQuestions": [],
-        "remainingTurns": 4
+        "remainingTurns": 4,
+        "currentRound": 0,
+        "completedRounds": 0
       },
       "endReason": null,
       "failure": null,
@@ -33,23 +47,37 @@
         {
           "id": "stu",
           "type": "student",
-          "name": "模拟学生",
-          "expertise": "已学程序设计",
-          "knowledgeBoundary": "本人课程基础与时间安排"
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
         },
         {
           "id": "res",
           "type": "teacher",
-          "name": "科研训练教师",
-          "expertise": "科研入门",
-          "knowledgeBoundary": "入门实验与复现训练"
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
         },
         {
           "id": "eng",
           "type": "teacher",
-          "name": "工程实践教师",
-          "expertise": "工程实践",
-          "knowledgeBoundary": "小型软件项目与验收"
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
         }
       ],
       "turns": []
@@ -64,19 +92,33 @@
       "config": {
         "major": "软件工程",
         "grade": 2,
-        "goal": "比较科研入门和工程实践",
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
         "weeklyHours": 8,
-        "maxTurns": 4
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
       },
       "progress": {
-        "currentTopic": "方向选择",
+        "currentTopic": "明确诉求与时间画像",
         "coveredTopics": [
-          "方向选择"
+          "明确诉求与时间画像"
         ],
         "openQuestions": [
-          "科研入门需要多长的连续时间？"
+          "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
         ],
-        "remainingTurns": 3
+        "remainingTurns": 4,
+        "currentRound": 1,
+        "completedRounds": 0
       },
       "endReason": null,
       "failure": null,
@@ -84,23 +126,37 @@
         {
           "id": "stu",
           "type": "student",
-          "name": "模拟学生",
-          "expertise": "已学程序设计",
-          "knowledgeBoundary": "本人课程基础与时间安排"
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
         },
         {
           "id": "res",
           "type": "teacher",
-          "name": "科研训练教师",
-          "expertise": "科研入门",
-          "knowledgeBoundary": "入门实验与复现训练"
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
         },
         {
           "id": "eng",
           "type": "teacher",
-          "name": "工程实践教师",
-          "expertise": "工程实践",
-          "knowledgeBoundary": "小型软件项目与验收"
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
         }
       ],
       "turns": [
@@ -108,24 +164,38 @@
           "id": "t1",
           "seq": 1,
           "roleId": "stu",
-          "topic": "方向选择",
-          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
           "decision": {
             "action": "open",
-            "reason": "先由学生明确目标和时间约束。",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
             "evidenceIds": []
           },
           "progressAfter": {
-            "currentTopic": "方向选择",
+            "currentTopic": "明确诉求与时间画像",
             "coveredTopics": [
-              "方向选择"
+              "明确诉求与时间画像"
             ],
             "openQuestions": [
-              "科研入门需要多长的连续时间？"
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
             ],
-            "remainingTurns": 3
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
-          "stateChanges": []
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
         }
       ]
     },
@@ -139,18 +209,34 @@
       "config": {
         "major": "软件工程",
         "grade": 2,
-        "goal": "比较科研入门和工程实践",
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
         "weeklyHours": 8,
-        "maxTurns": 4
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
       },
       "progress": {
-        "currentTopic": "科研训练",
+        "currentTopic": "科研入门门槛",
         "coveredTopics": [
-          "方向选择",
-          "科研训练"
+          "明确诉求与时间画像",
+          "科研入门门槛"
         ],
-        "openQuestions": [],
-        "remainingTurns": 2
+        "openQuestions": [
+          "4 周论文基线复现是否存在环境与算力沉没风险？"
+        ],
+        "remainingTurns": 4,
+        "currentRound": 1,
+        "completedRounds": 0
       },
       "endReason": null,
       "failure": null,
@@ -158,23 +244,37 @@
         {
           "id": "stu",
           "type": "student",
-          "name": "模拟学生",
-          "expertise": "已学程序设计",
-          "knowledgeBoundary": "本人课程基础与时间安排"
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
         },
         {
           "id": "res",
           "type": "teacher",
-          "name": "科研训练教师",
-          "expertise": "科研入门",
-          "knowledgeBoundary": "入门实验与复现训练"
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
         },
         {
           "id": "eng",
           "type": "teacher",
-          "name": "工程实践教师",
-          "expertise": "工程实践",
-          "knowledgeBoundary": "小型软件项目与验收"
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
         }
       ],
       "turns": [
@@ -182,46 +282,66 @@
           "id": "t1",
           "seq": 1,
           "roleId": "stu",
-          "topic": "方向选择",
-          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
           "decision": {
             "action": "open",
-            "reason": "先由学生明确目标和时间约束。",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
             "evidenceIds": []
           },
           "progressAfter": {
-            "currentTopic": "方向选择",
+            "currentTopic": "明确诉求与时间画像",
             "coveredTopics": [
-              "方向选择"
+              "明确诉求与时间画像"
             ],
             "openQuestions": [
-              "科研入门需要多长的连续时间？"
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
             ],
-            "remainingTurns": 3
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
-          "stateChanges": []
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
         },
         {
           "id": "t2",
           "seq": 2,
           "roleId": "res",
-          "topic": "科研训练",
-          "text": "本案例的复现实验需要连续两小时。能留出这段时间时，可以先做一次复现。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
           "decision": {
             "action": "supplement",
-            "reason": "学生未明确能否留出连续时间，科研教师先说明实验要求。",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
             "evidenceIds": [
               "e1"
             ]
           },
           "progressAfter": {
-            "currentTopic": "科研训练",
+            "currentTopic": "科研入门门槛",
             "coveredTopics": [
-              "方向选择",
-              "科研训练"
+              "明确诉求与时间画像",
+              "科研入门门槛"
             ],
-            "openQuestions": [],
-            "remainingTurns": 2
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
           "stateChanges": []
         }
@@ -237,21 +357,35 @@
       "config": {
         "major": "软件工程",
         "grade": 2,
-        "goal": "比较科研入门和工程实践",
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
         "weeklyHours": 8,
-        "maxTurns": 4
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
       },
       "progress": {
-        "currentTopic": "工程实践",
+        "currentTopic": "工程交付与风险反驳",
         "coveredTopics": [
-          "方向选择",
-          "科研训练",
-          "工程实践"
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳"
         ],
         "openQuestions": [
-          "工程实践能否拆成小时任务？"
+          "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
         ],
-        "remainingTurns": 1
+        "remainingTurns": 4,
+        "currentRound": 1,
+        "completedRounds": 0
       },
       "endReason": null,
       "failure": null,
@@ -259,23 +393,37 @@
         {
           "id": "stu",
           "type": "student",
-          "name": "模拟学生",
-          "expertise": "已学程序设计",
-          "knowledgeBoundary": "本人课程基础与时间安排"
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
         },
         {
           "id": "res",
           "type": "teacher",
-          "name": "科研训练教师",
-          "expertise": "科研入门",
-          "knowledgeBoundary": "入门实验与复现训练"
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
         },
         {
           "id": "eng",
           "type": "teacher",
-          "name": "工程实践教师",
-          "expertise": "工程实践",
-          "knowledgeBoundary": "小型软件项目与验收"
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
         }
       ],
       "turns": [
@@ -283,80 +431,565 @@
           "id": "t1",
           "seq": 1,
           "roleId": "stu",
-          "topic": "方向选择",
-          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
           "decision": {
             "action": "open",
-            "reason": "先由学生明确目标和时间约束。",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
             "evidenceIds": []
           },
           "progressAfter": {
-            "currentTopic": "方向选择",
+            "currentTopic": "明确诉求与时间画像",
             "coveredTopics": [
-              "方向选择"
+              "明确诉求与时间画像"
             ],
             "openQuestions": [
-              "科研入门需要多长的连续时间？"
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
             ],
-            "remainingTurns": 3
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
-          "stateChanges": []
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
         },
         {
           "id": "t2",
           "seq": 2,
           "roleId": "res",
-          "topic": "科研训练",
-          "text": "本案例的复现实验需要连续两小时。能留出这段时间时，可以先做一次复现。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
           "decision": {
             "action": "supplement",
-            "reason": "学生未明确能否留出连续时间，科研教师先说明实验要求。",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
             "evidenceIds": [
               "e1"
             ]
           },
           "progressAfter": {
-            "currentTopic": "科研训练",
+            "currentTopic": "科研入门门槛",
             "coveredTopics": [
-              "方向选择",
-              "科研训练"
+              "明确诉求与时间画像",
+              "科研入门门槛"
             ],
-            "openQuestions": [],
-            "remainingTurns": 2
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
           "stateChanges": []
         },
         {
           "id": "t3",
           "seq": 3,
-          "roleId": "stu",
-          "topic": "工程实践",
-          "text": "如果每次只能安排一小时，工程实践能拆开做吗？",
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
           "decision": {
-            "action": "ask",
-            "reason": "科研方案有连续时段要求，需要继续比较另一方向。",
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 5,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "保研绩点安全线",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线"
+        ],
+        "openQuestions": [
+          "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+        ],
+        "remainingTurns": 3,
+        "currentRound": 1,
+        "completedRounds": 1
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
             "evidenceIds": []
           },
           "progressAfter": {
-            "currentTopic": "工程实践",
+            "currentTopic": "明确诉求与时间画像",
             "coveredTopics": [
-              "方向选择",
-              "科研训练",
-              "工程实践"
+              "明确诉求与时间画像"
             ],
             "openQuestions": [
-              "工程实践能否拆成小时任务？"
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
             ],
-            "remainingTurns": 1
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
           "stateChanges": [
             {
               "roleId": "stu",
-              "field": "当前关注点",
-              "before": "方向选择",
-              "after": "任务能否分段",
-              "basisTurnId": "t3",
-              "evidenceIds": []
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 6,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "双用途最小闭环探索",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索"
+        ],
+        "openQuestions": [
+          "“科研工程化复现”选题应如何避免两头不讨好？"
+        ],
+        "remainingTurns": 3,
+        "currentRound": 2,
+        "completedRounds": 1
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
             }
           ]
         }
@@ -366,51 +999,82 @@
       "schemaVersion": "1.0",
       "id": "demo01",
       "mode": "replay",
-      "status": "completed",
-      "stage": "done",
-      "version": 8,
+      "status": "running",
+      "stage": "turn",
+      "version": 7,
       "config": {
         "major": "软件工程",
         "grade": 2,
-        "goal": "比较科研入门和工程实践",
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
         "weeklyHours": 8,
-        "maxTurns": 4
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
       },
       "progress": {
-        "currentTopic": "工程实践",
+        "currentTopic": "科研工程化选题策略",
         "coveredTopics": [
-          "方向选择",
-          "科研训练",
-          "工程实践"
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略"
         ],
         "openQuestions": [
-          "需向课程负责人确认验收方式。"
+          "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
         ],
-        "remainingTurns": 0
+        "remainingTurns": 3,
+        "currentRound": 2,
+        "completedRounds": 1
       },
-      "endReason": "turn_limit",
+      "endReason": null,
       "failure": null,
       "roles": [
         {
           "id": "stu",
           "type": "student",
-          "name": "模拟学生",
-          "expertise": "已学程序设计",
-          "knowledgeBoundary": "本人课程基础与时间安排"
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
         },
         {
           "id": "res",
           "type": "teacher",
-          "name": "科研训练教师",
-          "expertise": "科研入门",
-          "knowledgeBoundary": "入门实验与复现训练"
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
         },
         {
           "id": "eng",
           "type": "teacher",
-          "name": "工程实践教师",
-          "expertise": "工程实践",
-          "knowledgeBoundary": "小型软件项目与验收"
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
         }
       ],
       "turns": [
@@ -418,105 +1082,2789 @@
           "id": "t1",
           "seq": 1,
           "roleId": "stu",
-          "topic": "方向选择",
-          "text": "我每周有八小时，但时间比较零散。我想比较科研入门和工程实践。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
           "decision": {
             "action": "open",
-            "reason": "先由学生明确目标和时间约束。",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
             "evidenceIds": []
           },
           "progressAfter": {
-            "currentTopic": "方向选择",
+            "currentTopic": "明确诉求与时间画像",
             "coveredTopics": [
-              "方向选择"
+              "明确诉求与时间画像"
             ],
             "openQuestions": [
-              "科研入门需要多长的连续时间？"
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
             ],
-            "remainingTurns": 3
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
-          "stateChanges": []
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
         },
         {
           "id": "t2",
           "seq": 2,
           "roleId": "res",
-          "topic": "科研训练",
-          "text": "本案例的复现实验需要连续两小时。能留出这段时间时，可以先做一次复现。",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
           "decision": {
             "action": "supplement",
-            "reason": "学生未明确能否留出连续时间，科研教师先说明实验要求。",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
             "evidenceIds": [
               "e1"
             ]
           },
           "progressAfter": {
-            "currentTopic": "科研训练",
+            "currentTopic": "科研入门门槛",
             "coveredTopics": [
-              "方向选择",
-              "科研训练"
+              "明确诉求与时间画像",
+              "科研入门门槛"
             ],
-            "openQuestions": [],
-            "remainingTurns": 2
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
           "stateChanges": []
         },
         {
           "id": "t3",
           "seq": 3,
-          "roleId": "stu",
-          "topic": "工程实践",
-          "text": "如果每次只能安排一小时，工程实践能拆开做吗？",
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
           "decision": {
-            "action": "ask",
-            "reason": "科研方案有连续时段要求，需要继续比较另一方向。",
-            "evidenceIds": []
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
           },
           "progressAfter": {
-            "currentTopic": "工程实践",
+            "currentTopic": "工程交付与风险反驳",
             "coveredTopics": [
-              "方向选择",
-              "科研训练",
-              "工程实践"
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
             ],
             "openQuestions": [
-              "工程实践能否拆成小时任务？"
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
             ],
-            "remainingTurns": 1
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
           },
-          "stateChanges": [
-            {
-              "roleId": "stu",
-              "field": "当前关注点",
-              "before": "方向选择",
-              "after": "任务能否分段",
-              "basisTurnId": "t3",
-              "evidenceIds": []
-            }
-          ]
+          "stateChanges": []
         },
         {
           "id": "t4",
           "seq": 4,
-          "roleId": "eng",
-          "topic": "工程实践",
-          "text": "如果每次只有一小时，可以先试做一个小功能。选题前再向课程负责人确认验收方式。",
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
           "decision": {
             "action": "supplement",
-            "reason": "请工程教师回应学生刚提出的分段安排问题。",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
             "evidenceIds": []
           },
           "progressAfter": {
-            "currentTopic": "工程实践",
+            "currentTopic": "双用途最小闭环探索",
             "coveredTopics": [
-              "方向选择",
-              "科研训练",
-              "工程实践"
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
             ],
             "openQuestions": [
-              "需向课程负责人确认验收方式。"
+              "“科研工程化复现”选题应如何避免两头不讨好？"
             ],
-            "remainingTurns": 0
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 8,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "补充信息",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略",
+          "补充信息"
+        ],
+        "openQuestions": [
+          "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+        ],
+        "remainingTurns": 3,
+        "currentRound": 2,
+        "completedRounds": 1
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t7",
+          "seq": 7,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": true,
+          "topic": "补充信息",
+          "text": "插一句临时补充：我刚翻到学院通知，大二下很快要启动本科生科研训练（SRTP）立项，同时中科院「开源之夏 OSPP」也快开放申报。我心里还有个隐忧——万一大三保研最后边缘滑档，手里没有大厂实习或像样的开源履历，秋招会不会非常被动？",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【新增风险约束：担心保研滑档缺实习退路】；学生在第 2 轮中插入关键新条件（不消耗轮数），触发全席导师重新举手评估。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "补充信息",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息"
+            ],
+            "openQuestions": [
+              "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "风险兜底诉求",
+              "before": "仅关注科研与工程入门比较",
+              "after": "需统筹 SRTP 与 OSPP，并为保研边缘滑档保留大三暑期实习筹码",
+              "basisTurnId": "t7",
+              "evidenceIds": [],
+              "confidence": 0.95
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 9,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "实习退路与一鱼两吃",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略",
+          "补充信息",
+          "实习退路与一鱼两吃"
+        ],
+        "openQuestions": [
+          "每周 8 小时如何精确切块并设定硬性验收标准，防止半途而废？"
+        ],
+        "remainingTurns": 2,
+        "currentRound": 2,
+        "completedRounds": 2
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t7",
+          "seq": 7,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": true,
+          "topic": "补充信息",
+          "text": "插一句临时补充：我刚翻到学院通知，大二下很快要启动本科生科研训练（SRTP）立项，同时中科院「开源之夏 OSPP」也快开放申报。我心里还有个隐忧——万一大三保研最后边缘滑档，手里没有大厂实习或像样的开源履历，秋招会不会非常被动？",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【新增风险约束：担心保研滑档缺实习退路】；学生在第 2 轮中插入关键新条件（不消耗轮数），触发全席导师重新举手评估。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "补充信息",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息"
+            ],
+            "openQuestions": [
+              "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "风险兜底诉求",
+              "before": "仅关注科研与工程入门比较",
+              "after": "需统筹 SRTP 与 OSPP，并为保研边缘滑档保留大三暑期实习筹码",
+              "basisTurnId": "t7",
+              "evidenceIds": [],
+              "confidence": 0.95
+            }
+          ]
+        },
+        {
+          "id": "t8",
+          "seq": 8,
+          "roleId": "teacher-career",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "实习退路与一鱼两吃",
+          "text": "你刚补的这个担忧非常关键，所以我必须立刻接过话筒。技术岗暑期实习筛选简历时，最容易直接淘汰的就是“全栈图书管理系统”这类没有性能约束的课设作业；而你如果把这 4 周的科研工程化复现直接对齐「开源之夏 OSPP」的社区项目池，或者给知名基础软件仓提交带基准测试的真实 PR，就是最典型的“一鱼两吃”：冲保研时，你能向夏令营评委讲清论文方法与系统瓶颈；万一保研边缘滑档，简历上白纸黑字写着“合并开源 PR + 吞吐提升量化指标 + 故障排查复盘”，大三春招冲大厂暑期实习照样能过初筛、顶住面试官三连深挖。",
+          "decision": {
+            "action": "switch_topic",
+            "reason": "命中画像【保研滑档焦虑·OSPP开源计划·暑期实习退路】；发言评估通过：第 1 轮旁听的王导师因新出现的求职兜底需求举手切题；主智能体优先调度王导师回应；本轮评估暂不发言：李老师（保研底线已明确，待下轮统筹排班）",
+            "evidenceIds": [
+              "e5",
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "实习退路与一鱼两吃",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃"
+            ],
+            "openQuestions": [
+              "每周 8 小时如何精确切块并设定硬性验收标准，防止半途而废？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 2,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 10,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "8 小时精确排班与验收红线",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略",
+          "补充信息",
+          "实习退路与一鱼两吃",
+          "8 小时精确排班与验收红线"
+        ],
+        "openQuestions": [
+          "4 周试跑结束后如何判定加码科研还是转向开源实习？"
+        ],
+        "remainingTurns": 2,
+        "currentRound": 3,
+        "completedRounds": 2
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t7",
+          "seq": 7,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": true,
+          "topic": "补充信息",
+          "text": "插一句临时补充：我刚翻到学院通知，大二下很快要启动本科生科研训练（SRTP）立项，同时中科院「开源之夏 OSPP」也快开放申报。我心里还有个隐忧——万一大三保研最后边缘滑档，手里没有大厂实习或像样的开源履历，秋招会不会非常被动？",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【新增风险约束：担心保研滑档缺实习退路】；学生在第 2 轮中插入关键新条件（不消耗轮数），触发全席导师重新举手评估。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "补充信息",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息"
+            ],
+            "openQuestions": [
+              "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "风险兜底诉求",
+              "before": "仅关注科研与工程入门比较",
+              "after": "需统筹 SRTP 与 OSPP，并为保研边缘滑档保留大三暑期实习筹码",
+              "basisTurnId": "t7",
+              "evidenceIds": [],
+              "confidence": 0.95
+            }
+          ]
+        },
+        {
+          "id": "t8",
+          "seq": 8,
+          "roleId": "teacher-career",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "实习退路与一鱼两吃",
+          "text": "你刚补的这个担忧非常关键，所以我必须立刻接过话筒。技术岗暑期实习筛选简历时，最容易直接淘汰的就是“全栈图书管理系统”这类没有性能约束的课设作业；而你如果把这 4 周的科研工程化复现直接对齐「开源之夏 OSPP」的社区项目池，或者给知名基础软件仓提交带基准测试的真实 PR，就是最典型的“一鱼两吃”：冲保研时，你能向夏令营评委讲清论文方法与系统瓶颈；万一保研边缘滑档，简历上白纸黑字写着“合并开源 PR + 吞吐提升量化指标 + 故障排查复盘”，大三春招冲大厂暑期实习照样能过初筛、顶住面试官三连深挖。",
+          "decision": {
+            "action": "switch_topic",
+            "reason": "命中画像【保研滑档焦虑·OSPP开源计划·暑期实习退路】；发言评估通过：第 1 轮旁听的王导师因新出现的求职兜底需求举手切题；主智能体优先调度王导师回应；本轮评估暂不发言：李老师（保研底线已明确，待下轮统筹排班）",
+            "evidenceIds": [
+              "e5",
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "实习退路与一鱼两吃",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃"
+            ],
+            "openQuestions": [
+              "每周 8 小时如何精确切块并设定硬性验收标准，防止半途而废？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 2,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t9",
+          "seq": 9,
+          "roleId": "stu",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "8 小时精确排班与验收红线",
+          "text": "听完王导师的分析，我踏实多了——等于一份扎实产出同时保住保研面试和大三实习两条路。那回到执行层面：我每周满打满算就 8 小时，还要守住操作系统和计网绩点，周一到周日到底应该怎么切分时间？另外这 4 周做完，怎样才算“过关”而不是自嗨？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 3 轮：方向与风险兜底达成共识，学生追问可执行的每周 8 小时细粒度时间表与硬性工程验收红线。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "8 小时精确排班与验收红线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线"
+            ],
+            "openQuestions": [
+              "4 周试跑结束后如何判定加码科研还是转向开源实习？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 3,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 11,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "原子化周计划与工程验收卡",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略",
+          "补充信息",
+          "实习退路与一鱼两吃",
+          "8 小时精确排班与验收红线",
+          "原子化周计划与工程验收卡"
+        ],
+        "openQuestions": [
+          "第 4 周末应依据哪些客观信号拍板后续方向，且本周须向学院核实什么？"
+        ],
+        "remainingTurns": 1,
+        "currentRound": 3,
+        "completedRounds": 3
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t7",
+          "seq": 7,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": true,
+          "topic": "补充信息",
+          "text": "插一句临时补充：我刚翻到学院通知，大二下很快要启动本科生科研训练（SRTP）立项，同时中科院「开源之夏 OSPP」也快开放申报。我心里还有个隐忧——万一大三保研最后边缘滑档，手里没有大厂实习或像样的开源履历，秋招会不会非常被动？",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【新增风险约束：担心保研滑档缺实习退路】；学生在第 2 轮中插入关键新条件（不消耗轮数），触发全席导师重新举手评估。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "补充信息",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息"
+            ],
+            "openQuestions": [
+              "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "风险兜底诉求",
+              "before": "仅关注科研与工程入门比较",
+              "after": "需统筹 SRTP 与 OSPP，并为保研边缘滑档保留大三暑期实习筹码",
+              "basisTurnId": "t7",
+              "evidenceIds": [],
+              "confidence": 0.95
+            }
+          ]
+        },
+        {
+          "id": "t8",
+          "seq": 8,
+          "roleId": "teacher-career",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "实习退路与一鱼两吃",
+          "text": "你刚补的这个担忧非常关键，所以我必须立刻接过话筒。技术岗暑期实习筛选简历时，最容易直接淘汰的就是“全栈图书管理系统”这类没有性能约束的课设作业；而你如果把这 4 周的科研工程化复现直接对齐「开源之夏 OSPP」的社区项目池，或者给知名基础软件仓提交带基准测试的真实 PR，就是最典型的“一鱼两吃”：冲保研时，你能向夏令营评委讲清论文方法与系统瓶颈；万一保研边缘滑档，简历上白纸黑字写着“合并开源 PR + 吞吐提升量化指标 + 故障排查复盘”，大三春招冲大厂暑期实习照样能过初筛、顶住面试官三连深挖。",
+          "decision": {
+            "action": "switch_topic",
+            "reason": "命中画像【保研滑档焦虑·OSPP开源计划·暑期实习退路】；发言评估通过：第 1 轮旁听的王导师因新出现的求职兜底需求举手切题；主智能体优先调度王导师回应；本轮评估暂不发言：李老师（保研底线已明确，待下轮统筹排班）",
+            "evidenceIds": [
+              "e5",
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "实习退路与一鱼两吃",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃"
+            ],
+            "openQuestions": [
+              "每周 8 小时如何精确切块并设定硬性验收标准，防止半途而废？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 2,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t9",
+          "seq": 9,
+          "roleId": "stu",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "8 小时精确排班与验收红线",
+          "text": "听完王导师的分析，我踏实多了——等于一份扎实产出同时保住保研面试和大三实习两条路。那回到执行层面：我每周满打满算就 8 小时，还要守住操作系统和计网绩点，周一到周日到底应该怎么切分时间？另外这 4 周做完，怎样才算“过关”而不是自嗨？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 3 轮：方向与风险兜底达成共识，学生追问可执行的每周 8 小时细粒度时间表与硬性工程验收红线。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "8 小时精确排班与验收红线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线"
+            ],
+            "openQuestions": [
+              "4 周试跑结束后如何判定加码科研还是转向开源实习？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 3,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t10",
+          "seq": 10,
+          "roleId": "eng",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "原子化周计划与工程验收卡",
+          "text": "承接王导师的简历倒推标准，我直接给你一张能钉在桌上的 8 小时排班与验收卡：周一、三、五晚各固定 45 分钟（共 2.25 小时）只做“无编译依赖任务”——精读论文小节、拆解开源 Issue、写设计草图；周二、四晚坚决零占用，全部留给操作系统与计网作业复习；周六下午 3.5 小时作为唯一深潜块，专攻代码修改、自动化测试与基准跑分；周日晚 1.25 小时写复盘日志并整理 commit。4 周过关必须同时满足四条硬指标：① 仓库有一键 Docker/脚本复现；② 核心改动单测覆盖 ≥70%；③ 产出 1 份含延迟/内存/吞吐对照的实验报告；④ 至少提交 1 个真实社区 PR 或可复查的复现 Issue。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟·周六3.5小时·每周8小时】；发言评估通过：由工程实践导师将目标拆解为原子化周排班与四条可量化验收红线；主智能体调度陈老师；本轮评估暂不发言：周教授、王导师（由陈老师统一沉淀工程验收细则）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "原子化周计划与工程验收卡",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线",
+              "原子化周计划与工程验收卡"
+            ],
+            "openQuestions": [
+              "第 4 周末应依据哪些客观信号拍板后续方向，且本周须向学院核实什么？"
+            ],
+            "remainingTurns": 1,
+            "currentRound": 3,
+            "completedRounds": 3
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "running",
+      "stage": "turn",
+      "version": 12,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "止损拍板与本周首步",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略",
+          "补充信息",
+          "实习退路与一鱼两吃",
+          "8 小时精确排班与验收红线",
+          "原子化周计划与工程验收卡",
+          "止损拍板与本周首步"
+        ],
+        "openQuestions": [
+          "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+          "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
+        ],
+        "remainingTurns": 1,
+        "currentRound": 4,
+        "completedRounds": 3
+      },
+      "endReason": null,
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t7",
+          "seq": 7,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": true,
+          "topic": "补充信息",
+          "text": "插一句临时补充：我刚翻到学院通知，大二下很快要启动本科生科研训练（SRTP）立项，同时中科院「开源之夏 OSPP」也快开放申报。我心里还有个隐忧——万一大三保研最后边缘滑档，手里没有大厂实习或像样的开源履历，秋招会不会非常被动？",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【新增风险约束：担心保研滑档缺实习退路】；学生在第 2 轮中插入关键新条件（不消耗轮数），触发全席导师重新举手评估。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "补充信息",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息"
+            ],
+            "openQuestions": [
+              "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "风险兜底诉求",
+              "before": "仅关注科研与工程入门比较",
+              "after": "需统筹 SRTP 与 OSPP，并为保研边缘滑档保留大三暑期实习筹码",
+              "basisTurnId": "t7",
+              "evidenceIds": [],
+              "confidence": 0.95
+            }
+          ]
+        },
+        {
+          "id": "t8",
+          "seq": 8,
+          "roleId": "teacher-career",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "实习退路与一鱼两吃",
+          "text": "你刚补的这个担忧非常关键，所以我必须立刻接过话筒。技术岗暑期实习筛选简历时，最容易直接淘汰的就是“全栈图书管理系统”这类没有性能约束的课设作业；而你如果把这 4 周的科研工程化复现直接对齐「开源之夏 OSPP」的社区项目池，或者给知名基础软件仓提交带基准测试的真实 PR，就是最典型的“一鱼两吃”：冲保研时，你能向夏令营评委讲清论文方法与系统瓶颈；万一保研边缘滑档，简历上白纸黑字写着“合并开源 PR + 吞吐提升量化指标 + 故障排查复盘”，大三春招冲大厂暑期实习照样能过初筛、顶住面试官三连深挖。",
+          "decision": {
+            "action": "switch_topic",
+            "reason": "命中画像【保研滑档焦虑·OSPP开源计划·暑期实习退路】；发言评估通过：第 1 轮旁听的王导师因新出现的求职兜底需求举手切题；主智能体优先调度王导师回应；本轮评估暂不发言：李老师（保研底线已明确，待下轮统筹排班）",
+            "evidenceIds": [
+              "e5",
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "实习退路与一鱼两吃",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃"
+            ],
+            "openQuestions": [
+              "每周 8 小时如何精确切块并设定硬性验收标准，防止半途而废？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 2,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t9",
+          "seq": 9,
+          "roleId": "stu",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "8 小时精确排班与验收红线",
+          "text": "听完王导师的分析，我踏实多了——等于一份扎实产出同时保住保研面试和大三实习两条路。那回到执行层面：我每周满打满算就 8 小时，还要守住操作系统和计网绩点，周一到周日到底应该怎么切分时间？另外这 4 周做完，怎样才算“过关”而不是自嗨？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 3 轮：方向与风险兜底达成共识，学生追问可执行的每周 8 小时细粒度时间表与硬性工程验收红线。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "8 小时精确排班与验收红线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线"
+            ],
+            "openQuestions": [
+              "4 周试跑结束后如何判定加码科研还是转向开源实习？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 3,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t10",
+          "seq": 10,
+          "roleId": "eng",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "原子化周计划与工程验收卡",
+          "text": "承接王导师的简历倒推标准，我直接给你一张能钉在桌上的 8 小时排班与验收卡：周一、三、五晚各固定 45 分钟（共 2.25 小时）只做“无编译依赖任务”——精读论文小节、拆解开源 Issue、写设计草图；周二、四晚坚决零占用，全部留给操作系统与计网作业复习；周六下午 3.5 小时作为唯一深潜块，专攻代码修改、自动化测试与基准跑分；周日晚 1.25 小时写复盘日志并整理 commit。4 周过关必须同时满足四条硬指标：① 仓库有一键 Docker/脚本复现；② 核心改动单测覆盖 ≥70%；③ 产出 1 份含延迟/内存/吞吐对照的实验报告；④ 至少提交 1 个真实社区 PR 或可复查的复现 Issue。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟·周六3.5小时·每周8小时】；发言评估通过：由工程实践导师将目标拆解为原子化周排班与四条可量化验收红线；主智能体调度陈老师；本轮评估暂不发言：周教授、王导师（由陈老师统一沉淀工程验收细则）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "原子化周计划与工程验收卡",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线",
+              "原子化周计划与工程验收卡"
+            ],
+            "openQuestions": [
+              "第 4 周末应依据哪些客观信号拍板后续方向，且本周须向学院核实什么？"
+            ],
+            "remainingTurns": 1,
+            "currentRound": 3,
+            "completedRounds": 3
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t11",
+          "seq": 11,
+          "roleId": "stu",
+          "round": 4,
+          "isSupplement": false,
+          "topic": "止损拍板与本周首步",
+          "text": "这张周计划表和四条验收标准太清晰了，连周二周四护绩点都帮我留出来了。最后一轮我想确认两件事：第一，4 周跑完后我看哪几个客观信号决定继续深扎实验室科研还是主攻 OSPP/工程实习？第二，就在这周之内，我第一步最该核实和启动哪些具体动作？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 4 轮（终局收敛）：学生确认执行框架，请求明确第 4 周止损拍板指标与本周 7 天启动动作清单。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "止损拍板与本周首步",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线",
+              "原子化周计划与工程验收卡",
+              "止损拍板与本周首步"
+            ],
+            "openQuestions": [
+              "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+              "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
+            ],
+            "remainingTurns": 1,
+            "currentRound": 4,
+            "completedRounds": 3
+          },
+          "stateChanges": []
+        }
+      ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "id": "demo01",
+      "mode": "replay",
+      "status": "completed",
+      "stage": "done",
+      "version": 13,
+      "config": {
+        "major": "软件工程",
+        "grade": 2,
+        "goal": "大二每周只有 8 小时且周中零散，比较先做论文基线复现还是先打磨可交付工程项目，同时兼顾大三保研与实习主动权",
+        "weeklyHours": 8,
+        "maxTurns": 4,
+        "courses": [
+          "数据结构",
+          "操作系统",
+          "计算机网络",
+          "数据库原理"
+        ],
+        "background": "课内绩点排名前 22%（3.58/4.0），有小型全栈课程项目经验，代码能力尚可，尚未读过英文顶会论文，暂无公开开源或竞赛履历。",
+        "constraints": [
+          "周中单次连续空闲通常仅 45–60 分钟",
+          "仅周六下午有连续 3.5 小时整块专注时段",
+          "不希望课外投入拉低核心专业课绩点"
+        ]
+      },
+      "progress": {
+        "currentTopic": "终局体检表与本周清单",
+        "coveredTopics": [
+          "明确诉求与时间画像",
+          "科研入门门槛",
+          "工程交付与风险反驳",
+          "保研绩点安全线",
+          "双用途最小闭环探索",
+          "科研工程化选题策略",
+          "补充信息",
+          "实习退路与一鱼两吃",
+          "8 小时精确排班与验收红线",
+          "原子化周计划与工程验收卡",
+          "止损拍板与本周首步",
+          "终局体检表与本周清单"
+        ],
+        "openQuestions": [
+          "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+          "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
+        ],
+        "remainingTurns": 0,
+        "currentRound": 4,
+        "completedRounds": 4
+      },
+      "endReason": "topics_resolved",
+      "failure": null,
+      "roles": [
+        {
+          "id": "stu",
+          "type": "student",
+          "name": "林同学",
+          "expertise": "大二软件工程 · 绩点前 22%",
+          "knowledgeBoundary": "只陈述本人已修课程、时间块分布与真实困惑"
+        },
+        {
+          "id": "res",
+          "type": "teacher",
+          "name": "周教授 · 科研训练",
+          "expertise": "科研入门与基线复现",
+          "knowledgeBoundary": "评估论文精读、代码复现门槛与科研潜质，不承诺发表或保研结果"
+        },
+        {
+          "id": "eng",
+          "type": "teacher",
+          "name": "陈老师 · 工程实践",
+          "expertise": "软件架构与作品交付",
+          "knowledgeBoundary": "拆解可交付工程项目、代码规范与性能验收，不替代科研课题评审"
+        },
+        {
+          "id": "teacher-postgrad",
+          "type": "teacher",
+          "name": "李老师 · 升学规划",
+          "expertise": "保研推免与时间统筹",
+          "knowledgeBoundary": "提供推免时间线、绩点与科研竞赛权重框架，具体细则以教务通知为准"
+        },
+        {
+          "id": "teacher-career",
+          "type": "teacher",
+          "name": "王导师 · 实习求职",
+          "expertise": "实习窗口与履历转化",
+          "knowledgeBoundary": "从招聘用人标准与面试深挖视角倒推作品含金量，不预测薪资或录用名额"
+        }
+      ],
+      "turns": [
+        {
+          "id": "t1",
+          "seq": 1,
+          "roleId": "stu",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "明确诉求与时间画像",
+          "text": "各位老师好，我是软件工程大二的林同学，目前绩点 3.58（专业前 22%），学过数据结构、操作系统和计网，做过课内全栈项目但还没真正读过顶会论文。我每周课余只有 8 小时，周中基本是 45 到 60 分钟的零散片段，只有周六下午能空出 3.5 小时整块。我很纠结这学期应该先试论文基线复现，还是先打磨能写进简历的硬核工程作品？",
+          "decision": {
+            "action": "open",
+            "reason": "命中画像【大二·软件工程·每周8小时·绩点前22%】；主智能体开启第 1 轮，由学生先建立真实基础、时间块形态与核心权衡目标。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "明确诉求与时间画像",
+            "coveredTopics": [
+              "明确诉求与时间画像"
+            ],
+            "openQuestions": [
+              "零散周中时段 + 周六整块时间是否足以支撑科研基线复现？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "时间块形态",
+              "before": "每周 8 小时（未区分整块与零散）",
+              "after": "周中 45–60 分钟零散片段 + 周六 3.5 小时整块",
+              "basisTurnId": "t1",
+              "evidenceIds": [],
+              "confidence": 1
+            }
+          ]
+        },
+        {
+          "id": "t2",
+          "seq": 2,
+          "roleId": "res",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "科研入门门槛",
+          "text": "你周六有 3.5 小时整块时间，其实刚好踩过科研入门的最低连续门槛。科研不是每天泡在实验室才能开始：周中零散的 45 分钟完全可以用来精读论文的方法章节、画实验对照表和记疑问，把配环境、跑基线代码和排查显存/依赖报错集中在周六整块解决。但前提是目标必须极度收敛——前 4 周只挑一篇与你已修操作系统或网络相关的开源顶会论文，做到成功跑通主表指标（误差控制在 2% 内）并写出 1 份可复查的失败案例笔记，先测自己是不是真能坐得住，再谈进组。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周六3.5h整块·零论文复现基础】；发言评估通过：需先界定科研基线复现的真实时间门槛与 4 周验证标准；主智能体按顺时针座次调度周教授；本轮评估暂不发言：王导师（当前先对比科研、工程与保研基础，暂未进入求职投递议题）",
+            "evidenceIds": [
+              "e1"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研入门门槛",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛"
+            ],
+            "openQuestions": [
+              "4 周论文基线复现是否存在环境与算力沉没风险？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t3",
+          "seq": 3,
+          "roleId": "eng",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "工程交付与风险反驳",
+          "text": "我得给周教授的方案泼一点冷水：对从未复现过论文的大二生来说，3.5 小时常常连过时的 CUDA 版本和缺失的数据集脚本都修不完，一旦连着两周卡在环境报错里，既没有可见产出又极伤信心。反过来看，工程实践天然更契合你周中 45 分钟的零散节奏——把一个聚焦底层能力的小系统（比如带并发基准测试的轻量 KV 存储或可观测微服务网关）拆成每个 45 分钟可闭合的原子 Issue：周中写单测、修边界 bug、补文档，周六做压测与架构重构。4 周下来你手里是一个随时可运行、可审查、带性能数字的公开仓库，交付确定性高得多。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟零散时段·有全栈课设经验】；发言评估通过：需从工程落地视角指出科研复现的隐性试错成本，并给出原子化工程替代方案；主智能体按顺时针座次调度陈老师；本轮评估暂不发言：王导师（等待基础路线明晰后再从招聘视角把关）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "工程交付与风险反驳",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳"
+            ],
+            "openQuestions": [
+              "绩点前 22% 的保研风险应如何纳入科研与工程取舍？"
+            ],
+            "remainingTurns": 4,
+            "currentRound": 1,
+            "completedRounds": 0
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t4",
+          "seq": 4,
+          "roleId": "teacher-postgrad",
+          "round": 1,
+          "isSupplement": false,
+          "topic": "保研绩点安全线",
+          "text": "周教授和陈老师都在帮你挑路线，但我必须先把房间里最关键的现实摆出来：你现在专业前 22%，正卡在多数工科院系常规保研资格线（通常 15%–20%）的边缘。距离大三下夏令营其实只剩约 14 个月，无论科研复现还是工程开源，都属于“锦上添花”而非“雪中送炭”——如果为了每周挤 8 小时而把操作系统、计网这类高学分核心课拉低到 80 分以下，连推免入场券都拿不到，前面投入全部失效。因此大二下最稳的策略不是二选一赌一把，而是先划出不可侵犯的核心课复习红线，把排名推进前 15%，同时用 4 周低风险窗口验证单轨产出。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【绩点前22%·不希望影响专业课绩点】；发言评估通过：检测到学生处于保研资格边缘区，须及时提示绩点底线与 14 个月倒计时；主智能体按顺时针座次调度李老师；本轮评估暂不发言：王导师（第 1 轮先收束学业与方向主矛盾）",
+            "evidenceIds": [
+              "e3"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "保研绩点安全线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线"
+            ],
+            "openQuestions": [
+              "能否用一份 4 周产出同时检验科研兴趣与工程含金量，同时严守绩点红线？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 1,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t5",
+          "seq": 5,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "双用途最小闭环探索",
+          "text": "李老师点得很准，我确实不敢拿操作系统和计网的绩点去赌。那按周教授和陈老师的交锋来看，存不存在一种“科研工程化”的折中验证？比如我挑一个偏系统或软件工程方向的开源评测项目，用 4 周既跑通论文基线、又按工程标准补齐测试和性能对比，这样是不是既能试出科研手感，万一不适合也能留下一份硬核代码作品？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 2 轮：学生吸收第 1 轮三方观点后，提出将科研复现与工程规范合并为 4 周双用途最小闭环的假设，请导师评估可行性。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "双用途最小闭环探索",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索"
+            ],
+            "openQuestions": [
+              "“科研工程化复现”选题应如何避免两头不讨好？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "核心决策策略",
+              "before": "在纯科研与纯工程之间非此即彼二选一",
+              "after": "优先锁定“护绩点 + 4 周科研工程双用途最小验证闭环”",
+              "basisTurnId": "t5",
+              "evidenceIds": [],
+              "confidence": 0.92
+            }
+          ]
+        },
+        {
+          "id": "t6",
+          "seq": 6,
+          "roleId": "res",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "科研工程化选题策略",
+          "text": "这个思路非常聪明，甚至比盲目追大模型前沿更适合大二软件工程学生。在系统（Systems/AI-Infra）和软件工程顶会（如 OSDI/SOSP/ICSE/FSE）里，本就有大量经过 Artifact Evaluation 认证的开源复现包，环境依赖被 Docker 封装得很干净，能直接规避陈老师担心的“两周配不好环境”陷阱。你可以前两周按论文脚本复现基线并记录在不同负载下的性能拐点，后两周给它的核心模块补上自动化回归测试和可视化 profiling 脚本。这样进课题组套磁时你能拿出严谨的消融与边界分析，不走学术也能留下高质量系统代码。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【软件工程·已修OS/计网·追求低风险验证】；发言评估通过：回应学生与陈老师顾虑，给出带 Artifact 认证的科研工程化切入法；主智能体调度周教授发言",
+            "evidenceIds": [
+              "e1",
+              "e4"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "科研工程化选题策略",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略"
+            ],
+            "openQuestions": [
+              "如何在保研与潜在实习退路之间最大化复用这份 4 周成果？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t7",
+          "seq": 7,
+          "roleId": "stu",
+          "round": 2,
+          "isSupplement": true,
+          "topic": "补充信息",
+          "text": "插一句临时补充：我刚翻到学院通知，大二下很快要启动本科生科研训练（SRTP）立项，同时中科院「开源之夏 OSPP」也快开放申报。我心里还有个隐忧——万一大三保研最后边缘滑档，手里没有大厂实习或像样的开源履历，秋招会不会非常被动？",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【新增风险约束：担心保研滑档缺实习退路】；学生在第 2 轮中插入关键新条件（不消耗轮数），触发全席导师重新举手评估。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "补充信息",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息"
+            ],
+            "openQuestions": [
+              "SRTP 科研立项与 OSPP 开源项目如何避免冲突并兼顾保研滑档后的实习退路？"
+            ],
+            "remainingTurns": 3,
+            "currentRound": 2,
+            "completedRounds": 1
+          },
+          "stateChanges": [
+            {
+              "roleId": "stu",
+              "field": "风险兜底诉求",
+              "before": "仅关注科研与工程入门比较",
+              "after": "需统筹 SRTP 与 OSPP，并为保研边缘滑档保留大三暑期实习筹码",
+              "basisTurnId": "t7",
+              "evidenceIds": [],
+              "confidence": 0.95
+            }
+          ]
+        },
+        {
+          "id": "t8",
+          "seq": 8,
+          "roleId": "teacher-career",
+          "round": 2,
+          "isSupplement": false,
+          "topic": "实习退路与一鱼两吃",
+          "text": "你刚补的这个担忧非常关键，所以我必须立刻接过话筒。技术岗暑期实习筛选简历时，最容易直接淘汰的就是“全栈图书管理系统”这类没有性能约束的课设作业；而你如果把这 4 周的科研工程化复现直接对齐「开源之夏 OSPP」的社区项目池，或者给知名基础软件仓提交带基准测试的真实 PR，就是最典型的“一鱼两吃”：冲保研时，你能向夏令营评委讲清论文方法与系统瓶颈；万一保研边缘滑档，简历上白纸黑字写着“合并开源 PR + 吞吐提升量化指标 + 故障排查复盘”，大三春招冲大厂暑期实习照样能过初筛、顶住面试官三连深挖。",
+          "decision": {
+            "action": "switch_topic",
+            "reason": "命中画像【保研滑档焦虑·OSPP开源计划·暑期实习退路】；发言评估通过：第 1 轮旁听的王导师因新出现的求职兜底需求举手切题；主智能体优先调度王导师回应；本轮评估暂不发言：李老师（保研底线已明确，待下轮统筹排班）",
+            "evidenceIds": [
+              "e5",
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "实习退路与一鱼两吃",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃"
+            ],
+            "openQuestions": [
+              "每周 8 小时如何精确切块并设定硬性验收标准，防止半途而废？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 2,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t9",
+          "seq": 9,
+          "roleId": "stu",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "8 小时精确排班与验收红线",
+          "text": "听完王导师的分析，我踏实多了——等于一份扎实产出同时保住保研面试和大三实习两条路。那回到执行层面：我每周满打满算就 8 小时，还要守住操作系统和计网绩点，周一到周日到底应该怎么切分时间？另外这 4 周做完，怎样才算“过关”而不是自嗨？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 3 轮：方向与风险兜底达成共识，学生追问可执行的每周 8 小时细粒度时间表与硬性工程验收红线。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "8 小时精确排班与验收红线",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线"
+            ],
+            "openQuestions": [
+              "4 周试跑结束后如何判定加码科研还是转向开源实习？"
+            ],
+            "remainingTurns": 2,
+            "currentRound": 3,
+            "completedRounds": 2
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t10",
+          "seq": 10,
+          "roleId": "eng",
+          "round": 3,
+          "isSupplement": false,
+          "topic": "原子化周计划与工程验收卡",
+          "text": "承接王导师的简历倒推标准，我直接给你一张能钉在桌上的 8 小时排班与验收卡：周一、三、五晚各固定 45 分钟（共 2.25 小时）只做“无编译依赖任务”——精读论文小节、拆解开源 Issue、写设计草图；周二、四晚坚决零占用，全部留给操作系统与计网作业复习；周六下午 3.5 小时作为唯一深潜块，专攻代码修改、自动化测试与基准跑分；周日晚 1.25 小时写复盘日志并整理 commit。4 周过关必须同时满足四条硬指标：① 仓库有一键 Docker/脚本复现；② 核心改动单测覆盖 ≥70%；③ 产出 1 份含延迟/内存/吞吐对照的实验报告；④ 至少提交 1 个真实社区 PR 或可复查的复现 Issue。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【周中45分钟·周六3.5小时·每周8小时】；发言评估通过：由工程实践导师将目标拆解为原子化周排班与四条可量化验收红线；主智能体调度陈老师；本轮评估暂不发言：周教授、王导师（由陈老师统一沉淀工程验收细则）",
+            "evidenceIds": [
+              "e2"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "原子化周计划与工程验收卡",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线",
+              "原子化周计划与工程验收卡"
+            ],
+            "openQuestions": [
+              "第 4 周末应依据哪些客观信号拍板后续方向，且本周须向学院核实什么？"
+            ],
+            "remainingTurns": 1,
+            "currentRound": 3,
+            "completedRounds": 3
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t11",
+          "seq": 11,
+          "roleId": "stu",
+          "round": 4,
+          "isSupplement": false,
+          "topic": "止损拍板与本周首步",
+          "text": "这张周计划表和四条验收标准太清晰了，连周二周四护绩点都帮我留出来了。最后一轮我想确认两件事：第一，4 周跑完后我看哪几个客观信号决定继续深扎实验室科研还是主攻 OSPP/工程实习？第二，就在这周之内，我第一步最该核实和启动哪些具体动作？",
+          "decision": {
+            "action": "ask",
+            "reason": "主智能体开启第 4 轮（终局收敛）：学生确认执行框架，请求明确第 4 周止损拍板指标与本周 7 天启动动作清单。",
+            "evidenceIds": []
+          },
+          "progressAfter": {
+            "currentTopic": "止损拍板与本周首步",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线",
+              "原子化周计划与工程验收卡",
+              "止损拍板与本周首步"
+            ],
+            "openQuestions": [
+              "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+              "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
+            ],
+            "remainingTurns": 1,
+            "currentRound": 4,
+            "completedRounds": 3
+          },
+          "stateChanges": []
+        },
+        {
+          "id": "t12",
+          "seq": 12,
+          "roleId": "teacher-postgrad",
+          "round": 4,
+          "isSupplement": false,
+          "topic": "终局体检表与本周清单",
+          "text": "我汇总四位导师的共识，给你一套第 4 周“止损与加码体检表”：① 绩点底线：若操作系统或计网任一阶段测验跌破 85 分，立刻把每周 8 小时压半至 4 小时，无条件保排名进前 15%；② 科研适配度三信号：能不靠逐句翻译读完一篇英文方法节、能独立解释基线在某一边界条件下为何失效、周六调完实验后是兴奋而非极度耗竭——命中至少 2 条，第 5 周立刻带复现报告申报 SRTP 并套磁课题组；不足 2 条则果断主攻 OSPP 与大三实习工程线，零沉没成本。本周 7 天你只需做三件事：周三前查清学院近两年推免细则与 SRTP 截止日，周五前敲定 1 个带 Docker 复现包的系统/SE 项目，周六下午跑通第一版基线并建好公开记录仓库。",
+          "decision": {
+            "action": "supplement",
+            "reason": "命中画像【大二冲前15%·需明确止损指标】；发言评估通过：由升学规划导师整合四方观点，给出第 4 周量化分流信号、本周 7 天启动动作与待核实官方项；本轮全部核心议题已收敛结案。",
+            "evidenceIds": [
+              "e3",
+              "e5"
+            ]
+          },
+          "progressAfter": {
+            "currentTopic": "终局体检表与本周清单",
+            "coveredTopics": [
+              "明确诉求与时间画像",
+              "科研入门门槛",
+              "工程交付与风险反驳",
+              "保研绩点安全线",
+              "双用途最小闭环探索",
+              "科研工程化选题策略",
+              "补充信息",
+              "实习退路与一鱼两吃",
+              "8 小时精确排班与验收红线",
+              "原子化周计划与工程验收卡",
+              "止损拍板与本周首步",
+              "终局体检表与本周清单"
+            ],
+            "openQuestions": [
+              "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+              "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
+            ],
+            "remainingTurns": 0,
+            "currentRound": 4,
+            "completedRounds": 4
           },
           "stateChanges": []
         }
@@ -528,42 +3876,136 @@
     "recommendations": [
       {
         "id": "a1",
-        "roleId": "res",
-        "turnId": "t2",
-        "text": "先尝试一次复现实验。",
+        "roleId": "teacher-postgrad",
+        "turnId": "t4",
+        "text": "大二下首要任务是将专业绩点排名从前 22% 稳步推入前 15% 安全区，周二、四晚设为专业课零占用红线，严防课外项目拖垮操作系统与计算机网络成绩。",
         "conditions": [
-          "能留出连续两小时"
+          "当前绩点排名前 22%，处于常规推免边缘区",
+          "距大三夏令营约 14 个月"
+        ],
+        "kind": "fact",
+        "evidenceIds": [
+          "e3"
+        ],
+        "pendingChecks": [
+          "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。"
+        ]
+      },
+      {
+        "id": "a2",
+        "roleId": "res",
+        "turnId": "t6",
+        "text": "优先选择带 Artifact Evaluation 与 Docker 封装的系统/软件工程方向开源论文，前 2 周复现基线主表指标（误差 ≤ 2%），后 2 周补齐回归测试与性能剖面分析，低成本试出真实科研手感。",
+        "conditions": [
+          "周六下午具备 3.5 小时连续专注时段",
+          "已修操作系统与计算机网络"
         ],
         "kind": "role_opinion",
         "evidenceIds": [
-          "e1"
+          "e1",
+          "e4"
+        ],
+        "pendingChecks": [
+          "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
+        ]
+      },
+      {
+        "id": "a3",
+        "roleId": "eng",
+        "turnId": "t10",
+        "text": "严格按「周中一/三/五各 45 分钟拆 Issue 与读文档 + 周六 3.5 小时深潜编码 + 周日 1.25 小时复盘」推进，4 周验收须同时满足一键复现脚本、单测覆盖 ≥70%、量化性能对比报告与至少 1 个公开 PR/Issue。",
+        "conditions": [
+          "周中仅具备 45–60 分钟零散片段",
+          "每周总课余预算不超过 8 小时"
+        ],
+        "kind": "role_opinion",
+        "evidenceIds": [
+          "e2"
         ],
         "pendingChecks": []
       },
       {
-        "id": "a2",
-        "roleId": "eng",
-        "turnId": "t4",
-        "text": "先试做一个小功能。",
+        "id": "a4",
+        "roleId": "teacher-career",
+        "turnId": "t8",
+        "text": "将 4 周产出直接对齐「开源之夏 OSPP」社区需求或知名基础软件仓库，把性能基准数字和合并 PR 沉淀为公开履历，同时服务保研面试深挖与保研滑档后的大三暑期实习兜底。",
         "conditions": [
-          "每次约一小时"
+          "希望在冲刺保研的同时保留大三暑期实习退路"
         ],
         "kind": "role_opinion",
-        "evidenceIds": [],
+        "evidenceIds": [
+          "e5",
+          "e2"
+        ],
+        "pendingChecks": []
+      },
+      {
+        "id": "a5",
+        "roleId": "teacher-postgrad",
+        "turnId": "t12",
+        "text": "第 4 周末执行双红线体检：核心专业课随堂测验 ≥85 分且科研适配三信号命中 ≥2 项则申报 SRTP 并带复现报告套磁课题组；否则第 5 周果断转向 OSPP 与工程实习线，实现零沉没成本分流。",
+        "conditions": [
+          "完成 4 周双用途最小闭环试跑",
+          "保留每周耗时与专业课测验记录"
+        ],
+        "kind": "model_inference",
+        "evidenceIds": [
+          "e3",
+          "e5"
+        ],
         "pendingChecks": [
-          "需向课程负责人确认验收方式。"
+          "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+          "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
         ]
       }
     ],
     "openQuestions": [
-      "需向课程负责人确认验收方式。"
+      "向本院教务处核实近两年软件工程专业保研推免的绩点排名安全线与竞赛加分口径。",
+      "确认本学期学院本科生科研训练（SRTP）立项截止日期及意向课题组是否接受大二生旁听组会。"
     ],
     "evidenceIndex": [
       {
         "id": "e1",
         "status": "available",
-        "label": "自拟科研体验任务卡",
-        "locator": "任务一，第 1 段"
+        "exportStatus": "available",
+        "label": "全国硕士研究生招生工作管理规定（复试与推免潜质考核口径）",
+        "locator": "教育部研招网公开政策 · 专业素养与科研实践能力评估要点",
+        "excerpt": "招生单位在推免及复试考核中重点考察考生的专业基础、科研潜质与综合实践能力；本科阶段可复查的实验复现记录、学术训练报告与真实代码贡献是区分候选人研究能力的核心依据。",
+        "sourceUrl": "https://yz.chsi.com.cn/kyzx/jybzc/"
+      },
+      {
+        "id": "e2",
+        "status": "available",
+        "exportStatus": "available",
+        "label": "中科院软件所「开源之夏 OSPP」本科生项目实践指南",
+        "locator": "学生申请与结项验收标准 · 双周里程碑与 PR 交付规范",
+        "excerpt": "面向高校学生的开源实践项目要求按双周里程碑提交可复现代码补丁（PR）、自动化测试与清晰文档；将任务拆解为 45–60 分钟可闭环的原子 Issue，是周中时间零散学生稳健交付的关键方法。",
+        "sourceUrl": "https://summer-ospp.ac.cn/"
+      },
+      {
+        "id": "e3",
+        "status": "available",
+        "exportStatus": "available",
+        "label": "全国推免服务系统与高校推免资格审查原则",
+        "locator": "学信网推免服务系统 · 学业成绩基准与综合评价说明",
+        "excerpt": "推荐优秀应届本科毕业生免试攻读研究生普遍以核心专业课学业成绩（绩点排名）为入围基准门槛，并结合科研成果与学科竞赛综合择优；具体推免比例与加分细则须以所在高校教务处当年通知为准。",
+        "sourceUrl": "https://yz.chsi.com.cn/tm/"
+      },
+      {
+        "id": "e4",
+        "status": "restricted",
+        "exportStatus": "restricted",
+        "label": "高校软件工程院系往届本科生科研训练（SRTP）结题复盘样本",
+        "locator": "资料编号 e4（院系内部教学复盘语料）；公开转载与原文导出授权待项目组复核"
+      },
+      {
+        "id": "e5",
+        "status": "available",
+        "exportStatus": "available",
+        "label": "国家大学生就业服务平台 · 软件研发类实习能力模型参考",
+        "locator": "技术研发岗暑期实习简历核验与面试深挖要点",
+        "excerpt": "技术类实习面试优先关注候选人在真实工程约束下定位性能瓶颈、输出量化基准指标（延迟、吞吐、测试覆盖率）与独立排查故障的能力；附带公开代码仓库和复盘数据的项目显著优于静态课程作业。",
+        "sourceUrl": "https://www.ncss.cn/"
       }
     ]
   },
@@ -571,9 +4013,45 @@
     {
       "id": "e1",
       "status": "available",
-      "label": "自拟科研体验任务卡",
-      "locator": "任务一，第 1 段",
-      "excerpt": "本案例的复现实验需要连续两小时。"
+      "exportStatus": "available",
+      "label": "全国硕士研究生招生工作管理规定（复试与推免潜质考核口径）",
+      "locator": "教育部研招网公开政策 · 专业素养与科研实践能力评估要点",
+      "excerpt": "招生单位在推免及复试考核中重点考察考生的专业基础、科研潜质与综合实践能力；本科阶段可复查的实验复现记录、学术训练报告与真实代码贡献是区分候选人研究能力的核心依据。",
+      "sourceUrl": "https://yz.chsi.com.cn/kyzx/jybzc/"
+    },
+    {
+      "id": "e2",
+      "status": "available",
+      "exportStatus": "available",
+      "label": "中科院软件所「开源之夏 OSPP」本科生项目实践指南",
+      "locator": "学生申请与结项验收标准 · 双周里程碑与 PR 交付规范",
+      "excerpt": "面向高校学生的开源实践项目要求按双周里程碑提交可复现代码补丁（PR）、自动化测试与清晰文档；将任务拆解为 45–60 分钟可闭环的原子 Issue，是周中时间零散学生稳健交付的关键方法。",
+      "sourceUrl": "https://summer-ospp.ac.cn/"
+    },
+    {
+      "id": "e3",
+      "status": "available",
+      "exportStatus": "available",
+      "label": "全国推免服务系统与高校推免资格审查原则",
+      "locator": "学信网推免服务系统 · 学业成绩基准与综合评价说明",
+      "excerpt": "推荐优秀应届本科毕业生免试攻读研究生普遍以核心专业课学业成绩（绩点排名）为入围基准门槛，并结合科研成果与学科竞赛综合择优；具体推免比例与加分细则须以所在高校教务处当年通知为准。",
+      "sourceUrl": "https://yz.chsi.com.cn/tm/"
+    },
+    {
+      "id": "e4",
+      "status": "restricted",
+      "exportStatus": "restricted",
+      "label": "高校软件工程院系往届本科生科研训练（SRTP）结题复盘样本",
+      "locator": "资料编号 e4（院系内部教学复盘语料）；公开转载与原文导出授权待项目组复核"
+    },
+    {
+      "id": "e5",
+      "status": "available",
+      "exportStatus": "available",
+      "label": "国家大学生就业服务平台 · 软件研发类实习能力模型参考",
+      "locator": "技术研发岗暑期实习简历核验与面试深挖要点",
+      "excerpt": "技术类实习面试优先关注候选人在真实工程约束下定位性能瓶颈、输出量化基准指标（延迟、吞吐、测试覆盖率）与独立排查故障的能力；附带公开代码仓库和复盘数据的项目显著优于静态课程作业。",
+      "sourceUrl": "https://www.ncss.cn/"
     }
   ]
 }

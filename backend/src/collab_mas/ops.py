@@ -341,7 +341,13 @@ class RequestGuardMiddleware:
         await send({"type": "http.response.body", "body": body})
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope.get("path") in PUBLIC_PATHS:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        method = (scope.get("method") or "GET").upper()
+        # Public probe endpoints and static/SPA GET/HEAD/OPTIONS assets bypass API rate/concurrency caps
+        # so single-origin frontend hosting (hundreds of font/CSS/JS/GLB assets) never triggers HTTP 429.
+        if path in PUBLIC_PATHS or (method in {"GET", "HEAD", "OPTIONS"} and not path.startswith("/api/")):
             return await self.app(scope, receive, send)
 
         headers = {

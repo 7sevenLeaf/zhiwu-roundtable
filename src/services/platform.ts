@@ -53,16 +53,6 @@ export function closeDetail() {
     roleDrawerClose.click()
     return true
   }
-  const sidebarClose = document.querySelector<HTMLButtonElement>('[data-sidebar-close]')
-  if (sidebarClose) {
-    sidebarClose.click()
-    return true
-  }
-  const roleStripToggle = document.querySelector<HTMLButtonElement>('[data-role-strip-toggle][aria-expanded="true"]')
-  if (roleStripToggle && document.querySelector('[data-role-strip-open]')) {
-    roleStripToggle.click()
-    return true
-  }
   const expanded = document.querySelector<HTMLButtonElement>('[data-turn-detail][aria-expanded="true"]')
   if (!expanded) return false
   expanded.click()

@@ -37,6 +37,10 @@ const byRoleId: Record<string, string> = {
   T08_phd: teacherResearch,
   T09_career: teacherCareer,
   T10_wellbeing: student4,
+  AcademicPositioningAgent: teacherPostgrad,
+  PathwayStrategyAgent: teacherEngineering,
+  CompetencyCoachingAgent: teacherResearch,
+  TopicSupervisorAgent: teacherMentor,
 }
 
 export function studentPersonaAvatar(index: number) {

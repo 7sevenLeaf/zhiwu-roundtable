@@ -97,7 +97,9 @@ class LiveInterviewConfig(BaseModel):
     depth: Literal["brief", "standard", "deep", "简短", "标准", "深入"] | None = None
     adaptiveConvergence: bool = False
     modelProvider: str | None = None
+    modelId: str | None = None
     enableThinking: bool = False
+    showThinkingSummary: bool | None = None
 
 
 class CreateLiveSessionRequest(BaseModel):
@@ -135,6 +137,7 @@ class FollowupLiveSessionRequest(BaseModel):
     message: str = Field(min_length=1, max_length=800)
     expectedVersion: int | None = Field(default=None, ge=1)
     nextRoleId: str | None = Field(default=None, max_length=80)
+    targetRoleId: str | None = Field(default=None, max_length=80)
 
 
 class AuthRegisterRequest(BaseModel):
@@ -185,6 +188,7 @@ class RecommendationRequest(BaseModel):
     goal: str = Field(default="", max_length=400)
     background: str = Field(default="", max_length=400)
     courses: list[str] = Field(default_factory=list, max_length=20)
+    constraints: list[str] = Field(default_factory=list, max_length=20)
     topK: int = Field(default=4, ge=1, le=12)
 
 
@@ -297,13 +301,955 @@ def _public_config(config: LiveInterviewConfig) -> dict[str, Any]:
     return {k: raw[k] for k in _PUBLIC_CONFIG_FIELDS if k in raw}
 
 
-def _resolve_soft_turn_cap(config: LiveInterviewConfig) -> tuple[bool, int]:
-    """Return (adaptive_enabled, effective_soft_cap) honoring brief/standard/deep depth."""
+def _resolve_depth_policy(config: LiveInterviewConfig, teacher_count: int = 2) -> tuple[bool, int, int]:
+    """Return (adaptive_enabled, min_turns_before_converge, soft_turn_cap) for brief/standard/deep depths."""
+    max_t = int(config.maxTurns)
     adaptive = bool(config.adaptiveConvergence or config.depth is not None)
     if not adaptive:
-        return False, int(config.maxTurns)
-    cap = _DEPTH_SOFT_CAP.get(str(config.depth or "standard"), int(config.maxTurns))
-    return True, max(3, min(int(config.maxTurns), cap))
+        return False, max_t, max_t
+    t_cnt = max(1, int(teacher_count))
+    depth_raw = str(config.depth or "standard").strip().lower()
+    if depth_raw in {"brief", "简短"}:
+        min_turns = min(max_t, max(3, t_cnt + 2))
+        soft_cap = min(max_t, max(4, t_cnt + 2))
+    elif depth_raw in {"deep", "深入"}:
+        min_turns = min(max_t, max(7, t_cnt + 5))
+        soft_cap = min(max_t, max(8, t_cnt + 6))
+    else:
+        min_turns = min(max_t, max(5, t_cnt + 3))
+        soft_cap = min(max_t, max(6, t_cnt + 4))
+    return True, min_turns, max(min_turns, soft_cap)
+
+
+def _resolve_soft_turn_cap(config: LiveInterviewConfig, teacher_count: int = 2) -> tuple[bool, int]:
+    """Backward-compatible wrapper returning (adaptive_enabled, effective_soft_cap)."""
+    adaptive, _min_t, soft_cap = _resolve_depth_policy(config, teacher_count=teacher_count)
+    return adaptive, soft_cap
+
+
+_CN_NUM_MAP: dict[str, float] = {
+    "零": 0.0,
+    "一": 1.0,
+    "二": 2.0,
+    "两": 2.0,
+    "三": 3.0,
+    "四": 4.0,
+    "五": 5.0,
+    "六": 6.0,
+    "七": 7.0,
+    "八": 8.0,
+    "九": 9.0,
+    "十": 10.0,
+}
+
+_WEEKLY_HOURS_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"每周(?:只?有|仅|最多|改为|改到|调整为|缩减(?:为|到)?|限制(?:为|在)?|按|大约|大概|约|可投入|可用|能投入|只有)?\s*"
+        r"(\d+(?:\.\d+)?|[一二两三四五六七八九十]{1,2}(?:个)?半?)\s*(?:个)?(?:小时|h|H)"
+    ),
+    re.compile(r"(\d+(?:\.\d+)?)\s*(?:h|H|小时)\s*/\s*周"),
+    re.compile(r"(?:总计|总共|合计)?不超过\s*(\d+(?:\.\d+)?|[一二两三四五六七八九十]{1,2}(?:个)?半?)\s*(?:个)?(?:小时|h|H)"),
+)
+
+_EXCLUDED_RESOURCE_RULES: tuple[tuple[str, re.Pattern[str], re.Pattern[str], re.Pattern[str]], ...] = (
+    (
+        "实验室",
+        re.compile(r"(?:无|没有|没|缺少|不具备|无法使用|不用|不依赖|零)\s*实验室(?:资源|条件|环境|设备)?"),
+        re.compile(r"(?:去|进|在|进入|使用|借助|利用|依托|申请|联系)[^，,。；;！？\n]{0,6}实验室"),
+        re.compile(r"(?:无|没有|无需|不依赖|不用|零|不进|非)实验室"),
+    ),
+    (
+        "课题组/导师带教",
+        re.compile(r"(?:不能进组|进不了组|无课题组|没有课题组|没有导师带|无导师指导|不进实验室|不进组)"),
+        re.compile(r"(?:立刻进组|直接进组|加入课题组|在课题组完成|跟课题组做实验)"),
+        re.compile(r"(?:无需进组|不进组|无课题组|暂不进组|没有课题组)"),
+    ),
+    (
+        "GPU/高端算力",
+        re.compile(r"(?:无|没有|缺少|零)\s*(?:gpu|显卡|算力|服务器)", re.I),
+        re.compile(r"(?:使用本地\s*gpu|多卡训练|租用高端显卡|在服务器集群训练)", re.I),
+        re.compile(r"(?:无\s*gpu|无需\s*gpu|不用显卡|零算力|免费\s*colab|cpu\s*即可)", re.I),
+    ),
+    (
+        "付费预算/经费",
+        re.compile(r"(?:零预算|无预算|没有预算|没有经费|零成本|不花钱|没钱报班)"),
+        re.compile(r"(?:购买付费课程|报付费辅导班|采购付费设备|花钱买)"),
+        re.compile(r"(?:零预算|零成本|免费|不花钱|开源免费)"),
+    ),
+)
+
+_OFF_TOPIC_DRIFT_RE = re.compile(
+    r"做手工|手工艺|折纸|做菜|烹饪|食谱|做饭|烘焙|做蛋糕|奶茶配方|旅游攻略|打卡景点|穿搭建议|化妆教程|美妆|减肥食谱|健身操|瑜伽课|养猫|养狗|星座运势|追剧推荐|游戏攻略|讲个笑话"
+)
+
+_ACADEMIC_DOMAIN_CUE_RE = re.compile(
+    r"科研|论文|文献|复现|基线|实验|工程|项目|代码|仓库|GitHub|开发|课程|先修|数据结构|操作系统|算法|绩点|GPA|排名|"
+    r"考研|保研|推免|夏令营|复试|初试|408|择校|院校|简章|培养方案|实习|求职|秋招|春招|面试|简历|任务|周|小时|成果|产出|交付|止损|路径|方向|计划|清单|专业",
+    re.I,
+)
+
+_CLARIFICATION_ASK_RE = re.compile(
+    r"请提供(?:你|您)的|请提供[^，。；！？]{0,16}(?:大学|学校|院校|专业|绩点|详细信息|信息|背景|情况)|"
+    r"请(?:先)?(?:告知|告诉|补充|说明)(?:我|一下)?(?:你|您)的|"
+    r"请问(?:你|您)(?:目前|现在)?(?:在读|就读|是|的)?(?:哪所|什么|绩点|GPA|排名|学校|大学|专业)|"
+    r"方便(?:透露|说明|提供)(?:一下)?(?:你|您)的",
+    re.I,
+)
+
+_ACTIONABLE_ADVICE_CUE_RE = re.compile(
+    r"(?:建议(?:优先|先|按|将|把|采用)?|第[一1二2三3四4][步项周]|"
+    r"(?:\d+(?:\.\d+)?\s*(?:小时|h))|"
+    r"可检查(?:成果|产出|交付)|验收标准|交付物|最小闭环|止损(?:标准|指标|线)|"
+    r"先完成|先复现|先核对|拆分为|拆解为|行动清单|优先级)",
+    re.I,
+)
+
+_ROUTINE_POLICY_CHECK_RE = re.compile(
+    r"官方最新培养方案|招生简章|官网为准|当届官网|时间节点核实|4\s*周复盘|阶段复盘"
+)
+
+_HOURS_ITEM_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:个)?(?:小时|h|H)(?!\s*/\s*周)")
+
+
+def _parse_cn_number(raw: str) -> float | None:
+    s = (raw or "").strip().replace("个", "")
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    half = 0.5 if s.endswith("半") else 0.0
+    if half:
+        s = s[:-1]
+    if not s:
+        return 0.5
+    if s in _CN_NUM_MAP:
+        return _CN_NUM_MAP[s] + half
+    if len(s) == 2 and s[0] == "十" and s[1] in _CN_NUM_MAP:
+        return 10.0 + _CN_NUM_MAP[s[1]] + half
+    if len(s) == 2 and s[1] == "十" and s[0] in _CN_NUM_MAP:
+        return _CN_NUM_MAP[s[0]] * 10.0 + half
+    if len(s) == 3 and s[1] == "十" and s[0] in _CN_NUM_MAP and s[2] in _CN_NUM_MAP:
+        return _CN_NUM_MAP[s[0]] * 10.0 + _CN_NUM_MAP[s[2]] + half
+    return None
+
+
+def _extract_latest_constraints(text: str) -> dict[str, Any]:
+    """Parse latest weekly hour budget, excluded resources & schedule constraints from user message."""
+    raw = (text or "").strip()
+    parsed_hours: float | None = None
+    for pat in _WEEKLY_HOURS_PATTERNS:
+        m = pat.search(raw)
+        if m:
+            val = _parse_cn_number(m.group(1))
+            if val is not None and 0.5 <= val <= 80.0:
+                parsed_hours = round(val, 2)
+                break
+
+    excluded: list[str] = []
+    for res_name, excl_pat, _pos_pat, _neg_pat in _EXCLUDED_RESOURCE_RULES:
+        if excl_pat.search(raw):
+            excluded.append(res_name)
+
+    extra: list[str] = []
+    if re.search(r"仅周末|只有周末", raw):
+        extra.append("仅周末可用")
+    elif m_wknd := re.search(r"周末(?:有|只有|整块)?\s*(\d+(?:\.\d+)?)\s*(?:个)?(?:小时|h)", raw, re.I):
+        extra.append(f"周末整块 {m_wknd.group(1)} 小时")
+    if m_span := re.search(r"(?:只有|仅|未来|前)?\s*([一二两三四五六1-8])\s*周(?:内)?", raw):
+        extra.append(f"周期限制：{m_span.group(1)}周")
+    if re.search(r"第一周|第1周|首周", raw):
+        extra.append("需给出第一周具体可执行任务")
+    if re.search(r"第四周|第4周", raw):
+        extra.append("需明确第四周选择/止损标准")
+    if re.search(r"零论文|零科研|无科研基础|零基础", raw):
+        extra.append("零科研/论文基础起步")
+    for neg_pat, neg_label in (
+        (r"不(?:打算|想|考虑)读博", "不考虑读博"),
+        (r"不(?:打算|想|考虑)出国|放弃留学", "不考虑出国留学"),
+        (r"不(?:打算|想|考虑)考研", "不考虑考研"),
+    ):
+        if re.search(neg_pat, raw):
+            extra.append(neg_label)
+
+    return {
+        "weekly_hours": parsed_hours,
+        "excluded_resources": list(dict.fromkeys(excluded)),
+        "extra_constraints": list(dict.fromkeys(extra)),
+        "has_overrides": bool(parsed_hours is not None or excluded or extra),
+    }
+
+
+def _init_effective_constraints(config: LiveInterviewConfig) -> dict[str, Any]:
+    """Initialize effective session constraint state from initial config (never mutates public config)."""
+    init_blob = "；".join(
+        p for p in (config.goal, config.background or "", *list(config.constraints or [])) if p
+    )
+    parsed = _extract_latest_constraints(init_blob)
+    return {
+        "weekly_hours": float(config.weeklyHours),
+        "hours_overridden": False,
+        "excluded_resources": list(parsed["excluded_resources"]),
+        "extra_constraints": list(dict.fromkeys([*(config.constraints or []), *parsed["extra_constraints"]])),
+        "latest_followup_message": "",
+        "latest_override_turn_seq": None,
+        "confirmed_updates": [],
+    }
+
+
+def _is_stale_weekly_hours_entry(entry: str, active_hours: float) -> bool:
+    """Return True if a constraint tag states a weekly-hours value different from active_hours (or redundant)."""
+    s = (entry or "").strip()
+    if not s:
+        return False
+    for pat in _WEEKLY_HOURS_PATTERNS:
+        m = pat.search(s)
+        if m:
+            val = _parse_cn_number(m.group(1))
+            if val is not None and abs(val - float(active_hours)) >= 0.05:
+                return True
+            # Also drop pure weekly-hours tag like "每周4小时" since active weeklyHours is rendered explicitly
+            if len(s) <= 12:
+                return True
+    return False
+
+
+def _merge_effective_constraints(rec: dict[str, Any], message: str, *, turn_seq: int) -> str:
+    """Persist latest user constraints from follow-up without mutating historical `rec['config']`."""
+    eff = rec.setdefault("effective_constraints", _init_effective_constraints(rec["config_obj"]))
+    parsed = _extract_latest_constraints(message)
+    updates: list[str] = []
+
+    if parsed["weekly_hours"] is not None:
+        old_h = float(eff.get("weekly_hours") or rec["config_obj"].weeklyHours)
+        new_h = float(parsed["weekly_hours"])
+        eff["weekly_hours"] = new_h
+        if abs(new_h - float(rec["config_obj"].weeklyHours)) >= 0.05:
+            eff["hours_overridden"] = True
+        # Prune stale pre-meeting weekly-hours entries (e.g. "每周8小时") from extra_constraints!
+        eff["extra_constraints"] = [
+            c for c in (eff.get("extra_constraints") or []) if not _is_stale_weekly_hours_entry(c, new_h)
+        ]
+        updates.append(f"每周可用时间更新为 {new_h:g} 小时（原 {old_h:g} 小时）")
+        rec["world"].profile.available_weekly_hours = new_h
+        rec["interviewee"].identity_background.available_weekly_hours = new_h
+
+    for res_name in parsed["excluded_resources"]:
+        if res_name not in eff["excluded_resources"]:
+            eff["excluded_resources"].append(res_name)
+        updates.append(f"排除资源：无{res_name}")
+
+    active_h = float(eff.get("weekly_hours") or rec["config_obj"].weeklyHours)
+    for item in parsed["extra_constraints"]:
+        if eff.get("hours_overridden") and _is_stale_weekly_hours_entry(item, active_h):
+            continue
+        if item not in eff["extra_constraints"]:
+            eff["extra_constraints"].append(item)
+
+    eff["latest_followup_message"] = message.strip()
+    eff["latest_override_turn_seq"] = turn_seq
+    if updates:
+        eff.setdefault("confirmed_updates", []).extend(updates)
+        merged_constraints = list(
+            dict.fromkeys(
+                [
+                    *(f"无{r}" for r in eff["excluded_resources"]),
+                    *eff["extra_constraints"],
+                ]
+            )
+        )
+        rec["world"].profile.key_constraints = merged_constraints
+        rec["interviewee"].identity_background.constraints = merged_constraints
+    return "；".join(dict.fromkeys(updates))
+
+
+def _get_effective_weekly_hours(rec: dict[str, Any]) -> float:
+    eff = rec.get("effective_constraints") or {}
+    val = eff.get("weekly_hours")
+    if val is not None:
+        return float(val)
+    return float(rec["config_obj"].weeklyHours)
+
+
+def _get_excluded_resources(rec: dict[str, Any]) -> list[str]:
+    eff = rec.get("effective_constraints") or {}
+    return [str(x) for x in (eff.get("excluded_resources") or []) if str(x).strip()]
+
+
+def _get_effective_constraints_list(rec: dict[str, Any]) -> list[str]:
+    eff = rec.get("effective_constraints") or {}
+    return [str(x) for x in (eff.get("extra_constraints") or []) if str(x).strip()]
+
+
+def _is_clarification_question(text: str) -> bool:
+    """Detect pure information-solicitation / clarification turns that are NOT actionable advice."""
+    clean = re.sub(r"\s+", " ", (text or "")).strip()
+    if not clean:
+        return True
+    has_action = bool(_ACTIONABLE_ADVICE_CUE_RE.search(clean)) and len(clean) >= 32
+    if _CLARIFICATION_ASK_RE.search(clean) and not has_action:
+        return True
+    sents = [s.strip() for s in re.split(r"(?<=[。！？!?；;])", clean) if s.strip()]
+    if sents:
+        q_sents = [s for s in sents if s.endswith(("?", "？")) or _CLARIFICATION_ASK_RE.search(s)]
+        if len(q_sents) == len(sents) and not has_action:
+            return True
+        if len(q_sents) >= 1 and len(clean) <= 56 and not has_action:
+            return True
+    return False
+
+
+def _is_off_topic_reply(text: str, *, goal: str = "", major: str = "") -> bool:
+    """Detect off-topic hallucinations (crafts, cooking, idle chat) unrelated to student planning."""
+    clean = re.sub(r"\s+", " ", (text or "")).strip()
+    if not clean:
+        return True
+    if _OFF_TOPIC_DRIFT_RE.search(clean):
+        return True
+    if _ACADEMIC_DOMAIN_CUE_RE.search(clean):
+        return False
+    # Allow if text clearly references tokens from the user's goal or major
+    anchor_toks = {t for t in re.findall(r"[\u4e00-\u9fff]{2,}", f"{goal} {major}")}
+    if anchor_toks and any(tok in clean for tok in anchor_toks):
+        return False
+    return True
+
+
+def _violates_effective_constraints(
+    text: str,
+    *,
+    eff_hours: float,
+    orig_hours: float,
+    hours_overridden: bool,
+    excluded_resources: list[str],
+) -> list[str]:
+    """Verify reply honors latest weekly hour budget & excluded resources."""
+    issues: list[str] = []
+    clean = (text or "").strip()
+    if not clean:
+        return ["empty_reply"]
+
+    # 1) Check stale original weekly hours leaked after user lowered/changed budget
+    if hours_overridden and abs(eff_hours - orig_hours) >= 0.25:
+        stale_h_pat = re.compile(
+            rf"(?<!原)(?<!会前)(?<!调整前)(?<!从)(?:每周|周均|按)\s*{orig_hours:g}\s*(?:个)?(?:小时|h|H)|"
+            rf"(?<!原){orig_hours:g}\s*(?:h|H|小时)\s*/\s*周"
+        )
+        if stale_h_pat.search(clean):
+            issues.append(f"stale_weekly_hours:{orig_hours:g}h")
+
+    # 2) Check any stated weekly budget exceeding effective hours
+    for m in re.finditer(r"每周(?:投入|安排|约|需要|花|用|仅|共|总计)?\s*(\d+(?:\.\d+)?)\s*(?:个)?(?:小时|h|H)", clean):
+        mentioned = float(m.group(1))
+        if mentioned > eff_hours + 0.25:
+            issues.append(f"weekly_budget_exceeded:{mentioned:g}h>{eff_hours:g}h")
+            break
+
+    # 3) Check summed itemized task hours in numbered/bulleted plans
+    task_hours: list[float] = []
+    for line in re.split(r"[\n；;。]", clean):
+        line_s = line.strip()
+        if not line_s:
+            continue
+        if re.search(r"每周|总计|合计|上限|不超过|原\s*\d", line_s):
+            continue
+        if re.search(r"(?:^[（(]?[1-6一二三四五六][）)、.\s]|任务|步骤|模块|阶段|第[一二三四1-4]|周中|周末)", line_s):
+            line_matches = [float(x) for x in _HOURS_ITEM_RE.findall(line_s)]
+            if line_matches:
+                task_hours.append(sum(line_matches))
+    if len(task_hours) >= 2 and sum(task_hours) > eff_hours + 0.25:
+        issues.append(f"task_sum_exceeded:{sum(task_hours):g}h>{eff_hours:g}h")
+
+    # 4) Check excluded resource violations (positive recommendation without negation)
+    for res_name, _excl_pat, pos_pat, neg_pat in _EXCLUDED_RESOURCE_RULES:
+        if res_name not in excluded_resources:
+            continue
+        for clause in re.split(r"[，,。；;！？\n]+", clean):
+            if pos_pat.search(clause) and not neg_pat.search(clause):
+                issues.append(f"excluded_resource_used:{res_name}")
+                break
+
+    return issues
+
+
+def _is_blocking_open_question(question: str) -> bool:
+    """Distinguish blocking unresolved core questions / clarifications from routine post-meeting checks."""
+    q = (question or "").strip()
+    if not q:
+        return False
+    if _ROUTINE_POLICY_CHECK_RE.search(q) and not re.search(r"针对实时追问|未回答|请提供|尚缺|分歧", q):
+        return False
+    return True
+
+
+def _split_hour_budget(total_hours: float) -> tuple[float, float, float]:
+    """Split weekly hour budget into 3 executable sub-blocks whose exact sum equals total_hours."""
+    total = max(1.0, round(float(total_hours) * 2.0) / 2.0)
+    h1 = max(0.5, round(total * 0.35 * 2.0) / 2.0)
+    h2 = max(0.5, round(total * 0.40 * 2.0) / 2.0)
+    h3 = round(total - h1 - h2, 2)
+    if h3 < 0.5:
+        h3 = 0.5
+        rem = max(0.5, round(total - h3, 2))
+        h1 = max(0.5, round(rem * 0.45 * 2.0) / 2.0)
+        h2 = max(0.0, round(total - h1 - h3, 2))
+    return h1, h2, h3
+
+
+def _build_role_grounded_mentor_reply(
+    rec: dict[str, Any],
+    speaker: dict[str, Any],
+    *,
+    user_query: str,
+    is_followup: bool = False,
+    is_last: bool = False,
+    peer_summary: str = "",
+) -> str:
+    """Generate role-differentiated, constraint-exact, high-density actionable mentor advice."""
+    config: LiveInterviewConfig = rec["config_obj"]
+    grade_cn: str = rec["grade_cn"]
+    courses: list[str] = rec["courses"]
+    eff_hours = _get_effective_weekly_hours(rec)
+    excluded = _get_excluded_resources(rec)
+    extra_cons = _get_effective_constraints_list(rec)
+    h1, h2, h3 = _split_hour_budget(eff_hours)
+    total_h = round(h1 + h2 + h3, 2)
+
+    role_id = str(speaker.get("id") or "")
+    course_txt = f"结合你已修的{'、'.join(courses[:3])}，" if courses else f"结合你{config.major}{grade_cn}当前基础，"
+    no_lab = "实验室" in excluded
+    no_lab_note = (
+        "（完全无需实验室资源，仅用个人电脑与公开开源工具即可独立完成）"
+        if no_lab
+        else (f"（严格避开{'、'.join(excluded)}限制）" if excluded else "")
+    )
+    focus_clause = _extract_clean_focus_phrase(user_query or config.goal)
+    constraint_prefix = (
+        f"按你最新确认的每周 {eff_hours:g} 小时预算"
+        + (f"与无{'/'.join(excluded)}条件" if excluded else "")
+        if is_followup or (rec.get("effective_constraints") or {}).get("hours_overridden") or excluded
+        else f"在每周 {eff_hours:g} 小时预算下"
+    )
+    peer_bridge = f"承接前序导师的观点，我从{speaker['expertise']}补齐关键落点：" if peer_summary else ""
+
+    if role_id == "CompetencyCoachingAgent":
+        task1 = (
+            f"1）文献/需求速读与选题锁定（{h1:g}小时）：在 Google Scholar/arXiv 精读 1 篇与{config.major}核心课衔接紧密的近两年顶会短文（或选定 1 个高星开源工程议题），写清核心方法与输入输出；"
+            if no_lab
+            else f"1）精读定位与基线锁定（{h1:g}小时）：{course_txt}选定 1 篇代表性论文或核心工程模块，梳理问题定义与评测指标；"
+        )
+        task2 = (
+            f"2）轻量独立复现/最小原型（{h2:g}小时）：在个人电脑或免费 Colab 跑通开源基线仓库（或完成 1 个带单测的核心功能接口），不依赖实验室设备；"
+            if no_lab
+            else f"2）最小闭环实操验证（{h2:g}小时）：独立跑通开源基线或完成可运行的核心代码模块，并记录关键指标与报错排查过程；"
+        )
+        task3 = (
+            f"3）复盘与可展示交付物整理（{h3:g}小时）：输出 1 份结构化复现笔记/README（含运行截图、性能指标与 2 个可改进点），总计 {total_h:g} 小时严格不超过每周 {eff_hours:g} 小时。"
+        )
+        return (
+            f"{peer_bridge}从科研能力与实操验证视角给出明确判断：{constraint_prefix}{no_lab_note}，"
+            f"围绕「{focus_clause}」最稳妥的做法是先用第一周跑通一个“零门槛可检验小闭环”，不要空想路线。"
+            f"具体第一周任务拆分（合计 {total_h:g} 小时）：{task1}{task2}{task3}"
+            f"可检查成果：1 份带实验/运行结果的 GitHub 仓库或 Markdown 复现报告，作为后续是否继续深挖科研或转向工程的客观依据。"
+        )
+
+    if role_id == "PathwayStrategyAgent":
+        return (
+            f"{peer_bridge}从路线权衡与止损策略视角直接给结论：{constraint_prefix}{no_lab_note}，"
+            f"{course_txt}不宜同时铺开多条重投入战线，建议围绕「{focus_clause}」采用“先轻量试水、第 4 周凭证据定主线”的双轨验证。"
+            f"本周按总计 {total_h:g} 小时（不超过 {eff_hours:g} 小时）执行对比：1）用 {h1:g} 小时对比目标路线（科研入门 vs 工程实践/升学求职）的真实产出门槛与时间回报；"
+            f"2）用 {h2:g} 小时优先投入回报更确定的核心任务，独立产出 1 个可运行/可复核样本；"
+            f"3）用 {h3:g} 小时写下个人《第 4 周选择与止损标准表》（明确若 4 周内完成基线复现且兴趣稳定则主攻科研，否则果断转向可写进简历的工程作品）。"
+            f"可检查成果：1 份含主次优先级、每周工时账本与量化止损阈值的路线对比决策表。"
+        )
+
+    if role_id == "AcademicPositioningAgent":
+        return (
+            f"{peer_bridge}从院校定位与硬门槛核查视角给你泼一盆清醒的冷水并划清底线：{constraint_prefix}{no_lab_note}，"
+            f"{course_txt}在推进「{focus_clause}」前，必须先校准{config.major}{grade_cn}阶段的硬指标边界，避免方向跑偏。"
+            f"本周严格控制在 {total_h:g} 小时内完成 3 项定位核查：1）用 {h1:g} 小时对照本校培养方案与目标院校/方向最新公开要求，核对先修学分、绩点排名与核心课门槛；"
+            f"2）用 {h2:g} 小时对标往届同专业去向（保研/考研/工程实习），标记自身最突出的 1 项长板与最急需补齐的 1 项短板；"
+            f"3）用 {h3:g} 小时沉淀《专业竞争力定位与核验清单》，列出需以官网当届公告为准的 3 项硬口径。"
+            f"可检查成果：1 份覆盖先修课、绩点底线与目标梯度定位的对标表（总耗时 {total_h:g} 小时 ≤ {eff_hours:g} 小时）。"
+        )
+
+    if role_id == "TopicSupervisorAgent":
+        return (
+            f"{peer_bridge}从周级排期与进度控场视角直接落地排程：{constraint_prefix}{no_lab_note}，"
+            f"把「{focus_clause}」压缩进“周中碎片+周末整块”的刚性节奏里，总计 {total_h:g} 小时绝不超支。"
+            f"第一周刚性日程：1）周中两次碎片时段（共 {h1:g} 小时）：梳理任务边界、整理参考资料与核查清单；"
+            f"2）周末整块专注时段（{h2:g} 小时）：独立完成核心实操交付（代码/笔记/方案草稿），全程零外部设备依赖；"
+            f"3）周日晚复盘验收（{h3:g} 小时）：逐项勾选完成度，记录超时原因并动态微调第 2 周排期。"
+            f"可检查成果：1 份带起止时间与勾选状态的《第一周执行打卡表》及对应阶段产出文件。"
+        )
+
+    # Custom / other mentor persona fallback (still rich, structured & constraint-exact)
+    extra_hint = f"（兼顾{'、'.join(extra_cons[:2])}）" if extra_cons else ""
+    return (
+        f"{peer_bridge}从{speaker['expertise']}视角出发：{constraint_prefix}{no_lab_note}{extra_hint}，"
+        f"{course_txt}针对「{focus_clause}」，建议第一周严格在 {total_h:g} 小时（不超过 {eff_hours:g} 小时）内完成最小闭环验证："
+        f"1）先用 {h1:g} 小时拆解核心目标与前置条件；2）再用 {h2:g} 小时独立完成 1 项可运行/可审阅的核心实操产出；"
+        f"3）最后用 {h3:g} 小时整理复盘文档与阶段止损标准。"
+        f"可检查成果：1 份附带工时记录与关键结论的阶段验收清单；具体升学或培养门槛须以当届官方公布为准。"
+    )
+
+
+def _validate_and_repair_mentor_reply(
+    candidate: str,
+    rec: dict[str, Any],
+    speaker: dict[str, Any],
+    *,
+    user_query: str,
+    is_followup: bool = False,
+    is_last: bool = False,
+    peer_summary: str = "",
+) -> tuple[str, list[str]]:
+    """Validate LLM mentor reply against topic relevance, clarification evasion, and latest constraints.
+
+    Returns (final_text, repair_reasons). Preserves valid on-topic compliant replies intact.
+    """
+    raw = re.sub(r"\s+", " ", (candidate or "")).strip()
+    config: LiveInterviewConfig = rec["config_obj"]
+    eff = rec.get("effective_constraints") or {}
+    eff_hours = _get_effective_weekly_hours(rec)
+    excluded = _get_excluded_resources(rec)
+    hours_overridden = bool(eff.get("hours_overridden"))
+
+    reasons: list[str] = []
+    if not raw:
+        reasons.append("empty")
+    else:
+        if _is_off_topic_reply(raw, goal=f"{config.goal} {user_query}", major=config.major):
+            reasons.append("off_topic")
+        if _is_clarification_question(raw):
+            reasons.append("clarification_only")
+        constraint_issues = _violates_effective_constraints(
+            raw,
+            eff_hours=eff_hours,
+            orig_hours=float(config.weeklyHours),
+            hours_overridden=hours_overridden,
+            excluded_resources=excluded,
+        )
+        reasons.extend(constraint_issues)
+        if is_followup and (hours_overridden or excluded):
+            # In a constraint-override follow-up, ensure the reply actually acknowledges the budget or deliverables
+            if hours_overridden and not re.search(rf"{eff_hours:g}\s*(?:个)?(?:小时|h|H)|不超过", raw):
+                reasons.append("missing_updated_hours_acknowledgement")
+            if excluded and not any(
+                re.search(rf"(?:无|无需|不依赖|不用|零|个人电脑|开源|公开|独立){re.escape(r[:2])}|不依赖实验室|无需实验室|无实验室", raw)
+                for r in excluded
+            ) and not re.search(r"个人电脑|开源|公开|独立完成|在线|本地", raw):
+                reasons.append("missing_resource_constraint_adaptation")
+
+    if not reasons:
+        return raw, []
+
+    repaired = _build_role_grounded_mentor_reply(
+        rec,
+        speaker,
+        user_query=user_query,
+        is_followup=is_followup,
+        is_last=is_last,
+        peer_summary=peer_summary,
+    )
+    return repaired, reasons
+
+
+def _generate_followup_mentor_reply(
+    rec: dict[str, Any],
+    service: Any,
+    speaker: dict[str, Any],
+    followup_msg: str,
+    *,
+    is_last: bool = False,
+    peer_summary: str = "",
+) -> tuple[str, list[str]]:
+    """Generate a mentor reply to a user follow-up with strict latest-constraint override + validation."""
+    config: LiveInterviewConfig = rec["config_obj"]
+    eff_hours = _get_effective_weekly_hours(rec)
+    excluded = _get_excluded_resources(rec)
+    courses = rec["courses"]
+    grade_cn = rec["grade_cn"]
+
+    # Build strict override prompt prioritizing user's latest constraints over pre-meeting config
+    excl_line = f"已明确排除/不可用资源：{'、'.join(excluded)}（严禁推荐依赖这些资源的任务！）" if excluded else "无额外资源排除。"
+    system_prompt = (
+        f"你是{speaker['name']}（专长：{speaker['expertise']}；边界：{speaker.get('knowledgeBoundary', '')}）。\n"
+        "【最高优先级硬规则】用户最新追问约束绝对优先于会前初始条件！\n"
+        f"- 最新每周可用时间上限：{eff_hours:g} 小时（所有任务工时总和严禁超过 {eff_hours:g} 小时，禁止沿用会前旧时长！）\n"
+        f"- {excl_line}\n"
+        "- 禁止跑题闲聊（如手工/做菜等无关内容），禁止用“请提供你的大学详细信息”等反问敷衍拒答。\n"
+        "- 必须紧扣你的导师角色，直接输出：1) 明确判断；2) 按小时拆分的可执行任务（总计不超过上限）；3) 明确可检查阶段成果。"
+    )
+    user_prompt = (
+        f"学生基础：{config.major}{grade_cn}"
+        + (f"，已修课程：{'、'.join(courses[:4])}" if courses else "")
+        + f"；会前目标：{config.goal}\n"
+        + f"【用户最新追问（最高优先级）】{followup_msg}\n"
+        + f"请以{speaker['name']}身份直接给出不超过 {eff_hours:g} 小时、严格遵守最新资源限制的高价值可执行答复："
+    )
+
+    candidate = ""
+    registry = getattr(service, "registry", None)
+    if registry is not None and hasattr(registry, "get"):
+        try:
+            chosen_prov_name = config.modelProvider or config.modelId
+            prov = registry.get(chosen_prov_name) if chosen_prov_name else registry.get()
+            # Only call already-loaded local model or fast cloud provider so unit tests never cold-load HF weights!
+            is_cloud = hasattr(prov, "base_url") and bool(getattr(prov, "api_key", ""))
+            is_loaded_local = getattr(prov, "_mod", None) is not None
+            is_custom_stub = not hasattr(prov, "_ensure_loaded") and callable(getattr(prov, "generate", None))
+            if is_cloud or is_loaded_local or is_custom_stub:
+                resp = prov.generate(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    max_new_tokens=240,
+                    temperature=0.35,
+                    timeout_s=8.0,
+                )
+                candidate = str(getattr(resp, "text", "") or "").strip()
+        except Exception:
+            candidate = ""
+
+    return _validate_and_repair_mentor_reply(
+        candidate,
+        rec,
+        speaker,
+        user_query=followup_msg,
+        is_followup=True,
+        is_last=is_last,
+        peer_summary=peer_summary,
+    )
+
+
+_PAIRED_DELIMITERS: tuple[tuple[str, str], ...] = (
+    ("（", "）"),
+    ("(", ")"),
+    ("「", "」"),
+    ("“", "”"),
+    ("《", "》"),
+    ("【", "】"),
+)
+
+
+def _close_or_trim_unbalanced_delimiters(text: str) -> str:
+    """Ensure summarized text NEVER contains unclosed brackets/quotes or dangling trailing particles."""
+    s = (text or "").strip()
+    if not s:
+        return ""
+    for open_ch, close_ch in _PAIRED_DELIMITERS:
+        while s.count(open_ch) > s.count(close_ch):
+            pos = s.rfind(open_ch)
+            if pos >= 0:
+                s = s[:pos]
+            else:
+                break
+        while s.count(close_ch) > s.count(open_ch) and s.startswith(close_ch):
+            s = s[1:]
+    return s.rstrip("，,；;：:、/+\\-— 的在和与并仅按或及")
+
+
+def _summarize_at_semantic_boundary(text: str, max_len: int = 64) -> str:
+    """Summarize text strictly along intact sentence/clause boundaries with balanced delimiters."""
+    clean = re.sub(r"\s+", " ", (text or "")).strip()
+    if not clean:
+        return ""
+    if len(clean) <= max_len:
+        return _close_or_trim_unbalanced_delimiters(clean)
+
+    # Remove verbose parenthetical asides first so core thesis stays intact without dangling parens
+    compact = re.sub(r"（[^）]{10,}）", "", clean)
+    compact = re.sub(r"\([^)]{14,}\)", "", compact)
+    compact = re.sub(r"([，,；;。])\1+", r"\1", compact).strip()
+    if len(compact) <= max_len:
+        return _close_or_trim_unbalanced_delimiters(compact)
+
+    # Prefer intact sentences first, then intact clauses separated by comma/semicolon
+    sents = [s.strip() for s in re.split(r"(?<=[。！？!?])", compact) if s.strip()]
+    first_sent = sents[0] if sents else compact
+    if len(first_sent) <= max_len:
+        return _close_or_trim_unbalanced_delimiters(first_sent)
+
+    clauses = [c.strip() for c in re.split(r"(?<=[；;，,])", first_sent) if c.strip()]
+    acc = ""
+    for cl in clauses:
+        cand = f"{acc}{cl}"
+        if len(cand) <= max_len:
+            acc = cand
+        else:
+            break
+    if acc and len(acc) >= 12:
+        return _close_or_trim_unbalanced_delimiters(acc)
+
+    # Last resort: break on conjunction/punctuation before max_len, never mid-delimiter
+    window = first_sent[:max_len]
+    for sep in ("。", "；", "，", "：", "、", "并", "且", "以及", "或"):
+        idx = window.rfind(sep)
+        if idx >= max(10, max_len // 3):
+            window = window[:idx]
+            break
+    return _close_or_trim_unbalanced_delimiters(window)
+
+
+def _extract_clean_focus_phrase(text: str, max_len: int = 44) -> str:
+    """Extract a grammatically complete core clause without nested quotes or mid-word truncation."""
+    clean = re.sub(r"\s+", " ", (text or "")).strip().rstrip("。！？!?；;，, ")
+    if not clean:
+        return "当前学业与升学规划目标"
+    # Strip meta-quote lead-ins from simulated student turns so we never produce nested `「老师刚才提到「...`
+    clean = re.sub(r"^(?:老师(?:刚才|之前)?提到(?:的)?|承接(?:上轮|刚才)(?:老师)?(?:的)?|针对上轮)[^，,。；;？?]{0,28}[，,：:]\s*", "", clean)
+    clean = clean.replace("「", "“").replace("」", "”").replace("『", "“").replace("』", "”")
+    clean = re.sub(r"[“”]", "", clean).strip()
+    if not clean:
+        return "当前学业与升学规划目标"
+    if len(clean) <= max_len:
+        return _close_or_trim_unbalanced_delimiters(clean)
+    # Prefer the first substantive goal clause over leading constraint clauses
+    clauses = [c.strip() for c in re.split(r"[。！？!?；;\n]+", clean) if c.strip()]
+    sub_clauses: list[str] = []
+    for cl in clauses:
+        parts = [p.strip() for p in re.split(r"[，,]+", cl) if p.strip()]
+        sub_clauses.extend(parts)
+    # Pick best non-constraint clause that carries a goal/verb cue
+    goal_parts = [
+        p
+        for p in sub_clauses
+        if not re.fullmatch(r"(?:我)?(?:只有|仅有|每周|目前|现在|大[一二三四五]|研[一二])[^，。]{0,16}", p)
+        and len(p) >= 4
+    ]
+    picked = ""
+    for p in (goal_parts or sub_clauses):
+        cand = f"{picked}，{p}" if picked else p
+        if len(cand) <= max_len:
+            picked = cand
+        elif not picked:
+            picked = _summarize_at_semantic_boundary(p, max_len=max_len)
+            break
+        else:
+            break
+    return _close_or_trim_unbalanced_delimiters(picked) or _summarize_at_semantic_boundary(clean, max_len=max_len)
+
+
+def _parse_goal_components(goal: str, background: str = "") -> dict[str, Any]:
+    """Semantically decompose a long user goal into intact primary goal, constraints, and deliverable asks."""
+    raw_goal = re.sub(r"\s+", " ", (goal or "")).strip()
+    raw_bg = re.sub(r"\s+", " ", (background or "")).strip()
+    default_goal = "当前阶段升学与实践路径规划"
+    if not raw_goal and not raw_bg:
+        return {
+            "primary_goal": default_goal,
+            "constraints": [],
+            "deliverables": [],
+            "full_goal": default_goal,
+        }
+
+    # If user hasn't typed a goal yet (e.g. Step 3 initial load with only background filled), derive intact topic from background!
+    effective_source = raw_goal if len(raw_goal) >= 2 else raw_bg
+
+    # Split along intact clause boundaries (never fixed character slice!)
+    sentences = [s.strip() for s in re.split(r"[。！？!?；;\n]+", effective_source) if s.strip()]
+    clauses: list[str] = []
+    for sent in sentences:
+        parts = [p.strip() for p in re.split(r"[，,]+", sent) if p.strip()]
+        clauses.extend(parts)
+
+    constraint_clauses: list[str] = []
+    deliverable_clauses: list[str] = []
+    primary_clauses: list[str] = []
+
+    constraint_pat = re.compile(
+        r"^(?:我)?(?:只有|仅有|每周|目前|现在|但|不过|而且只有|大[一二三四五]|研[一二]|零基础|零科研|无实验室|没有实验室|仅周末|资源有限)"
+    )
+    deliverable_pat = re.compile(
+        r"^(?:请)?(?:给出|列出|制定|规划|提供|帮我定|明确|说明|排定).*(?:任务|标准|清单|方案|计划|步骤|时间表|节点|建议)"
+    )
+
+    for cl in clauses:
+        clean_cl = re.sub(r"^(?:请|希望|想要|我想|帮我|请问|请帮我)", "", cl).strip()
+        if constraint_pat.search(cl) and not re.search(r"比较|对比|权衡|选择|冲刺|争取|申请|准备|切入|规划", cl):
+            constraint_clauses.append(cl)
+        elif deliverable_pat.search(cl):
+            deliverable_clauses.append(clean_cl or cl)
+        else:
+            primary_clauses.append(clean_cl or cl)
+
+    if not primary_clauses:
+        primary_clauses = deliverable_clauses[:1] or clauses[:1]
+        if primary_clauses and deliverable_clauses and primary_clauses[0] == deliverable_clauses[0]:
+            deliverable_clauses = deliverable_clauses[1:]
+
+    # Join intact clauses cleanly (preserve full meaning without mid-phrase chopping; NEVER return empty!)
+    primary_goal = "，".join(primary_clauses[:2]).strip("，,。 ")
+    if len(primary_goal) < 2:
+        primary_goal = _extract_clean_focus_phrase(effective_source, max_len=36).strip("，,。 ")
+    if len(primary_goal) < 2:
+        primary_goal = default_goal
+    # Also extract background constraints if useful
+    if raw_bg:
+        bg_parsed = _extract_latest_constraints(raw_bg)
+        for ex in bg_parsed["excluded_resources"]:
+            lbl = f"无{ex}"
+            if lbl not in constraint_clauses:
+                constraint_clauses.append(lbl)
+
+    return {
+        "primary_goal": primary_goal,
+        "constraints": list(dict.fromkeys(constraint_clauses)),
+        "deliverables": list(dict.fromkeys(deliverable_clauses)),
+        "full_goal": (raw_goal or primary_goal).rstrip("。！？!? "),
+    }
+
+
+def _has_traceable_source(ev_item: Any) -> bool:
+    """Return True only when an EvidenceItem carries a genuinely traceable document source & excerpt."""
+    excerpt = str(getattr(ev_item, "mentor_response", "") or "").strip()
+    if len(excerpt) < 8:
+        return False
+    url = _safe_https_url(getattr(ev_item, "source_url", None))
+    ev_id = str(getattr(ev_item, "evidence_id", "") or "").strip()
+    src = str(getattr(ev_item, "source", "") or "").strip()
+    if url:
+        return True
+    if ev_id.startswith(("KB_", "CNG_", "RAG_", "FACT_")) and src:
+        return True
+    return False
+
+
+def _is_evidence_topically_relevant(ev_item: Any, query_text: str, major: str = "") -> bool:
+    """Ensure attached policy/KB evidence topically supports the student's question (blocks e.g. 306 medicine for CS)."""
+    q_blob = f"{query_text} {major}".lower()
+    ev_blob = (
+        f"{getattr(ev_item, 'evidence_id', '')} {getattr(ev_item, 'source', '')} "
+        f"{getattr(ev_item, 'student_context', '')} {getattr(ev_item, 'mentor_response', '')} "
+        f"{getattr(ev_item, 'admissions_stage', '')}"
+    ).lower()
+    # Block obvious cross-discipline mismatch (e.g., 306 Clinical Medicine attached to CS/SE)
+    if ("306" in ev_blob or "临床医学" in ev_blob or "护理" in ev_blob or "中医" in ev_blob) and not re.search(
+        r"306|医学|临床|护理|中医|药学|口腔|生物|农学", q_blob
+    ):
+        return False
+    if ("408" in ev_blob and "计算机学科专业基础" in ev_blob) and not re.search(
+        r"408|计算机|软件|软工|人工智能|大数据|数据科学|网安|信息|跨考|考研", q_blob
+    ):
+        return False
+    # Check meaningful semantic overlap
+    q_toks = set(re.findall(r"[\u4e00-\u9fff]{2,}|408|306|985|211|gpa", q_blob))
+    ev_toks = set(re.findall(r"[\u4e00-\u9fff]{2,}|408|306|985|211|gpa", ev_blob))
+    if q_toks & ev_toks:
+        return True
+    sim = float(getattr(ev_item, "relevance_sim", 0.0) or 0.0)
+    return sim >= 0.78
+
+
+def _format_repair_reason_cn(code: str) -> str:
+    """Translate internal validation/repair codes into reader-friendly Chinese (never expose raw English codes)."""
+    raw = (code or "").strip().lower()
+    if raw in {"empty", "empty_reply"}:
+        return "补全结构化可执行方案"
+    if raw == "off_topic":
+        return "纠偏跑题内容回归核心目标"
+    if raw == "clarification_only":
+        return "由纯反问转为直接可执行建议"
+    if raw.startswith(("stale_weekly_hours", "weekly_budget_exceeded", "task_sum_exceeded")):
+        return "对齐最新周工时上限"
+    if raw.startswith("excluded_resource_used"):
+        return "移除受限资源依赖"
+    if raw == "missing_updated_hours_acknowledgement":
+        return "明确落实最新周工时约束"
+    if raw == "missing_resource_constraint_adaptation":
+        return "适配最新无受限资源方案"
+    return "按最新约束完成合规校准"
+
+
+def _format_repair_note_cn(codes: list[str]) -> str:
+    if not codes:
+        return ""
+    labels = list(dict.fromkeys(_format_repair_reason_cn(c) for c in codes))[:2]
+    return f"（已按最新约束校准：{'、'.join(labels)}）"
+
+
+def _evaluate_convergence_readiness(rec: dict[str, Any], decision: Any) -> tuple[bool, list[str]]:
+    """Prove genuine multi-mentor consensus before allowing early convergence or '核心观点已收敛'."""
+    turns: list[dict[str, Any]] = rec["turns"]
+    teachers: list[dict[str, Any]] = rec["teachers"]
+    student_id = rec["student"]["id"]
+    spoken_counts: dict[str, int] = rec["spoken_counts"]
+    config: LiveInterviewConfig = rec["config_obj"]
+    eff = rec.get("effective_constraints") or {}
+    eff_hours = _get_effective_weekly_hours(rec)
+    excluded = _get_excluded_resources(rec)
+    hours_overridden = bool(eff.get("hours_overridden"))
+    blockers: list[str] = []
+
+    if not turns:
+        return False, ["尚无已确认话轮"]
+
+    last_turn = turns[-1]
+    if last_turn["roleId"] == student_id:
+        blockers.append("最新话轮为学生提问/追问，导师尚未给出完整回应")
+
+    unspoken = [t["name"] for t in teachers if spoken_counts.get(t["id"], 0) < 1]
+    if unspoken:
+        blockers.append(f"仍有导师尚未发言：{'、'.join(unspoken)}")
+
+    for t in teachers:
+        t_turns = [turn for turn in turns if turn["roleId"] == t["id"]]
+        if not t_turns:
+            continue
+        latest_t_text = t_turns[-1]["text"]
+        if _is_clarification_question(latest_t_text):
+            blockers.append(f"{t['name']}最新发言仍为信息澄清提问，核心任务尚未形成结论")
+        elif _is_off_topic_reply(latest_t_text, goal=config.goal, major=config.major):
+            blockers.append(f"{t['name']}最新发言偏离核心目标")
+        else:
+            c_issues = _violates_effective_constraints(
+                latest_t_text,
+                eff_hours=eff_hours,
+                orig_hours=float(config.weeklyHours),
+                hours_overridden=hours_overridden,
+                excluded_resources=excluded,
+            )
+            if c_issues:
+                cn_issues = list(dict.fromkeys(_format_repair_reason_cn(c) for c in c_issues))[:2]
+                blockers.append(f"{t['name']}最新建议未严格满足最新确认约束（{'、'.join(cn_issues)}）")
+
+        has_actionable = any(
+            not _is_clarification_question(turn["text"])
+            and not _is_off_topic_reply(turn["text"], goal=config.goal, major=config.major)
+            for turn in t_turns
+        )
+        if not has_actionable:
+            blockers.append(f"{t['name']}尚未产出可执行建议")
+
+    # Check if latest user manual follow-up has not been substantively answered
+    override_seq = eff.get("latest_override_turn_seq")
+    if override_seq is not None:
+        post_mentor_turns = [
+            turn for turn in turns if int(turn["seq"]) > int(override_seq) and turn["roleId"] != student_id
+        ]
+        if not post_mentor_turns:
+            blockers.append("用户最新追问尚无导师回应")
+
+    # Check blocking open questions (excluding routine official-announcement verification reminders)
+    cur_open_qs = list(last_turn["progressAfter"].get("openQuestions") or [])
+    blocking_oqs = [q for q in cur_open_qs if _is_blocking_open_question(q)]
+    if blocking_oqs:
+        blockers.append(f"仍有 {len(blocking_oqs)} 项核心待决问题未消解")
+
+    # Check interaction state graph open conflicts
+    state_graph = rec.get("state_graph")
+    if state_graph is not None and hasattr(state_graph, "open_conflicts"):
+        try:
+            open_confs = state_graph.open_conflicts()
+            if open_confs:
+                blockers.append(f"存在 {len(open_confs)} 项导师分歧尚未仲裁")
+        except Exception:
+            pass
+
+    return (len(blockers) == 0), blockers
 
 
 def _extract_highlight_spans(text: str, *, limit: int = 5) -> list[dict[str, Any]]:
@@ -330,19 +1276,20 @@ def _extract_highlight_spans(text: str, *, limit: int = 5) -> list[dict[str, Any
 
 
 def _extract_headline_and_highlights(text: str) -> tuple[str, list[str], list[dict[str, Any]]]:
-    """Extract concise headline, takeaway bullets, and exact character highlight spans."""
+    """Extract concise headline, takeaway bullets, and exact character highlight spans along semantic boundaries."""
     clean = re.sub(r"\s+", " ", (text or "")).strip()
     if not clean:
         return "", [], []
     sents = [s.strip() for s in re.split(r"(?<=[。！？!?；;])", clean) if s.strip()]
-    headline = (sents[0] if sents else clean)[:64].rstrip("，,；; ")
+    headline = _summarize_at_semantic_boundary(sents[0] if sents else clean, max_len=64)
     highlights: list[str] = []
     for s in sents:
-        if len(s) >= 8 and s not in highlights:
-            highlights.append(s[:110])
+        summarized = _summarize_at_semantic_boundary(s, max_len=110)
+        if len(summarized) >= 8 and summarized not in highlights:
+            highlights.append(summarized)
         if len(highlights) >= 2:
             break
-    if not highlights:
+    if not highlights and headline:
         highlights = [headline]
     spans = _extract_highlight_spans(text)
     return headline, highlights, spans
@@ -386,17 +1333,28 @@ def _build_thinking_summary(
     config: LiveInterviewConfig,
     courses: list[str],
     action: str,
+    *,
+    effective_hours: float | None = None,
+    excluded_resources: list[str] | None = None,
 ) -> str:
-    """Build a concise 1-sentence thinking summary displayed under the mentor orb loader."""
+    """Build a concise, role-differentiated thinking summary reflecting the latest effective constraints."""
+    eff_h = float(effective_hours) if effective_hours is not None else float(config.weeklyHours)
     course_hint = f"及已修{'/'.join(courses[:2])}" if courses else ""
+    excl_hint = f"（已排除{'/'.join(excluded_resources[:2])}依赖）" if excluded_resources else ""
+    role_lens = {
+        "AcademicPositioningAgent": "核对专业门槛、先修衔接与院校梯度底线",
+        "PathwayStrategyAgent": "对比多条路线的投入产出比与第4周止损切换线",
+        "CompetencyCoachingAgent": "拆解可独立完成的最小验证任务与可展示成果",
+        "TopicSupervisorAgent": "按周中碎片与周末整块排定工时不超支的执行表",
+    }.get(str(speaker.get("id") or ""), f"从{speaker['expertise']}维度评估可行性与优先级")
     action_hint = (
-        "收束行动清单与止损标准"
+        f"收束最终行动清单（{role_lens}）"
         if action in {"converge_finalize", "summarize_close"}
-        else "评估可行性、风险与优先级"
+        else role_lens
     )
     return (
-        f"{speaker['name']}正在结合{config.major}每周{config.weeklyHours:g}小时约束{course_hint}，"
-        f"从{speaker['expertise']}视角{action_hint}。"
+        f"{speaker['name']}正在结合{config.major}每周{eff_h:g}小时约束{excl_hint}{course_hint}，"
+        f"{action_hint}。"
     )
 
 
@@ -854,7 +1812,9 @@ class _LivePersistence:
                 "teachers": rec["teachers"],
                 "max_turns": rec["max_turns"],
                 "adaptive_convergence": rec["adaptive_convergence"],
+                "min_turns_for_convergence": int(rec.get("min_turns_for_convergence") or rec["soft_turn_cap"]),
                 "soft_turn_cap": rec["soft_turn_cap"],
+                "effective_constraints": rec.get("effective_constraints") or _init_effective_constraints(rec["config_obj"]),
                 "converged": rec["converged"],
                 "convergence_note": rec["convergence_note"],
                 "turns": rec["turns"],
@@ -955,12 +1915,20 @@ class _LivePersistence:
             data = json.loads(row[0])
             config_obj = LiveInterviewConfig.model_validate(data["config_full"])
             butler = getattr(service, "butler_host", None) or ButlerHostAgent()
+            eff_constraints = data.get("effective_constraints") or _init_effective_constraints(config_obj)
             world = SharedWorldModel(session_id=data["id"])
             world.profile.major = config_obj.major
             world.profile.grade = data["grade_cn"]
             world.profile.completed_courses = list(data["courses"])
-            world.profile.available_weekly_hours = float(config_obj.weeklyHours)
-            world.profile.key_constraints = list(config_obj.constraints or [])
+            world.profile.available_weekly_hours = float(eff_constraints.get("weekly_hours") or config_obj.weeklyHours)
+            world.profile.key_constraints = list(
+                dict.fromkeys(
+                    [
+                        *(f"无{r}" for r in (eff_constraints.get("excluded_resources") or [])),
+                        *(eff_constraints.get("extra_constraints") or config_obj.constraints or []),
+                    ]
+                )
+            )
             world.mentor_ids = [t["id"] for t in data["teachers"]]
             interviewee = HierarchicalIntervieweePersona.model_validate(data["interviewee"])
             mem_store = TraceableMemoryStore.model_validate(data["memory_store"])
@@ -991,7 +1959,9 @@ class _LivePersistence:
                 "teachers": data["teachers"],
                 "max_turns": int(data["max_turns"]),
                 "adaptive_convergence": bool(data["adaptive_convergence"]),
+                "min_turns_for_convergence": int(data.get("min_turns_for_convergence") or data["soft_turn_cap"]),
                 "soft_turn_cap": int(data["soft_turn_cap"]),
+                "effective_constraints": eff_constraints,
                 "converged": bool(data["converged"]),
                 "convergence_note": str(data.get("convergence_note") or ""),
                 "turns": data["turns"],
@@ -1443,7 +2413,10 @@ def _init_dynamic_live_session(
             ]
         )
     )
-    adaptive_enabled, soft_turn_cap = _resolve_soft_turn_cap(config)
+    adaptive_enabled, min_turns_for_convergence, soft_turn_cap = _resolve_depth_policy(
+        config, teacher_count=len(teachers)
+    )
+    effective_constraints = _init_effective_constraints(config)
     spoken_counts: dict[str, int] = {student["id"]: 1, **{t["id"]: 0 for t in teachers}}
     now_ts = time.time()
 
@@ -1466,7 +2439,9 @@ def _init_dynamic_live_session(
         "teachers": teachers,
         "max_turns": max_turns,
         "adaptive_convergence": adaptive_enabled,
+        "min_turns_for_convergence": min_turns_for_convergence,
         "soft_turn_cap": soft_turn_cap,
+        "effective_constraints": effective_constraints,
         "converged": False,
         "convergence_note": "",
         "turns": [t1],
@@ -1506,31 +2481,51 @@ def _ensure_evidence_item(
     ev_id: str,
     label: str,
     locator: str,
-    excerpt: str,
+    excerpt: str = "",
     source_url: str | None = None,
-    source_category: str = "policy_doc",
-    authority_level: str = "verified_kb",
-    is_policy_doc: bool = True,
+    status: str = "pending",
+    source_category: str = "unverified_check",
+    authority_level: str = "pending_verification",
+    is_policy_doc: bool = False,
 ) -> str:
     for existing in rec["evidence"]:
         if existing["id"] == ev_id:
             return ev_id
-    item = _sanitize_evidence_item(
-        {
-            "id": ev_id,
-            "status": "available",
-            "exportStatus": "available",
-            "label": label[:80],
-            "locator": locator[:160],
-            "excerpt": excerpt[:360],
-            "sourceUrl": source_url,
-        }
+    safe_url = _safe_https_url(source_url)
+    clean_excerpt = (excerpt or "").strip()
+    # Hard honesty guard (P1-4): only mark 'available' when verified source + excerpt/URL actually exist!
+    can_be_available = (
+        status == "available"
+        and authority_level in {"official", "verified_kb"}
+        and bool(clean_excerpt)
+        and (bool(safe_url) or ev_id.split("-", 2)[-1].startswith(("KB_", "CNG_", "RAG_", "FACT_")))
     )
+    eff_status = "available" if can_be_available else ("restricted" if status == "restricted" else "pending")
+    eff_category = source_category if eff_status == "available" else (
+        source_category if eff_status == "restricted" else "unverified_check"
+    )
+    eff_authority = authority_level if eff_status == "available" else (
+        "restricted_kb" if eff_status == "restricted" else "pending_verification"
+    )
+    eff_is_policy = bool(is_policy_doc) if eff_status == "available" else False
+
+    raw_item: dict[str, Any] = {
+        "id": ev_id,
+        "status": eff_status,
+        "exportStatus": eff_status,
+        "label": label[:80],
+        "locator": locator[:160],
+    }
+    if eff_status == "available":
+        raw_item["excerpt"] = clean_excerpt[:360]
+        if safe_url:
+            raw_item["sourceUrl"] = safe_url
+    item = _sanitize_evidence_item(raw_item)
     rec["evidence"].append(item)
     rec.setdefault("evidence_meta", {})[ev_id] = {
-        "sourceCategory": source_category,
-        "authorityLevel": authority_level,
-        "isPolicyDoc": is_policy_doc,
+        "sourceCategory": eff_category,
+        "authorityLevel": eff_authority,
+        "isPolicyDoc": eff_is_policy,
     }
     return ev_id
 
@@ -1553,6 +2548,10 @@ def _prepare_mentor_replies(rec: dict[str, Any], service: Any, prompt: str) -> N
         full_id = f"{session_id}-{ev_id_raw}" if ev_id_raw else ""
         if not full_id or not excerpt or full_id in seen_ev:
             return
+        if not _has_traceable_source(ev_item):
+            return
+        if not _is_evidence_topically_relevant(ev_item, f"{prompt} {config.goal}", major=config.major):
+            return
         seen_ev.add(full_id)
         is_public = kb_scope == "public_admissions" or src == "官方招生政策"
         raw_ev: dict[str, Any] = {
@@ -1569,7 +2568,14 @@ def _prepare_mentor_replies(rec: dict[str, Any], service: Any, prompt: str) -> N
                 raw_ev["sourceUrl"] = safe_url
         sanitized = _sanitize_evidence_item(raw_ev)
         grounded_ev_items.append(sanitized)
-        evidence_meta[full_id] = _classify_evidence_meta(ev_item, sanitized=sanitized)
+        if sanitized["status"] == "available":
+            evidence_meta[full_id] = _classify_evidence_meta(ev_item, sanitized=sanitized)
+        else:
+            evidence_meta[full_id] = {
+                "sourceCategory": "rag_kb",
+                "authorityLevel": "restricted_kb",
+                "isPolicyDoc": False,
+            }
 
     # 1) RAG-first retrieval from controllable local knowledge base (prioritized over noisy web snippets)
     if callable(getattr(service, "retrieve", None)):
@@ -1579,14 +2585,23 @@ def _prepare_mentor_replies(rec: dict[str, Any], service: Any, prompt: str) -> N
                 _collect_ev(ev_item)
         except Exception:
             pass
+        if not grounded_ev_items:
+            for teacher in rec.get("teachers") or []:
+                try:
+                    scoped_hits = service.retrieve(prompt, teacher["id"]) or []
+                    for ev_item in list(scoped_hits)[:2]:
+                        _collect_ev(ev_item)
+                except Exception:
+                    continue
 
     try:
         loop_kwargs: dict[str, Any] = {
             "deadline": time.monotonic() + 5.5,
             "max_rounds": 1,
         }
-        if config.modelProvider:
-            loop_kwargs["model_provider"] = config.modelProvider
+        chosen_provider = config.modelProvider or config.modelId
+        if chosen_provider:
+            loop_kwargs["model_provider"] = chosen_provider
         res = service.run_roundtable_loop(
             prompt,
             world,
@@ -1609,7 +2624,13 @@ def _prepare_mentor_replies(rec: dict[str, Any], service: Any, prompt: str) -> N
     rec["evidence_meta"] = evidence_meta
 
 
-def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: str | None = None) -> None:
+def _advance_live_turn(
+    rec: dict[str, Any],
+    service: Any,
+    *,
+    forced_speaker_id: str | None = None,
+    is_followup_response: bool = False,
+) -> None:
     """Dynamically schedule and execute the NEXT single turn via ButlerHostAgent across all 1..5 teachers."""
     turns: list[dict[str, Any]] = rec["turns"]
     max_turns: int = int(rec["max_turns"])
@@ -1640,6 +2661,10 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
     mem_mgr: TraceableMemoryManager = rec["memory_mgr"]
     state_graph: InteractionStateGraph = rec["state_graph"]
     spoken_counts: dict[str, int] = rec["spoken_counts"]
+
+    eff_hours = _get_effective_weekly_hours(rec)
+    excluded_resources = _get_excluded_resources(rec)
+    excl_suffix = f"（在无{'/'.join(excluded_resources)}前提下）" if excluded_resources else ""
 
     last_role_type = "student" if prev_turn["roleId"] == student["id"] else "mentor"
     belief = InterviewBeliefState(
@@ -1683,6 +2708,7 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
     unspoken_teachers = [t for t in teachers if spoken_counts.get(t["id"], 0) == 0]
     want_student = (
         forced_speaker_id is None
+        and not is_followup_response
         and not is_last
         and decision.chosen_action == "student_followup"
         and last_role_type == "mentor"
@@ -1690,7 +2716,7 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
     )
 
     final_open_qs = [
-        f"需结合{config.major}官方最新培养方案/招生简章核实具体门槛，并按每周 {config.weeklyHours:g} 小时完成 4 周复盘。"
+        f"需结合{config.major}官方最新培养方案/招生简章核实具体门槛，并按每周 {eff_hours:g} 小时{excl_suffix}完成 4 周复盘。"
     ]
 
     if want_student:
@@ -1714,7 +2740,8 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
         topic_lbl = f"画像追问深化（第{seq}轮）"
         if topic_lbl not in covered:
             covered.append(topic_lbl)
-        next_open = [f"针对学生追问「{fu.utterance[:26]}…」，具体执行优先级与量化止损指标是什么？"]
+        fu_focus = _extract_clean_focus_phrase(fu.utterance, max_len=32)
+        next_open = [f"针对学生追问「{fu_focus}」，在每周 {eff_hours:g} 小时下具体执行优先级与量化止损指标是什么？"]
         mem_rec, _ = mem_mgr.write(
             tier="short_term_session",
             slot_key="available_time_pattern",
@@ -1772,8 +2799,8 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
                 {
                     "roleId": student["id"],
                     "field": "追问与时间形态约束",
-                    "before": f"每周 {config.weeklyHours:g} 小时",
-                    "after": f"每周 {config.weeklyHours:g} 小时（已结合上轮建议细化优先级约束）",
+                    "before": f"每周 {eff_hours:g} 小时",
+                    "after": f"每周 {eff_hours:g} 小时{excl_suffix}（已结合上轮建议细化优先级约束）",
                     "basisTurnId": f"t{seq}",
                     "evidenceIds": [],
                     "confidence": mem_rec.confidence,
@@ -1804,58 +2831,107 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
         else:
             speaker = min(teachers, key=lambda t: spoken_counts.get(t["id"], 0))
 
+        # P1-4: Prefer real traceable RAG evidence; when none exists, emit an HONEST status='pending' check prompt!
+        verified_ev_pool = [e for e in rec["evidence"] if e.get("status") in {"available", "restricted"}]
         ev_id = ""
-        if rec["evidence"]:
-            idx_ev = (seq - 2) % len(rec["evidence"])
-            ev_id = rec["evidence"][idx_ev]["id"]
+        if verified_ev_pool:
+            idx_ev = (seq - 2) % len(verified_ev_pool)
+            ev_id = verified_ev_pool[idx_ev]["id"]
         if not ev_id:
             ev_id = _ensure_evidence_item(
                 rec,
                 ev_id=f"{rec['id']}-ev-{seq}",
-                label=f"{speaker['expertise']}规章与培养方案核查",
-                locator=f"学生条件：{config.major}·{grade_cn}·{config.weeklyHours:g}h/周"
-                + (f"·已修{'/'.join(courses[:2])}" if courses else ""),
-                excerpt=(
-                    rec["mentor_texts"].get(speaker["id"])
-                    or f"结合{config.major}{grade_cn}、每周{config.weeklyHours:g}小时约束与目标「{config.goal[:36]}」，"
-                    f"从{speaker['expertise']}维度建议按4周验证周期推进并核对官方最新培养方案与招生简章。"
+                label=f"{speaker['expertise']} · 待核实官方口径",
+                locator=(
+                    f"核查提示：当前未检索到可直接定位的官方政策原文，请结合{config.major}·{grade_cn}·每周{eff_hours:g}h"
+                    + (f"·无{'/'.join(excluded_resources)}" if excluded_resources else "")
+                    + "核对本校/目标院校当届培养方案或招生简章。"
                 ),
+                status="pending",
+                source_category="unverified_check",
+                authority_level="pending_verification",
+                is_policy_doc=False,
             )
 
-        mentor_reply = ""
-        if spoken_counts.get(speaker["id"], 0) == 0 and rec["mentor_texts"].get(speaker["id"]):
-            mentor_reply = rec["mentor_texts"][speaker["id"]]
+        last_stu_q = rec["prior_student_lines"][-1] if rec["prior_student_lines"] else config.goal
+        peer_summary = rec.get("last_advice", "") if prev_turn["roleId"] != student["id"] else ""
+        repair_reasons: list[str] = []
+
+        if is_followup_response:
+            # P1-1: Never reuse stale pre-followup text; generate with explicit latest-constraint override + validation!
+            mentor_reply, repair_reasons = _generate_followup_mentor_reply(
+                rec,
+                service,
+                speaker,
+                last_stu_q,
+                is_last=is_last,
+                peer_summary=peer_summary,
+            )
+        elif spoken_counts.get(speaker["id"], 0) == 0 and rec["mentor_texts"].get(speaker["id"]):
+            # Validate initial generated reply against off-topic / clarification / latest constraint compliance
+            mentor_reply, repair_reasons = _validate_and_repair_mentor_reply(
+                rec["mentor_texts"][speaker["id"]],
+                rec,
+                speaker,
+                user_query=last_stu_q,
+                is_followup=False,
+                is_last=is_last,
+                peer_summary=peer_summary,
+            )
         else:
-            last_stu_q = rec["prior_student_lines"][-1] if rec["prior_student_lines"] else config.goal
-            course_part = f"基于你已修的{'、'.join(courses[:3])}基础，" if courses else ""
-            if is_last:
-                mentor_reply = (
-                    f"从{speaker['expertise']}视角收束总结：{course_part}在每周 {config.weeklyHours:g} 小时预算下，"
-                    f"针对你关心的「{last_stu_q[:32]}」，建议按“周中碎片打基础+周末整块出产出”拆分未来 4 周清单，"
-                    f"并以阶段性摸底或作业/复现完成率作为止损切换指标；具体门槛须以本校或目标院校当届官网为准。"
-                )
-            else:
-                mentor_reply = (
-                    f"从{speaker['expertise']}视角回应你的问题：{course_part}结合{config.major}{grade_cn}与每周 {config.weeklyHours:g} 小时约束，"
-                    f"针对「{last_stu_q[:34]}」建议先完成 2 周最小闭环验证，确认投入产出比与先修衔接后再锁定下一阶段梯度。"
-                )
+            mentor_reply = _build_role_grounded_mentor_reply(
+                rec,
+                speaker,
+                user_query=last_stu_q,
+                is_followup=bool((rec.get("effective_constraints") or {}).get("latest_override_turn_seq")),
+                is_last=is_last,
+                peer_summary=peer_summary,
+            )
 
         zod_action = "switch_topic" if decision.chosen_action == "switch_topic" and not is_last else "supplement"
         topic_lbl = (
             "行动收敛"
             if is_last
-            else (decision.target_topic if zod_action == "switch_topic" and decision.target_topic else speaker["expertise"])
+            else (
+                "追问定向回应"
+                if is_followup_response
+                else (decision.target_topic if zod_action == "switch_topic" and decision.target_topic else speaker["expertise"])
+            )
         )
         if topic_lbl not in covered:
             covered.append(topic_lbl)
-        next_open = (
-            final_open_qs
-            if is_last
-            else [f"在每周 {config.weeklyHours:g} 小时与当前已修课程前提下，如何设置阶段止损与备选路径？"]
+
+        # Determine open questions honestly after this mentor turn
+        will_all_teachers_have_spoken = all(
+            (spoken_counts.get(t["id"], 0) + (1 if t["id"] == speaker["id"] else 0)) >= 1
+            for t in teachers
         )
+        min_turns_req = int(rec.get("min_turns_for_convergence") or rec.get("soft_turn_cap") or max_turns)
+        reply_is_clarification = _is_clarification_question(mentor_reply)
+        if reply_is_clarification:
+            next_open = [f"{speaker['name']}待核实：{mentor_reply[:90]}"]
+        elif is_last or (
+            bool(rec.get("adaptive_convergence"))
+            and not is_followup_response
+            and forced_speaker_id is None
+            and will_all_teachers_have_spoken
+            and seq >= min_turns_req
+        ):
+            next_open = list(final_open_qs)
+        else:
+            next_open = [
+                f"在每周 {eff_hours:g} 小时{excl_suffix}与当前已修课程前提下，如何细化第一周可检查成果与第 4 周止损标准？"
+            ]
 
         t_headline, t_highlights, t_spans = _extract_headline_and_highlights(mentor_reply)
-        thinking_summary = _build_thinking_summary(speaker, config, courses, decision.chosen_action)
+        thinking_summary = _build_thinking_summary(
+            speaker,
+            config,
+            courses,
+            decision.chosen_action,
+            effective_hours=eff_hours,
+            excluded_resources=excluded_resources,
+        )
         turn_emo, _ = _evaluate_turn_emotion(
             mentor_reply,
             prev_state=rec.get("emotion_state"),
@@ -1866,6 +2942,26 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
             if is_last
             else ("supports" if prev_turn["roleId"] != student["id"] else "responds_to")
         )
+        repair_note = _format_repair_note_cn(repair_reasons)
+        other_teacher_names = [t["name"] for t in teachers if t["id"] != speaker["id"]]
+        if forced_speaker_id and forced_speaker_id == speaker["id"]:
+            excl_clause = f"、无{'/'.join(excluded_resources)}" if excluded_resources else ""
+            decision_reason = (
+                f"用户定向点名「{speaker['name']}」回应追问，已按最新生效约束（每周 {eff_hours:g} 小时{excl_clause}）"
+                f"由其从{speaker['expertise']}视角直接作答{repair_note}。"
+            )
+        elif speaker["id"] != decision.chosen_speaker_id or any(
+            other_name in str(decision.rationale or "") for other_name in other_teacher_names
+        ):
+            decision_reason = (
+                f"管家动态平衡调度「{speaker['name']}」切入补充（视角：{speaker['expertise']}，"
+                f"覆盖当前议题「{topic_lbl}」）{repair_note}。"
+            )
+        else:
+            decision_reason = (
+                f"管家动态调度「{speaker['name']}」发言（综合评分={decision.candidates[0].total_score:.2f}）："
+                f"{decision.rationale}{repair_note}"
+            )
         turn_obj = {
             "id": f"t{seq}",
             "seq": seq,
@@ -1887,10 +2983,7 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
             "emotion": turn_emo,
             "decision": {
                 "action": zod_action,
-                "reason": (
-                    f"[管家动态调度 action={decision.chosen_action}, topology={topology.topology_mode}, "
-                    f"score={decision.candidates[0].total_score:.2f}] {decision.rationale}"
-                ),
+                "reason": decision_reason,
                 "evidenceIds": [ev_id],
             },
             "progressAfter": {
@@ -1917,6 +3010,7 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
             confidence=0.80,
             salience=0.78,
         )
+        ev_is_verified = any(e["id"] == ev_id and e.get("status") == "available" for e in rec["evidence"])
         state_graph.ingest_turn(
             turn_index=seq,
             topic=topic_lbl,
@@ -1927,8 +3021,8 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
                     "speaker_name": speaker["name"],
                     "text": mentor_reply,
                     "evidence_refs": [ev_id],
-                    "verdict": "verified",
-                    "confidence": 0.82,
+                    "verdict": "verified" if ev_is_verified else "unverified",
+                    "confidence": 0.82 if ev_is_verified else 0.65,
                 }
             ],
             open_questions=next_open,
@@ -1937,31 +3031,42 @@ def _advance_live_turn(rec: dict[str, Any], service: Any, *, forced_speaker_id: 
     turns.append(turn_obj)
     rec["version"] = int(rec["version"]) + 1
 
-    # Adaptive convergence & early termination when depth/adaptiveConvergence is enabled
+    # P1-2: Depth-respecting & genuine-consensus-proven convergence gate!
     # Keep `progressAfter.remainingTurns === config.maxTurns - turn.seq` for validateInterview.ts!
-    all_teachers_spoke = all(spoken_counts.get(t["id"], 0) >= 1 for t in teachers)
+    min_turns_req = int(rec.get("min_turns_for_convergence") or rec.get("soft_turn_cap") or max_turns)
     soft_cap = int(rec.get("soft_turn_cap") or max_turns)
+    consensus_ready, consensus_blockers = _evaluate_convergence_readiness(rec, decision)
     should_converge = (
         bool(rec.get("adaptive_convergence"))
         and forced_speaker_id is None
+        and not is_followup_response
         and turn_obj["roleId"] != student["id"]
-        and all_teachers_spoke
-        and len(turns) >= max(3, len(teachers) + 1)
+        and len(turns) >= min_turns_req
         and len(turns) < max_turns
         and (
             len(turns) >= soft_cap
             or decision.chosen_action in {"converge_finalize", "summarize_close"}
-            or len(covered) >= max(3, len(teachers) + 1)
         )
+        and consensus_ready
     )
     if should_converge:
         rec["converged"] = True
         rec["convergence_note"] = (
-            f"各位导师核心观点已收敛（覆盖 {len(covered)} 项关键议题，于第 {len(turns)}/{max_turns} 轮提前收敛结束）。"
+            f"各位导师已完成交叉评估并达成可执行共识（覆盖 {len(covered)} 项关键议题，无未决澄清或分歧，于第 {len(turns)}/{max_turns} 轮收敛结束）。"
         )
         rec["stage"] = "finalize"
         _finalize_live_result(rec)
     elif len(turns) >= max_turns:
+        rec["converged"] = False
+        if consensus_blockers:
+            rec["convergence_note"] = (
+                f"已达当前轮次上限（第 {len(turns)}/{max_turns} 轮），已完成 {len(covered)} 项议题初步梳理，"
+                f"但仍有 {len(consensus_blockers)} 项待解决项（{consensus_blockers[0]}），尚未完全收敛。"
+            )
+        else:
+            rec["convergence_note"] = (
+                f"已按预设轮次完成全部讨论（共 {len(turns)}/{max_turns} 轮，覆盖 {len(covered)} 项关键议题），各位导师已输出分阶段可执行建议。"
+            )
         rec["stage"] = "finalize"
         _finalize_live_result(rec)
 
@@ -1975,27 +3080,113 @@ def _finalize_live_result(rec: dict[str, Any]) -> None:
     butler: ButlerHostAgent = rec["butler"]
     ev_meta: dict[str, dict[str, Any]] = rec.setdefault("evidence_meta", {})
 
+    eff = rec.get("effective_constraints") or {}
+    eff_hours = _get_effective_weekly_hours(rec)
+    excluded_resources = _get_excluded_resources(rec)
+    hours_overridden = bool(eff.get("hours_overridden"))
+    raw_extra = _get_effective_constraints_list(rec)
+    extra_constraints = [
+        c for c in raw_extra if not (hours_overridden and _is_stale_weekly_hours_entry(c, eff_hours))
+    ]
+    override_seq = eff.get("latest_override_turn_seq")
+
+    # P1-3: Extract any mentor clarification questions into openQuestions (NEVER into recommendations!)
+    final_oqs = list(turns[-1]["progressAfter"].get("openQuestions") or [])
+    teacher_id_set = {t["id"] for t in teachers}
+    teacher_name_map = {t["id"]: t["name"] for t in teachers}
+    for t in turns:
+        if t["roleId"] in teacher_id_set and _is_clarification_question(t.get("text", "")):
+            q_entry = f"待核实（{teacher_name_map.get(t['roleId'], t['roleId'])}提问）：{t['text'].strip()[:100]}"
+            if q_entry not in final_oqs and not any(t["text"].strip()[:24] in existing for existing in final_oqs):
+                final_oqs.append(q_entry)
+    # Keep snapshot.progress.openQuestions strictly equal to result.openQuestions (`validateInterview.ts#L60`)!
+    turns[-1]["progressAfter"]["openQuestions"] = list(final_oqs)
+
+    # P1-3: Build recommendations strictly from on-topic, actionable, non-clarification mentor turns
     recommendations: list[dict[str, Any]] = []
     for idx, teacher in enumerate(teachers, start=1):
-        t_turn = next((t for t in reversed(turns) if t["roleId"] == teacher["id"]), None)
-        if not t_turn:
+        t_turns = [t for t in turns if t["roleId"] == teacher["id"]]
+        if not t_turns:
             continue
-        ev_ids = list(t_turn["decision"].get("evidenceIds") or [])
+
+        # Partition turns: reject pure clarification questions and off-topic replies!
+        valid_turns = [
+            t
+            for t in t_turns
+            if not _is_clarification_question(t.get("text", ""))
+            and not _is_off_topic_reply(
+                t.get("text", ""),
+                goal=f"{config.goal} {eff.get('latest_followup_message', '')}",
+                major=config.major,
+            )
+        ]
+        if not valid_turns:
+            # All utterances by this mentor were clarification questions or off-topic -> do NOT list junk as recommendation!
+            continue
+
+        # Prefer turns compliant with latest effective constraints (and prefer post-followup turns)
+        compliant_turns = [
+            t
+            for t in valid_turns
+            if not _violates_effective_constraints(
+                t.get("text", ""),
+                eff_hours=eff_hours,
+                orig_hours=float(config.weeklyHours),
+                hours_overridden=hours_overridden,
+                excluded_resources=excluded_resources,
+            )
+        ]
+        if compliant_turns:
+            chosen_turn = compliant_turns[-1]
+            rec_text = _summarize_at_semantic_boundary(chosen_turn["text"].strip(), max_len=320)
+        else:
+            # Anchor turnId on the latest valid turn by this teacher, and align text with latest confirmed constraints
+            chosen_turn = valid_turns[-1]
+            if override_seq is not None and int(chosen_turn["seq"]) < int(override_seq):
+                rec_text = _summarize_at_semantic_boundary(
+                    _build_role_grounded_mentor_reply(
+                        rec,
+                        teacher,
+                        user_query=str(eff.get("latest_followup_message") or config.goal),
+                        is_followup=True,
+                        is_last=True,
+                    ),
+                    max_len=320,
+                )
+            else:
+                rec_text = _summarize_at_semantic_boundary(chosen_turn["text"].strip(), max_len=320)
+
+        ev_ids = list(chosen_turn["decision"].get("evidenceIds") or [])
         if not ev_ids and rec["evidence"]:
             ev_ids = [rec["evidence"][0]["id"]]
+
+        # Applicable conditions MUST reflect latest confirmed user constraints (never stale 8h after override to 4h!)
         conds = [
-            f"适用于{config.major}大{config.grade}学生",
-            f"每周可稳定投入 {config.weeklyHours:g} 小时",
+            f"适用于{config.major}{rec['grade_cn']}学生",
+            (
+                f"按最新确认约束：每周可稳定投入 {eff_hours:g} 小时"
+                if hours_overridden
+                else f"每周可稳定投入 {eff_hours:g} 小时"
+            ),
         ]
+        if excluded_resources:
+            conds.append(f"资源限制：无{'、'.join(excluded_resources)}（不依赖外部实验室/受限资源）")
         if courses:
             conds.append(f"基于已修课程：{'、'.join(courses[:3])}")
-        rec_text = t_turn["text"][:200]
+        for extra_c in extra_constraints[:2]:
+            if extra_c not in " ".join(conds):
+                conds.append(extra_c)
+
         rec_headline, rec_highlights, rec_spans = _extract_headline_and_highlights(rec_text)
+        pending_checks = ["核对目标高校或本校最新官方培养方案/招生简章与时间节点"]
+        if any(e["id"] in ev_ids and e.get("status") != "available" for e in rec["evidence"]):
+            pending_checks.insert(0, "本条建议暂缺直接定位的官方原文，执行前请以本校/目标院校官网公告复核")
+
         recommendations.append(
             {
                 "id": f"{rec['id']}-rec-{idx}",
                 "roleId": teacher["id"],
-                "turnId": t_turn["id"],
+                "turnId": chosen_turn["id"],
                 "headline": rec_headline,
                 "highlights": rec_highlights,
                 "highlightSpans": rec_spans,
@@ -2003,7 +3194,7 @@ def _finalize_live_result(rec: dict[str, Any]) -> None:
                 "conditions": conds,
                 "kind": "role_opinion",
                 "evidenceIds": ev_ids,
-                "pendingChecks": ["核对目标高校或本校最新官方培养方案/招生简章与时间节点"],
+                "pendingChecks": pending_checks,
             }
         )
 
@@ -2034,46 +3225,69 @@ def _finalize_live_result(rec: dict[str, Any]) -> None:
                     {
                         "id": ref,
                         "status": "pending",
+                        "exportStatus": "pending",
                         "label": "待核实引用资料",
                         "locator": f"引用编号：{ref}",
                     }
                 )
             )
+            ev_meta.setdefault(
+                ref,
+                {
+                    "sourceCategory": "unverified_check",
+                    "authorityLevel": "pending_verification",
+                    "isPolicyDoc": False,
+                },
+            )
     rec["evidence"] = sanitized_evidence
 
-    # Aggregate authoritative RAG/policy documents for ResultPage evidence panel
+    # P1-4: Aggregate authoritative RAG/policy documents honestly (NEVER tag pending check prompts as verified_kb!)
     document_evidence: list[dict[str, Any]] = []
     rag_count = 0
     web_count = 0
+    pending_count = 0
     for ev in sanitized_evidence:
-        meta = ev_meta.get(ev["id"]) or {
-            "sourceCategory": "policy_doc" if _POLICY_DOC_RE.search(str(ev.get("label", ""))) else "rag_kb",
-            "authorityLevel": "verified_kb",
-            "isPolicyDoc": True,
-        }
-        cat = meta["sourceCategory"]
-        if cat == "official_web":
-            web_count += 1
+        ev_status = ev["status"]
+        if ev_status == "available":
+            meta = ev_meta.get(ev["id"]) or {
+                "sourceCategory": "policy_doc" if _POLICY_DOC_RE.search(str(ev.get("label", ""))) else "rag_kb",
+                "authorityLevel": "verified_kb",
+                "isPolicyDoc": bool(_POLICY_DOC_RE.search(str(ev.get("label", "")))),
+            }
+            cat = meta["sourceCategory"]
+            if cat == "official_web":
+                web_count += 1
+            else:
+                rag_count += 1
+            auth_level = meta["authorityLevel"]
+            is_pol = bool(meta.get("isPolicyDoc", False))
+        elif ev_status == "restricted":
+            cat = "rag_kb"
+            auth_level = "restricted_kb"
+            is_pol = False
         else:
-            rag_count += 1
+            pending_count += 1
+            cat = "unverified_check"
+            auth_level = "pending_verification"
+            is_pol = False
+
         doc_card: dict[str, Any] = {
             "id": ev["id"],
-            "title": ev.get("label") or "知识库参考依据",
-            "status": ev["status"],
+            "title": ev.get("label") or ("待核实参考提示" if ev_status == "pending" else "知识库参考依据"),
+            "status": ev_status,
             "sourceCategory": cat,
-            "authorityLevel": meta["authorityLevel"],
-            "isPolicyDoc": bool(meta.get("isPolicyDoc", True)),
+            "authorityLevel": auth_level,
+            "isPolicyDoc": is_pol,
             "locator": ev.get("locator") or "",
             "citedByTurnIds": cited_by_turns.get(ev["id"], []),
         }
-        if ev["status"] == "available":
+        if ev_status == "available":
             if ev.get("excerpt"):
                 doc_card["excerpt"] = ev["excerpt"]
             if ev.get("sourceUrl"):
                 doc_card["sourceUrl"] = ev["sourceUrl"]
         document_evidence.append(doc_card)
 
-    final_oqs = list(turns[-1]["progressAfter"]["openQuestions"])
     ev_catalog = {e["id"]: e for e in rec["evidence"]}
     verif = butler.verifiability_evaluator.evaluate(
         advice_items=recommendations,
@@ -2082,9 +3296,9 @@ def _finalize_live_result(rec: dict[str, Any]) -> None:
             "major": config.major,
             "grade": rec["grade_cn"],
             "completed_courses": courses,
-            "available_weekly_hours": config.weeklyHours,
+            "available_weekly_hours": eff_hours,
         },
-        student_goal=config.goal,
+        student_goal=str(eff.get("latest_followup_message") or config.goal),
     )
     rec["butler_trace"]["verifiability"] = verif.model_dump()
     rec["butler_trace"]["memory_summary"] = rec["memory_mgr"].store.summary()
@@ -2093,7 +3307,7 @@ def _finalize_live_result(rec: dict[str, Any]) -> None:
     summary_headline = (
         recommendations[0]["headline"]
         if recommendations
-        else f"已围绕「{config.goal[:28]}」完成多导师评估与行动收敛"
+        else f"已围绕「{_extract_clean_focus_phrase(config.goal, max_len=36)}」整理当前待核实要点"
     )
     summary_highlights = [r["headline"] for r in recommendations if r.get("headline")][:4]
     summary_spans = _extract_highlight_spans(summary_headline)
@@ -2102,11 +3316,18 @@ def _finalize_live_result(rec: dict[str, Any]) -> None:
         "headline": summary_headline,
         "highlights": summary_highlights,
         "highlightSpans": summary_spans,
+        "effectiveConstraints": {
+            "weeklyHours": eff_hours,
+            "excludedResources": excluded_resources,
+            "extraConstraints": extra_constraints,
+            "hoursOverridden": hours_overridden,
+        },
         "reportSummary": {
             "coreThesis": summary_headline,
             "keyActions": summary_highlights,
             "riskAlerts": final_oqs,
             "verifiedEvidenceCount": sum(1 for e in sanitized_evidence if e["status"] == "available"),
+            "pendingEvidenceCount": pending_count,
             "ragKnowledgeCount": rag_count,
             "officialWebCount": web_count,
         },
@@ -2252,14 +3473,24 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             in_memory_accounts[eff_id] = acct
         return copy.deepcopy(acct)
 
-    def _safe_step(rec: dict[str, Any], *, forced_speaker_id: str | None = None) -> None:
+    def _safe_step(
+        rec: dict[str, Any],
+        *,
+        forced_speaker_id: str | None = None,
+        is_followup_response: bool = False,
+    ) -> None:
         """Advance one Butler turn or finalize, converting unexpected failures into retryable failed state."""
         try:
             if rec.get("stage") == "finalize" and rec.get("result") is None:
                 _finalize_live_result(rec)
                 rec["version"] = int(rec["version"]) + 1
             else:
-                _advance_live_turn(rec, service, forced_speaker_id=forced_speaker_id)
+                _advance_live_turn(
+                    rec,
+                    service,
+                    forced_speaker_id=forced_speaker_id,
+                    is_followup_response=is_followup_response,
+                )
         except Exception as exc:
             logger.exception("live session %s turn execution failed", rec.get("id"))
             fail_stage = "finalize" if rec.get("stage") == "finalize" else "turn"
@@ -2707,12 +3938,14 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             if req.expectedVersion is not None and int(rec["version"]) != int(req.expectedVersion):
                 return _error_response(409, "场次版本已更新，请同步最新快照。", code="VERSION_CONFLICT")
             teacher_ids = {t["id"] for t in rec["teachers"]}
-            if req.nextRoleId and req.nextRoleId not in teacher_ids:
+            requested_role_id = req.nextRoleId or req.targetRoleId
+            if requested_role_id and requested_role_id not in teacher_ids:
+                err_field = "nextRoleId" if req.nextRoleId else "targetRoleId"
                 return _error_response(
                     422,
                     "指定的下一位发言老师不在本场圆桌角色中。",
                     code="VALIDATION_ERROR",
-                    field_errors={"nextRoleId": "指定的下一位发言老师不在本场圆桌角色中。"},
+                    field_errors={err_field: "指定的下一位发言老师不在本场圆桌角色中。"},
                 )
 
             msg = req.message.strip()
@@ -2736,6 +3969,7 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
                 )
 
             # Unpause & maintain `config.maxTurns` / `remainingTurns` invariant cleanly
+            # Note: NEVER mutate `rec["config"]["weeklyHours"]` or historical constraints so frontend `keepsConfirmedState` stays valid!
             rec["converged"] = False
             rec["convergence_note"] = ""
             rec["status"] = "running"
@@ -2760,6 +3994,13 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             topic_lbl = f"人工介入追问（第{seq}轮）"
             if topic_lbl not in covered:
                 covered.append(topic_lbl)
+
+            # P1-1: Extract & persist latest confirmed constraints overriding pre-meeting defaults in effective state!
+            prev_eff_hours = _get_effective_weekly_hours(rec)
+            constraint_delta = _merge_effective_constraints(rec, msg, turn_seq=seq)
+            new_eff_hours = _get_effective_weekly_hours(rec)
+            new_excluded = _get_excluded_resources(rec)
+
             fu_headline, fu_highlights, fu_spans = _extract_headline_and_highlights(msg)
             fu_emo, new_emo_state = _evaluate_turn_emotion(
                 msg,
@@ -2768,7 +4009,8 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
             )
             rec["emotion_state"] = new_emo_state
             rec.setdefault("emotion_trajectory", []).append({"seq": seq, "roleId": student["id"], **fu_emo})
-            next_open = [f"针对实时追问「{msg[:28]}」，具体建议与下一步动作是什么？"]
+            fu_focus = _extract_clean_focus_phrase(msg, max_len=36)
+            next_open = [f"针对实时追问「{fu_focus}」，在最新约束下的具体可执行任务与可检查成果是什么？"]
             rec["prior_student_lines"].append(msg)
             rec["spoken_counts"][student["id"]] = rec["spoken_counts"].get(student["id"], 0) + 1
             rec["recent_actions"].append("user_followup")
@@ -2786,6 +4028,20 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
                     confidence=0.95,
                     salience=0.92,
                 )
+                if constraint_delta:
+                    rec["memory_mgr"].write(
+                        tier="long_term_fact",
+                        slot_key="available_weekly_hours",
+                        value=new_eff_hours,
+                        text=f"第{seq}轮用户确认最新约束：{constraint_delta}",
+                        owner_id=student["id"],
+                        subject_id=student["id"],
+                        source="user_confirmed",
+                        source_ref=f"t{seq}",
+                        turn_index=seq,
+                        confidence=0.98,
+                        salience=0.98,
+                    )
                 rec["interviewee"].update_dynamic_field(
                     "current_topic",
                     topic_lbl,
@@ -2800,6 +4056,32 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
                 student_message=msg,
                 open_questions=next_open,
             )
+            state_changes = [
+                {
+                    "roleId": student["id"],
+                    "field": "人工介入纠正与诉求更新",
+                    "before": prev_turn["topic"],
+                    "after": msg[:80],
+                    "basisTurnId": f"t{seq}",
+                    "evidenceIds": [],
+                    "confidence": 0.95,
+                }
+            ]
+            if constraint_delta:
+                state_changes.append(
+                    {
+                        "roleId": student["id"],
+                        "field": "最新生效约束覆盖",
+                        "before": f"每周 {prev_eff_hours:g} 小时",
+                        "after": (
+                            f"每周 {new_eff_hours:g} 小时"
+                            + (f"；排除资源：{'、'.join(new_excluded)}" if new_excluded else "")
+                        ),
+                        "basisTurnId": f"t{seq}",
+                        "evidenceIds": [],
+                        "confidence": 0.98,
+                    }
+                )
             turns.append(
                 {
                     "id": f"t{seq}",
@@ -2822,9 +4104,10 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
                     "decision": {
                         "action": "ask",
                         "reason": (
-                            f"用户在讨论中途介入追问并指定 {req.nextRoleId} 回应。"
-                            if req.nextRoleId
-                            else "用户在讨论中途人工介入补充真实情况，管家已即时同步记忆并重排议程。"
+                            f"用户在讨论中途介入追问并指定 {requested_role_id} 回应"
+                            + (f"（最新约束已覆盖生效：{constraint_delta}）" if constraint_delta else "。")
+                            if requested_role_id
+                            else "用户在讨论中途人工介入补充真实情况，管家已即时同步最新生效约束并重排议程。"
                         ),
                         "evidenceIds": [],
                     },
@@ -2834,85 +4117,180 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
                         "openQuestions": next_open,
                         "remainingTurns": int(rec["max_turns"]) - seq,
                     },
-                    "stateChanges": [
-                        {
-                            "roleId": student["id"],
-                            "field": "人工介入纠正与诉求更新",
-                            "before": prev_turn["topic"],
-                            "after": msg[:80],
-                            "basisTurnId": f"t{seq}",
-                            "evidenceIds": [],
-                            "confidence": 0.95,
-                        }
-                    ],
+                    "stateChanges": state_changes,
                 }
             )
             rec["version"] = int(rec["version"]) + 1
-            _safe_step(rec, forced_speaker_id=req.nextRoleId)
+            _safe_step(rec, forced_speaker_id=requested_role_id, is_followup_response=True)
             return _render_snapshot(rec, storage_mode=persistence.storage_mode)
 
     @router.post("/recommendations/teachers")
     def recommend_teachers(req: RecommendationRequest):
-        """Rank Butler backend mentor personas by profile, courses, goal & persona radar scores."""
+        """P2-1: Rank Butler backend mentor personas with clearly differentiated, signal-grounded reasons."""
         catalog = _build_catalog(service)
         teachers = [r for r in catalog["roles"] if r.get("type") == "teacher"]
+        grade_str = (
+            {1: "大一", 2: "大二", 3: "大三", 4: "大四", 5: "大五", 6: "研一"}.get(req.grade, f"大{req.grade}")
+            if isinstance(req.grade, int)
+            else str(req.grade or "当前阶段")
+        )
+        major_str = (req.major or "本专业").strip()
+        free_text_blob = " ".join(p for p in (req.goal, req.background, *req.constraints) if p).strip()
         query_blob = " ".join(
-            [req.major, str(req.grade), req.goal, req.background, *req.courses]
+            [major_str, grade_str, free_text_blob, *req.courses]
         ).lower()
         from .mvp_personas import detect_topic
 
         detected_topic = detect_topic(query_blob)
+
+        # Distinct per-mentor capability profiles so each mentor's recommendation reason is unmistakable!
+        mentor_profiles: dict[str, dict[str, Any]] = {
+            "AcademicPositioningAgent": {
+                "unique_role": "门槛定位与院校口径核查",
+                "unique_value": "帮你先校准院校梯度、保研/考研硬门槛与先修学分底线，避免方向跑偏",
+                "cues": (
+                    (r"择校|选校|定位|985|211|双非|院校|学校层次", "院校梯度定位", 0.13),
+                    (r"保研|推免|夏令营|预推免|绩点|gpa|排名", "保研竞争力与绩点门槛", 0.12),
+                    (r"选课|先修|学分|课程取舍|培养方案", "选课与先修学分评估", 0.12),
+                    (r"考研|初试|408|报考条件|专业目录", "报考资格与院校口径", 0.10),
+                    (r"跨考|转专业|跨方向", "跨方向资格核查", 0.09),
+                ),
+                "matched_tpl": "命中你的「{cues}」诉求，擅长{unique_value}，与侧重执行或科研实操的导师形成底层门槛校验互补。",
+            },
+            "PathwayStrategyAgent": {
+                "unique_role": "多路线权衡与止损决策",
+                "unique_value": "横向拆解两条冲突路径（如科研 vs 工程、考研 vs 实习）的投入产出比与第 4 周止损线",
+                "cues": (
+                    (r"比较|对比|权衡|取舍|纠结|选择标准|选哪个|还是", "多路线对比与选择标准", 0.15),
+                    (r"科研.*工程|工程.*科研|科研.*实习|考研.*就业|保研.*实习", "双轨路径权衡", 0.14),
+                    (r"实习|求职|就业|秋招|春招|工程实践", "工程实践与职业回报评估", 0.11),
+                    (r"跨考|读博|直博|专硕|学硕|升学路径|双线|止损|风险", "路径风险与止损设计", 0.11),
+                    (r"四周|第[四4]周|阶段标准", "阶段节点路线定型", 0.10),
+                ),
+                "matched_tpl": "直接对应你的「{cues}」核心纠结，擅长{unique_value}，帮你用量化阈值决定主次优先级。",
+            },
+            "CompetencyCoachingAgent": {
+                "unique_role": "科研入门实操与能力作品打磨",
+                "unique_value": "基于已修基础拆出可独立完成的文献精读、代码复现、工程作品或复试展示成果",
+                "cues": (
+                    (r"科研|论文|文献|复现|基线|课题|实验室|进组|套磁|大创", "科研入门与最小闭环复现", 0.15),
+                    (r"工程|项目|代码|作品|全栈|开发|开源|算法", "可展示工程作品打磨", 0.12),
+                    (r"复试|面试|简历|导师沟通|竞赛", "复试面试与成果呈现", 0.12),
+                    (r"第一周|第1周|起步|零基础|任务", "首周最小实操产出", 0.10),
+                ),
+                "matched_tpl": "紧扣你的「{cues}」实操需求，擅长{unique_value}，确保在有限条件下产出可检验成果。",
+            },
+            "TopicSupervisorAgent": {
+                "unique_role": "周级工时排期与进度交付控场",
+                "unique_value": "把复杂目标压缩进每周可用时长，拆出第一周到第四周的打卡清单与材料截止节点",
+                "cues": (
+                    (r"每周|小时|h/周|四周|第一周|第四周|时间|进度|排期|安排|计划|节奏", "紧时间预算与周级排期", 0.15),
+                    (r"任务|清单|材料|简章|报名|节点|ddl|拖延|复盘|验收", "可执行任务清单与进度核验", 0.13),
+                    (r"无实验室|资源有限|仅周末|碎片", "受限资源下的刚性日程设计", 0.11),
+                    (r"选课|课程|学分", "学期课业与进度协调", 0.09),
+                ),
+                "matched_tpl": "契合你的「{cues}」执行约束，擅长{unique_value}，防止计划脱离每周 {hrs} 小时上限。",
+            },
+        }
+
+        hrs_str = f"{req.weeklyHours:g}"
         scored: list[dict[str, Any]] = []
         for idx, t in enumerate(teachers):
+            tid = str(t["id"])
             exp = str(t.get("expertise") or "")
             name = str(t.get("name") or "")
-            hay = f"{exp} {name} {t.get('knowledgeBoundary', '')}".lower()
-            radar = _mentor_radar_scores(service, t["id"])
-            radar_val = float(radar.get(detected_topic, 65.0)) / 100.0 if detected_topic else 0.65
-            score = 0.42 + radar_val * 0.36 - idx * 0.015
-            matched_cues: list[str] = []
-            for kw, label in (
-                ("考研", "考研规划"),
-                ("保研", "保研推免"),
-                ("定位", "院校定位"),
-                ("择校", "择校梯度"),
-                ("科研", "科研入门"),
-                ("论文", "科研产出"),
-                ("实习", "实习就业"),
-                ("秋招", "秋招就业"),
-                ("课程", "课程取舍"),
-                ("选课", "选课规划"),
-                ("时间", "时间节奏"),
-                ("复试", "复试备考"),
-                ("路径", "升学路径"),
-            ):
-                if kw in query_blob and kw in hay:
-                    score += 0.10
-                    matched_cues.append(label)
-            if req.major and req.major.lower() in hay:
-                score += 0.08
-                matched_cues.append(req.major)
-            score = round(min(0.99, max(0.45, score)), 2)
-            reason = (
-                f"与你的{'、'.join(list(dict.fromkeys(matched_cues))[:3])}诉求高度匹配，擅长{exp}。"
-                if matched_cues
-                else f"可从{exp}维度补充关键视角，结合每周 {req.weeklyHours:g} 小时约束给出可执行建议。"
+            prof = mentor_profiles.get(tid)
+            radar = _mentor_radar_scores(service, tid)
+            radar_val = float(radar.get(detected_topic, 68.0)) / 100.0 if detected_topic else (
+                sum(float(v) for v in radar.values()) / (100.0 * max(1, len(radar))) if radar else 0.68
             )
+            score = 0.40 + radar_val * 0.30
+            matched_signals: list[str] = []
+
+            if prof:
+                for pat, sig_label, weight in prof["cues"]:
+                    if re.search(pat, query_blob, re.I):
+                        score += weight
+                        matched_signals.append(sig_label)
+                unique_role = prof["unique_role"]
+                unique_value = prof["unique_value"]
+            else:
+                # Custom / additional mentor persona matching from its own expertise & boundary
+                unique_role = exp or "定制方向辅导"
+                unique_value = f"聚焦{exp}维度补充差异化实操视角"
+                for kw, lbl in (
+                    ("科研", "科研训练"),
+                    ("论文", "论文产出"),
+                    ("工程", "工程实践"),
+                    ("实习", "实习求职"),
+                    ("保研", "保研规划"),
+                    ("考研", "考研规划"),
+                    ("跨考", "跨方向转型"),
+                    ("复试", "复试准备"),
+                ):
+                    if kw in query_blob and kw in f"{exp} {name}".lower():
+                        score += 0.12
+                        matched_signals.append(lbl)
+
+            # Grade & weekly-hours structural fit adjustment (distinct per mentor)
+            if isinstance(req.grade, int):
+                if req.grade <= 2 and tid in {"CompetencyCoachingAgent", "PathwayStrategyAgent"}:
+                    score += 0.04
+                elif req.grade >= 3 and tid in {"AcademicPositioningAgent", "TopicSupervisorAgent"}:
+                    score += 0.04
+            if req.weeklyHours <= 8 and tid == "TopicSupervisorAgent":
+                score += 0.05
+                if "紧时间预算与周级排期" not in matched_signals:
+                    matched_signals.append(f"每周 {hrs_str} 小时紧预算排期")
+            if req.courses and tid == "CompetencyCoachingAgent":
+                score += 0.03
+
+            matched_signals = list(dict.fromkeys(matched_signals))
+            if len(matched_signals) >= 2:
+                signal_level = "rich"
+            elif len(matched_signals) == 1:
+                signal_level = "moderate"
+            else:
+                signal_level = "limited"
+
+            if matched_signals:
+                cues_text = "、".join(matched_signals[:3])
+                if prof:
+                    reason = prof["matched_tpl"].format(
+                        cues=cues_text,
+                        unique_value=unique_value,
+                        hrs=hrs_str,
+                    )
+                else:
+                    reason = f"命中你的「{cues_text}」诉求，由{name}提供「{unique_role}」专属视角，结合每周 {hrs_str} 小时给出落地路径。"
+            else:
+                # Transparent low-signal disclosure (P2-1 requirement!)
+                course_note = f"·已修{'/'.join(req.courses[:2])}" if req.courses else ""
+                reason = (
+                    f"当前自由描述未指明细分关键词，基于你【{grade_str}·{major_str}·每周{hrs_str}h{course_note}】的阶段特征，"
+                    f"推荐{name}补齐「{unique_role}」视角——{unique_value}。"
+                )
+
+            # Slight deterministic tie-break so identical scores don't collapse
+            score = round(min(0.98, max(0.46, score - idx * 0.004)), 2)
             scored.append(
                 {
-                    "id": t["id"],
+                    "id": tid,
                     "name": name,
                     "expertise": exp,
                     "score": score,
                     "reason": reason,
+                    "matchedSignals": matched_signals[:4],
+                    "uniqueRole": unique_role,
+                    "signalSufficiency": signal_level,
                 }
             )
-        scored.sort(key=lambda x: x["score"], reverse=True)
+        scored.sort(key=lambda x: (-x["score"], x["id"]))
         return {"teachers": scored[: req.topK]}
 
     @router.post("/recommendations/questions")
     def recommend_questions(req: RecommendationRequest):
-        """Generate 3-4 personalized opening questions grounded in student profile & constraints."""
+        """P2-2: Generate 4 complete, non-truncated, multi-angle opening questions preserving primary goal & conditions."""
         major = (req.major or "本专业").strip()
         grade_str = (
             {1: "大一", 2: "大二", 3: "大三", 4: "大四", 5: "大五", 6: "研一"}.get(req.grade, f"大{req.grade}")
@@ -2921,14 +4299,151 @@ def create_roundtable_live_router(service: Any, *, store: Any = None) -> tuple[A
         )
         hrs = f"{req.weeklyHours:g}"
         course_part = f"已修{'、'.join(req.courses[:2])}的基础上，" if req.courses else ""
-        goal_hint = req.goal.strip()[:28] if req.goal.strip() else "升学与能力提升"
-        questions = [
-            f"作为{major}{grade_str}学生，在{course_part}每周仅 {hrs} 小时可用，围绕「{goal_hint}」应如何排定前 4 周优先级？",
-            f"针对{major}方向，目前阶段应该优先冲刺科研/项目产出，还是先夯实核心课程与备考基础？",
-            f"如何在每周 {hrs} 小时内设计“周中碎片+周末整块”节奏，并设定明确的阶段止损与备选方案？",
-            "对照目标院校或项目的最新官方口径，我现在最先需要核验哪 3 项硬门槛与时间节点？",
-        ]
-        return {"questions": questions}
+        parsed_goal = _parse_goal_components(req.goal, req.background)
+        primary_goal = parsed_goal["primary_goal"]
+        goal_constraints = list(dict.fromkeys([*req.constraints, *parsed_goal["constraints"]]))
+        deliverables = parsed_goal["deliverables"]
+
+        # Keep intact conditions cleanly separated from primary goal (NEVER [:28] truncation!)
+        extra_cond_items = [c for c in goal_constraints if not re.search(rf"每周\s*{re.escape(hrs)}\s*小时", c)]
+        cond_clause = f"（附加条件：{'、'.join(extra_cond_items[:2])}）" if extra_cond_items else ""
+        deliverable_clause = f"，并明确「{'、'.join(deliverables[:2])}」" if deliverables else "，应如何排定前 4 周优先级与第一周可执行任务"
+
+        q1 = (
+            f"作为{major}{grade_str}学生，在{course_part}每周仅 {hrs} 小时可用{cond_clause}，"
+            f"围绕「{primary_goal}」{deliverable_clause}？"
+        )
+        if deliverables:
+            q2 = (
+                f"针对「{primary_goal}」，在每周 {hrs} 小时预算下第一周应该先完成哪项低成本最小验证，"
+                f"产出什么可检查成果才算有效推进？"
+            )
+        else:
+            q2 = (
+                f"针对{major}{grade_str}阶段与「{primary_goal}」，目前应该优先冲刺科研入门/代码复现，"
+                f"还是先打磨可写进简历的工程项目与核心课程基础？"
+            )
+        q3 = (
+            f"如何在每周 {hrs} 小时内按“周中碎片+周末整块”拆分节奏{cond_clause}，"
+            f"并设定清晰的第 4 周选择标准、阶段止损线与备选切换方案？"
+        )
+        q4 = (
+            f"围绕{major}方向的「{primary_goal}」，对照本校或目标院校的最新官方培养方案与招生口径，"
+            f"我现在最先需要核验哪 3 项硬门槛与时间节点？"
+        )
+        return {"questions": [q1, q2, q3, q4]}
+
+    @router.get("/sessions/{session_id}/orchestrator")
+    def get_live_orchestrator_trace(session_id: str, authorization: str | None = Header(default=None)):
+        """Read-only OrchestratorTrace projection for live stage control & ResultPage scheduling replay card."""
+        try:
+            owner_hash, account_id = _require_auth(authorization)
+        except HTTPException:
+            return _error_response(401, "本机访谈凭据已失效，请重新开始。", code="UNAUTHORIZED")
+        with lock:
+            rec = _get_owned_session(session_id, owner_hash, account_id)
+            if rec is None:
+                return _error_response(404, "当前访谈或资料无法访问。", code="NOT_FOUND")
+            turns: list[dict[str, Any]] = rec["turns"]
+            teachers: list[dict[str, Any]] = rec["teachers"]
+            role_name_by_id = {r["id"]: r["name"] for r in rec["roles"]}
+            student_id = rec["student"]["id"]
+            btrace = rec.get("butler_trace") or {}
+            topo_snaps = list(btrace.get("topology_snapshots") or [])
+            topology = str(
+                (topo_snaps[-1].get("topology_mode") if topo_snaps and isinstance(topo_snaps[-1], dict) else None)
+                or "butler_centralized_star"
+            )
+            status = str(rec.get("status") or "running")
+            converged = bool(rec.get("converged"))
+            end_reason: str | None = (
+                ("topics_resolved" if converged else "turn_limit") if status == "completed" else None
+            )
+            traj = list(rec.get("emotion_trajectory") or [])
+            emotion_escalated = any(
+                isinstance(e, dict) and (e.get("level") == "negative" or float(e.get("polarity") or 0.0) <= -0.16)
+                for e in traj
+            )
+
+            routing_log: list[dict[str, Any]] = []
+            speaker_gate_log: list[dict[str, Any]] = []
+            wave_idx = 0
+            for t in turns:
+                seq = int(t.get("seq") or 1)
+                rid = str(t.get("roleId") or "")
+                dec = t.get("decision") or {}
+                action = str(dec.get("action") or "supplement")
+                reason = str(dec.get("reason") or "")
+                prev_rid = str(t.get("replyToRoleId") or "butler_host")
+                routing_log.append(
+                    {
+                        "step": seq,
+                        "round": seq,
+                        "node": rid,
+                        "from": prev_rid,
+                        "to": rid,
+                        "target": rid,
+                        "goto": rid,
+                        "action": action,
+                        "topic": str(t.get("topic") or ""),
+                        "rationale": reason,
+                        "reason": reason,
+                    }
+                )
+                if rid != student_id:
+                    wave_idx += 1
+                    is_supp = str(t.get("topic") or "") == "追问定向回应" or action == "supplement"
+                    skipped = [tr["id"] for tr in teachers if tr["id"] != rid]
+                    decisions_list = [
+                        {
+                            "roleId": tr["id"],
+                            "name": tr["name"],
+                            "shouldSpeak": tr["id"] == rid,
+                            "priority": 1 if tr["id"] == rid else (idx_p + 2),
+                            "reason": (
+                                reason[:120]
+                                if tr["id"] == rid
+                                else f"本轮由 {role_name_by_id.get(rid, rid)} 优先切入，保持视角分工不重复。"
+                            ),
+                        }
+                        for idx_p, tr in enumerate(teachers)
+                    ]
+                    turn_emo = t.get("emotion") if isinstance(t.get("emotion"), dict) else {}
+                    speaker_gate_log.append(
+                        {
+                            "wave": wave_idx,
+                            "round": seq,
+                            "passIndex": wave_idx,
+                            "isSupplement": is_supp,
+                            "source": "butler_pomdp_scheduler",
+                            "messagePreview": str(t.get("headline") or t.get("text") or "")[:64],
+                            "speakers": [rid],
+                            "skippedRoleIds": skipped,
+                            "decisions": decisions_list,
+                            "emotionEscalated": bool(
+                                turn_emo.get("level") == "negative" or float(turn_emo.get("polarity") or 0.0) <= -0.16
+                            ),
+                        }
+                    )
+
+            elapsed_ms = round(
+                max(0.0, (float(rec.get("updated_at") or time.time()) - float(rec.get("created_at") or time.time())) * 1000.0),
+                1,
+            )
+            return {
+                "sessionId": session_id,
+                "topology": topology,
+                "endReason": end_reason,
+                "converged": converged,
+                "convergenceReason": str(rec.get("convergence_note") or ""),
+                "interrupted": bool(rec.get("paused", False)),
+                "checkpointId": f"{session_id}-v{int(rec.get('version') or 1)}",
+                "steps": len(turns),
+                "routingLog": routing_log,
+                "speakerGateLog": speaker_gate_log,
+                "emotionEscalated": emotion_escalated,
+                "elapsedMs": elapsed_ms,
+            }
 
     @router.get("/sessions/{session_id}/butler-trace")
     def get_live_butler_trace(session_id: str, authorization: str | None = Header(default=None)):
