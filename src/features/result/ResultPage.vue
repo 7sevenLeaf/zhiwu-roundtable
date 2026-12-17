@@ -177,7 +177,7 @@ async function exportResult() {
       @export="exportResult"
     />
 
-    <div v-if="message" class="notice-text">
+    <div v-if="message" class="notice-text liquid-glass">
       <p class="field-error" role="alert">{{ message }}</p>
       <div>
         <button type="button" class="btn btn-secondary" :disabled="!online" @click="() => loadResult()">重新读取</button>

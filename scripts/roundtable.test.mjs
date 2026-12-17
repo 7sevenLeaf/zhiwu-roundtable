@@ -43,7 +43,12 @@ for (const [name, aspect] of [['竖屏',390/844], ['投屏',16/9]]) {
 
 test('圆桌卡片沿用液态玻璃的背景和折射效果', () => {
   const css = readFileSync(new URL('../src/style.css',import.meta.url),'utf8')
-  assert.match(css,/filter:\s*url\(#glass-distortion\)/)
+  const filter = readFileSync(new URL('../src/components/GlassFilter.vue',import.meta.url),'utf8')
+  assert.match(filter, /<feDisplacementMap[^>]+in2="edge"/, '需要按卡片边缘偏移背景')
+  assert.doesNotMatch(css, /(?:^|[;{])\s*filter:\s*url\(#glass-distortion\)/m, '只能折射背景，不能扭曲文字')
+  const shared = css.match(/\.speech-part,\s*\.liquid-glass,[^{}]*\.liquid-glass-pill\s*\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(shared, /backdrop-filter:[^;]*url\(#glass-distortion\)/, '卡片和标签应共用背景折射')
+  assert.match(shared, /--glass-blur:\s*(?:[0-2](?:\.\d+)?|3)px;/, '避免整面高模糊遮住场景')
   for (const [,selectors,body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!/\.(?:meeting-bottom-dock|role-inspector-drawer|setup-guided-sheet|mobile-bottom-nav|workspace-topbar)\b/.test(selectors)) continue
     if (!selectors.includes('.liquid-glass-') && !selectors.includes('::before')) continue
@@ -57,7 +62,7 @@ test('角色状态和发言卡片按内容撑开，分类分块共用玻璃折�
   assert.match(css, /\.role-drawer-scroll\s*\{[^}]*overflow-y:\s*auto/, '角色详情需要能滚动到最后一条发言')
   assert.match(css, /\.role-drawer-scroll\s*>\s*\*[^{}]*\{[^}]*flex-shrink:\s*0/, '状态卡和发言列表不能被压缩')
   assert.match(css, /\.progress-grid\s*\{[^}]*grid-auto-rows:\s*max-content[^}]*overflow-y:\s*auto/, '进度面板按内容撑开各行，允许滚动到最后一条结论')
-  assert.match(css, /\.speech-part::before,[^{}]*\.liquid-glass::before,[^{}]*\{[^}]*filter:\s*url\(#glass-distortion\)/)
+  assert.match(css, /\.speech-part::before,[^{}]*\.liquid-glass::before,[^{}]*\{[^}]*mask-composite:\s*exclude/, '边缘高光不能盖住正文')
   assert.match(css, /\.speech-part\s*\{[^}]*color-mix\([^)]*var\(--part-bg\)[^)]*transparent/, '分类分块应保留半透明底色')
   for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (/\.(role-turn-card|role-change-item|transcript-bubble|swimlane-card|recommendation-item)\s*$/.test(selectors)) {
