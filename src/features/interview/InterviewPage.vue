@@ -552,13 +552,7 @@ onUnmounted(() => {
               <AppIcon :icon="X" />
             </button>
           </div>
-          <p class="meeting-context-goal speech-part" data-kind="问题">{{ snapshot.config.goal }}</p>
-          <ProgressDetails
-            :config="snapshot.config"
-            :roles="sceneRoles"
-            :progress="snapshot.progress"
-            :source-label="mode === 'live' ? '实时生成' : '演示回放'"
-          />
+          <ProgressDetails :snapshot="snapshot" :roles="sceneRoles" />
         </div>
       </Transition>
 

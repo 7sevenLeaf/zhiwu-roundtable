@@ -56,6 +56,7 @@ test('角色状态和发言卡片按内容撑开，分类分块共用玻璃折�
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
   assert.match(css, /\.role-drawer-scroll\s*\{[^}]*overflow-y:\s*auto/, '角色详情需要能滚动到最后一条发言')
   assert.match(css, /\.role-drawer-scroll\s*>\s*\*[^{}]*\{[^}]*flex-shrink:\s*0/, '状态卡和发言列表不能被压缩')
+  assert.match(css, /\.progress-grid\s*\{[^}]*grid-auto-rows:\s*max-content[^}]*overflow-y:\s*auto/, '进度面板按内容撑开各行，允许滚动到最后一条结论')
   assert.match(css, /\.speech-part::before,[^{}]*\.liquid-glass::before,[^{}]*\{[^}]*filter:\s*url\(#glass-distortion\)/)
   assert.match(css, /\.speech-part\s*\{[^}]*color-mix\([^)]*var\(--part-bg\)[^)]*transparent/, '分类分块应保留半透明底色')
   for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

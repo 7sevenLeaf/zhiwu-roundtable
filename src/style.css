@@ -1650,25 +1650,6 @@ h3 {
 }
 
 /* 进度与列表 */
-.progress-grid {
-  display: grid;
-  gap: 16px;
-  margin: 0;
-}
-
-.progress-grid dt {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  margin-bottom: 4px;
-}
-
-.progress-grid dd {
-  margin: 0;
-  font-size: 16px;
-  color: var(--text);
-}
-
 .plain-list {
   margin: 0;
   padding-left: 20px;
@@ -4926,35 +4907,125 @@ select:focus-visible {
 
 .meeting-context-popover {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 64px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: calc(100% - 28px);
-  max-width: 412px;
-  max-height: 62dvh;
-  overflow-y: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 76px);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(412px, 100% - 24px);
+  max-height: calc(100dvh - 158px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   z-index: 35;
-  padding: 16px;
+  padding: 10px 12px 12px;
   border-radius: 24px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  background: rgba(248, 251, 255, .54);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
 }
 
 .meeting-context-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 15px;
+  padding-left: 6px;
+  font-size: 16px;
   font-weight: 700;
   color: #181818;
 }
 
-.meeting-context-goal {
+.progress-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-auto-rows: max-content;
+  gap: 10px;
+  margin: 0 -6px -6px;
+  padding: 6px 6px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #34496355 transparent;
+  overflow-wrap: anywhere;
+  color: #182831;
+}
+
+.progress-grid > div {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+.progress-wide { grid-column: 1 / -1; }
+
+.progress-grid dt {
+  color: var(--part-ink, #465567);
+  font-size: 12px;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+
+.progress-grid dd {
   margin: 0;
   font-size: 14px;
-  line-height: 1.5;
-  color: #181818;
+  line-height: 1.55;
+}
+
+.progress-grid p {
+  margin: 3px 0 0;
+  white-space: pre-line;
+}
+
+.progress-topic dd {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.progress-count { text-align: center; }
+.progress-count strong {
+  font-size: 25px;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-profile, .progress-source {
+  font-size: 12px;
+  color: var(--part-ink, #465567);
+}
+
+.progress-grid dd + dd {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #17634326;
+}
+
+.progress-grid summary {
+  margin-top: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #205c94;
+}
+
+.progress-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.progress-topics span {
+  padding: 3px 9px;
+  background: #dceeffaa;
+  border: 1px solid #ffffffaa;
+  border-radius: 12px;
+  font-size: 13px;
+  color: #174d80;
+}
+
+@media (min-width: 960px) {
+  .meeting-context-popover {
+    margin-left: 16px;
+    width: clamp(320px, 30vw, 412px);
+  }
 }
 
 .meeting-warning {
@@ -5119,7 +5190,6 @@ select:focus-visible {
 }
 
 .role-drawer-scroll > *,
-.meeting-context-popover > *,
 .transcript-msg-row {
   flex-shrink: 0;
 }
