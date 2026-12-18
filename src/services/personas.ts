@@ -231,6 +231,26 @@ const TEACHER_META: Record<string, { tags: string[]; brief: string; complementar
     brief: '帮你拆解学业焦虑与时间冲突，建立可持续的每周执行节奏。',
     complementaryTag: '心理节奏',
   },
+  AcademicPositioningAgent: {
+    tags: ['保研', '跨方向'],
+    brief: '结合成绩背景与学科优势，精准锚定冲/稳/保院校梯度与专业方向。',
+    complementaryTag: '梯度定位',
+  },
+  PathwayStrategyAgent: {
+    tags: ['保研', '求职'],
+    brief: '统筹考研、保研与实习就业的双线时间账、里程碑与止损切换策略。',
+    complementaryTag: '路径权衡',
+  },
+  CompetencyCoachingAgent: {
+    tags: ['科研', '工程'],
+    brief: '聚焦论文精读、代码基线复现与高含金量可验收作品落地。',
+    complementaryTag: '科研能力',
+  },
+  TopicSupervisorAgent: {
+    tags: ['跨方向', '保研', '求职'],
+    brief: '整合多方视角分歧，把关官方口径核验清单与精力负荷风控。',
+    complementaryTag: '统筹风控',
+  },
 }
 
 function gradeLabelOf(grade?: number): string {
@@ -301,34 +321,77 @@ export interface ScoredStudentPersona {
   similarity: number
 }
 
+const PERSONA_INTENT_RULES: ReadonlyArray<{
+  key: 'career' | 'research' | 'postgrad' | 'cross' | 'engineering'
+  pattern: RegExp
+  matchTags: string[]
+  strong: boolean
+}> = [
+  { key: 'career', pattern: /实习|春招|秋招|求职|简历|面试|大厂|找工作|就业|岗位|校招|offer/i, matchTags: ['求职', '实习'], strong: true },
+  { key: 'research', pattern: /科研|论文|实验|直博|复现|进组|实验室|课题组|顶会|学术|读博|套磁/i, matchTags: ['科研'], strong: true },
+  { key: 'postgrad', pattern: /保研|夏令营|绩点|推免|预推免|九推|排名|升学/i, matchTags: ['保研'], strong: true },
+  { key: 'cross', pattern: /跨专业|跨考|转码|非科班|转行|转方向|信管|零基础|大模型应用/i, matchTags: ['跨方向'], strong: true },
+  { key: 'engineering', pattern: /工程作品|工程项目|全栈|架构|开源|部署|代码项目/i, matchTags: ['工程'], strong: false },
+]
+
+function detectPersonaIntents(text: string): Array<(typeof PERSONA_INTENT_RULES)[number]> {
+  const clean = (text || '').trim()
+  if (!clean) return []
+  return PERSONA_INTENT_RULES.filter((rule) => rule.pattern.test(clean))
+}
+
 export function rankStudentPersonasWithScore(input: {
   text: string
   major: string
   grade: number
   weeklyHours: number
 }): ScoredStudentPersona[] {
-  const signal = `${input.text} ${input.major}`.toLowerCase()
+  const textOnly = (input.text || '').trim()
+  const signal = `${textOnly} ${input.major}`.toLowerCase()
+  const activeIntents = detectPersonaIntents(textOnly)
+  const strongIntents = activeIntents.filter((r) => r.strong)
+
   const raw = STUDENT_PERSONAS.map((p) => {
-    let s = 12
-    if (input.grade === p.grade) s += 18
-    else if (Math.abs(input.grade - p.grade) === 1) s += 8
-    if (input.major && (p.major.includes(input.major) || input.major.includes(p.major.slice(0, 2)))) s += 24
-    if (Math.abs(input.weeklyHours - p.weeklyHours) <= 2) s += 10
+    let s = 14
+    if (input.grade === p.grade) s += 12
+    else if (Math.abs(input.grade - p.grade) === 1) s += 6
+    if (input.major && (p.major.includes(input.major) || input.major.includes(p.major.slice(0, 2)))) s += 14
+    if (Math.abs(input.weeklyHours - p.weeklyHours) <= 2) s += 6
+
     for (const tag of p.tags) {
-      if (signal.includes(tag.toLowerCase())) s += 14
+      if (textOnly.toLowerCase().includes(tag.toLowerCase())) s += 10
     }
-    if (/科研|论文|实验|直博|复现/.test(signal) && p.tags.includes('科研')) s += 16
-    if (/工程|项目|开发|全栈|作品/.test(signal) && p.tags.includes('工程')) s += 16
-    if (/保研|夏令营|绩点|推免/.test(signal) && p.tags.includes('保研')) s += 16
-    if (/实习|春招|秋招|求职|简历|面试/.test(signal) && p.tags.includes('求职')) s += 16
-    if (/跨|信管|非科班|大模型|ai|转行/.test(signal) && p.tags.includes('跨方向')) s += 16
+
+    const personaBlob = `${p.brief} ${p.confusion} ${p.background} ${p.coreNeeds.join(' ')}`.toLowerCase()
+    for (const rule of activeIntents) {
+      const hasTag = rule.matchTags.some((t) => p.tags.includes(t))
+      const isPrimaryTag = rule.matchTags.includes(p.tags[0] ?? '')
+      if (hasTag) {
+        s += rule.strong ? 32 : 18
+        if (isPrimaryTag) s += 14
+        if (rule.pattern.test(personaBlob)) s += 8
+      } else if (rule.strong) {
+        s -= 16
+      }
+    }
+
+    if (!strongIntents.length) {
+      for (const rule of PERSONA_INTENT_RULES) {
+        if (rule.pattern.test(signal) && rule.matchTags.some((t) => p.tags.includes(t))) {
+          s += 10
+        }
+      }
+    }
+
     return { persona: p, rawScore: s }
   })
   raw.sort((a, b) => b.rawScore - a.rawScore)
   const maxRaw = Math.max(40, raw[0]?.rawScore ?? 40)
+  const minRaw = Math.min(0, raw[raw.length - 1]?.rawScore ?? 0)
+  const span = Math.max(24, maxRaw - minRaw)
   return raw.map((item, idx) => {
-    const ratio = item.rawScore / maxRaw
-    const similarity = Math.max(58, Math.min(98, Math.round(58 + ratio * 38 - idx * 2)))
+    const ratio = (item.rawScore - minRaw) / span
+    const similarity = Math.max(52, Math.min(98, Math.round(54 + ratio * 42 - idx * 1.5)))
     return { persona: item.persona, similarity }
   })
 }
@@ -342,17 +405,77 @@ export function rankStudentPersonas(input: {
   return rankStudentPersonasWithScore(input).map((item) => item.persona)
 }
 
+export interface BackendTeacherRecommendation {
+  id: string
+  name?: string
+  expertise?: string
+  score: number
+  reason: string
+}
+
+export function mergeBackendTeacherRecommendations(
+  localRanked: RankedTeacher[],
+  backendList: BackendTeacherRecommendation[],
+): RankedTeacher[] {
+  if (!backendList.length) return localRanked
+  const byId = new Map<string, { item: BackendTeacherRecommendation; order: number }>()
+  backendList.forEach((item, idx) => {
+    if (item.id) byId.set(item.id, { item, order: idx })
+  })
+
+  const merged = localRanked.map((entry) => {
+    const remote = byId.get(entry.role.id)
+    if (!remote) return entry
+    const normalizedPct = remote.item.score <= 1
+      ? Math.round(remote.item.score * 100)
+      : Math.round(remote.item.score)
+    const matchPercent = Math.max(55, Math.min(99, normalizedPct || entry.matchPercent))
+    const remoteReason = remote.item.reason?.trim()
+    const matchReasons = remoteReason
+      ? Array.from(new Set([remoteReason, ...entry.matchReasons])).slice(0, 3)
+      : entry.matchReasons
+    return {
+      ...entry,
+      score: remote.item.score <= 1 ? remote.item.score * 20 : remote.item.score,
+      matchPercent,
+      matchReasons,
+    }
+  })
+
+  merged.sort((a, b) => {
+    const oa = byId.get(a.role.id)?.order ?? 999
+    const ob = byId.get(b.role.id)?.order ?? 999
+    if (oa !== ob) return oa - ob
+    return b.matchPercent - a.matchPercent
+  })
+
+  return merged.map((item, idx) => ({
+    ...item,
+    recommended: idx < Math.min(2, merged.length),
+  }))
+}
+
 export function mergeLepisMatchReasons(
   localMatches: ScoredStudentPersona[],
   lepisMatches?: LepisArchetypeMatch[],
 ): MergedStudentMatch[] {
   const remote = lepisMatches ?? getSyncedLepisMatches()
-  return localMatches.map((item, idx) => {
+  const remoteWithIntents = remote.map((m, rankIdx) => {
+    const blob = `${m.cluster_name} ${m.stage_goal ?? ''} ${m.speaking_style ?? ''} ${m.reasons.join(' ')}`
+    return {
+      match: m,
+      rankIdx,
+      intents: detectPersonaIntents(blob),
+      blob,
+    }
+  })
+
+  const result = localMatches.map((item) => {
     const baseReasons: string[] = [
       `阶段匹配：${item.persona.shortTag} · 每周 ${item.persona.weeklyHours}h`,
       `核心关注：${item.persona.coreNeeds.slice(0, 2).join('、')}`,
     ]
-    if (!remote.length) {
+    if (!remoteWithIntents.length) {
       return {
         persona: item.persona,
         similarity: item.similarity,
@@ -360,23 +483,54 @@ export function mergeLepisMatchReasons(
       }
     }
 
-    const bestRemote =
-      remote.find((m) =>
-        item.persona.tags.some((t) => `${m.cluster_name} ${m.stage_goal ?? ''} ${m.reasons.join(' ')}`.includes(t)),
-      ) ?? remote[idx % remote.length]
+    let bestRemote: (typeof remoteWithIntents)[number] | undefined
+    let bestOverlap = 0
+    for (const candidate of remoteWithIntents) {
+      let overlap = 0
+      for (const rule of candidate.intents) {
+        const hasTag = rule.matchTags.some((t) => item.persona.tags.includes(t))
+        if (hasTag) {
+          overlap += rule.strong ? 3 : 1.5
+          if (rule.matchTags.includes(item.persona.tags[0] ?? '')) overlap += 2
+        }
+      }
+      for (const tag of item.persona.tags) {
+        if (candidate.blob.includes(tag)) overlap += 1
+      }
+      if (overlap > 0) {
+        const rankWeight = Math.max(0.2, 1.4 - candidate.rankIdx * 0.25)
+        const weighted = overlap * rankWeight
+        if (weighted > bestOverlap) {
+          bestOverlap = weighted
+          bestRemote = candidate
+        }
+      }
+    }
 
-    const mergedScore = bestRemote && bestRemote.match_percentage > 0
-      ? Math.max(58, Math.min(99, Math.round(item.similarity * 0.65 + bestRemote.match_percentage * 0.35)))
+    if (!bestRemote) {
+      return {
+        persona: item.persona,
+        similarity: item.similarity,
+        reasons: baseReasons,
+      }
+    }
+
+    const topRankBonus = bestRemote.rankIdx === 0 && bestOverlap >= 3 ? 6 : 0
+    const mergedScore = bestRemote.match.match_percentage > 0
+      ? Math.max(52, Math.min(99, Math.round(item.similarity * 0.58 + bestRemote.match.match_percentage * 0.42 + topRankBonus)))
       : item.similarity
 
-    const lepisReasons = bestRemote?.reasons?.slice(0, 2).map((r) => `画像库校准：${r}`) ?? []
+    const lepisReasons = bestRemote.match.reasons?.slice(0, 2).map((r) => `后端画像匹配：${r}`) ?? []
     return {
       persona: item.persona,
       similarity: mergedScore,
       reasons: Array.from(new Set([...lepisReasons, ...baseReasons])).slice(0, 3),
-      lepisMatch: bestRemote,
+      lepisMatch: bestRemote.match,
     }
   })
+
+  result.sort((a, b) => b.similarity - a.similarity)
+  return result
 }
 
 export interface StudentContextInput {
@@ -564,6 +718,25 @@ export function buildRecommendedLineup(
   }
 }
 
+function extractCompleteBackgroundClause(raw: string): string {
+  const clean = raw.replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  const firstSentence = (clean.split(/[。！？!?\n]+/).map((s) => s.trim()).find(Boolean) ?? clean)
+    .replace(/[，、；：,;:]+$/, '')
+  if (firstSentence.length <= 36) return firstSentence
+  const clauses = firstSentence.split(/[，；,;]+/).map((s) => s.trim()).filter(Boolean)
+  let acc = ''
+  for (const clause of clauses) {
+    const next = acc ? `${acc}，${clause}` : clause
+    if (next.length <= 36) {
+      acc = next
+    } else {
+      break
+    }
+  }
+  return acc || firstSentence
+}
+
 export function suggestQuestions(
   student: StudentContextInput,
   selectedTeachers: RoleSnapshot[],
@@ -598,9 +771,11 @@ export function suggestQuestions(
   }
 
   if (student.background?.trim()) {
-    const snippet = student.background.trim().slice(0, 18)
-    questions.unshift(`结合我「${snippet}」的情况，这学期每周 ${hours} 小时最该聚焦哪一件事？`)
+    const clause = extractCompleteBackgroundClause(student.background)
+    if (clause) {
+      questions.unshift(`结合我「${clause}」的情况，这学期每周 ${hours} 小时最该聚焦哪一件事？`)
+    }
   }
 
-  return Array.from(new Set(questions)).slice(0, 3)
+  return Array.from(new Set(questions)).slice(0, 4)
 }

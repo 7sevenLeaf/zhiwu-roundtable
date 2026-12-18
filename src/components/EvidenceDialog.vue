@@ -238,13 +238,14 @@ defineExpose({ open, close })
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="evidence-dialog rag-dialog"
-    :aria-labelledby="headingId"
-    @click.self="close"
-    @close="restoreFocus"
-  >
+  <Teleport to="body">
+    <dialog
+      ref="dialog"
+      class="evidence-dialog rag-dialog"
+      :aria-labelledby="headingId"
+      @click.self="close"
+      @close="restoreFocus"
+    >
     <div v-if="activeEvidence" class="rag-dialog-inner">
       <header class="rag-dialog-head">
         <div class="rag-dialog-badges">
@@ -352,5 +353,6 @@ defineExpose({ open, close })
         </button>
       </footer>
     </div>
-  </dialog>
+    </dialog>
+  </Teleport>
 </template>

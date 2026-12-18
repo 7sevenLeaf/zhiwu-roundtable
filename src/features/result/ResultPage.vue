@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { vPress, vReveal } from '../../services/motion'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
@@ -39,6 +38,7 @@ import {
 import { feedbackState, type SessionFeedback } from '../../services/feedback'
 import { resetHeaderState } from '../../services/headerState'
 import {
+  activeLiveBaseUrl,
   getLiveEvidence,
   getLiveExport,
   getLiveOrchestrator,
@@ -49,6 +49,7 @@ import {
   LiveError,
   liveMessage,
   prefetchLiveEvidence,
+  probeLiveBaseUrl,
   rememberLiveSnapshot,
   type OrchestratorTrace,
 } from '../../services/live'
@@ -56,6 +57,7 @@ import { closeDetail, foreground, online } from '../../services/platform'
 import { findProject, getLocalExport, getLocalSimulation, getLocalSnapshot } from '../../services/projects'
 import { findReplayCase, getReplayExport, jumpReplayToFrame, replayFrame } from '../../services/replay'
 import { getRoleTheme, type RoleThemeProfile } from '../../services/roleTheme'
+import { serverModeState } from '../../services/serverMode'
 import { configureStage } from '../../services/stageState'
 import { isDarkTheme } from '../../services/theme'
 import { stopSpeech, toggleSpeak, ttsState } from '../../services/tts'
@@ -148,6 +150,37 @@ const gradeText = computed(() => {
   return ['大一', '大二', '大三', '大四', '研一'][Math.max(0, Math.min(4, g - 1))] ?? `大${g}`
 })
 
+const WEEKLY_HOURS_CONSTRAINT_RE = /(?:每周\s*(?:仅|约|只有|最多|不超过)?\s*\d+(?:\.\d+)?\s*(?:小时|h)|(?:\d+(?:\.\d+)?)\s*(?:小时|h)\s*\/\s*周)/i
+
+const effectiveWeeklyHours = computed(() =>
+  result.value?.effectiveConstraints?.weeklyHours ?? snapshot.value?.config.weeklyHours ?? 8,
+)
+
+const effectiveHoursOverridden = computed(() => {
+  const ec = result.value?.effectiveConstraints
+  if (!ec) return false
+  if (ec.hoursOverridden) return true
+  return (
+    typeof ec.weeklyHours === 'number' &&
+    snapshot.value?.config.weeklyHours !== undefined &&
+    ec.weeklyHours !== snapshot.value.config.weeklyHours
+  )
+})
+
+const displayConstraints = computed<string[]>(() => {
+  const ec = result.value?.effectiveConstraints
+  const excluded = (ec?.excludedResources ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => (/^(?:无|没有|不能|零|禁用)/.test(item) ? item : `无${item}`))
+  const extra = (ec?.extraConstraints ?? []).map((item) => item.trim()).filter(Boolean)
+  const initial = (snapshot.value?.config.constraints ?? []).map((item) => item.trim()).filter(Boolean)
+
+  const combined = Array.from(new Set([...excluded, ...extra, ...initial]))
+  if (!effectiveHoursOverridden.value) return combined
+  return combined.filter((item) => !WEEKLY_HOURS_CONSTRAINT_RE.test(item))
+})
+
 interface TeacherProfileView {
   role: RoleSnapshot
   shortName: string
@@ -197,6 +230,7 @@ const executiveConsensus = computed(() => {
   const factFirst = recs.find((r) => r.kind === 'fact')
   const top = synthesis ?? factFirst ?? recs[0]
   if (top) return top.text
+  if (result.value?.reportSummary?.coreThesis) return result.value.reportSummary.coreThesis
   return '各位导师已完成多视角推演，请先锁定一个两周内可验证的最小行动闭环，再根据真实反馈迭代下一阶段投入。'
 })
 
@@ -457,6 +491,10 @@ async function loadResult(ticket = ++readGeneration) {
   loading.value = true
   message.value = ''
   try {
+    if (!activeLiveBaseUrl()) {
+      await probeLiveBaseUrl().catch(() => '')
+    }
+    if (ticket !== readGeneration) return
     const current = snapshot.value ?? await getLiveSnapshot(id)
     if (ticket !== readGeneration) return
     rememberLiveSnapshot(current)
@@ -495,7 +533,11 @@ async function loadResult(ticket = ++readGeneration) {
   }
 }
 
-watch([() => props.mode, () => props.id, online, foreground], () => { void loadResult() }, { immediate: true })
+watch(
+  [() => props.mode, () => props.id, online, foreground, () => serverModeState.mode, () => serverModeState.apiBaseUrl],
+  () => { void loadResult() },
+  { immediate: true },
+)
 
 function openEvidence(source: Evidence, event: MouseEvent, contextNote?: string) {
   const id = props.id
@@ -651,14 +693,14 @@ function printReport() {
     <div v-if="snapshot" class="result-persona-strip surface-card" aria-label="学生画像约束摘要">
       <div class="result-persona-main">
         <span class="result-persona-badge">
-          {{ snapshot.config.major }} · {{ gradeText }} · 每周 {{ snapshot.config.weeklyHours }} 小时
+          {{ snapshot.config.major }} · {{ gradeText }} · 每周 {{ effectiveWeeklyHours }} 小时<template v-if="effectiveHoursOverridden">（已按追问更新）</template>
         </span>
         <p v-if="snapshot.config.background" class="result-persona-bg">
           {{ snapshot.config.background }}
         </p>
       </div>
-      <div v-if="snapshot.config.constraints?.length || snapshot.config.courses?.length" class="result-persona-tags">
-        <span v-for="c in (snapshot.config.constraints ?? []).slice(0, 3)" :key="c" class="result-constraint-chip">
+      <div v-if="displayConstraints.length || snapshot.config.courses?.length" class="result-persona-tags">
+        <span v-for="c in displayConstraints.slice(0, 4)" :key="c" class="result-constraint-chip">
           约束：{{ c }}
         </span>
         <span v-for="course in (snapshot.config.courses ?? []).slice(0, 4)" :key="course" class="result-course-chip">
@@ -694,7 +736,15 @@ function printReport() {
         <div class="consensus-divergence-banner surface-card">
           <div class="cd-block is-consensus">
             <span class="cd-label">核心共识与行动收敛</span>
-            <p class="cd-text"><HighlightText :text="executiveConsensus" /></p>
+            <p class="cd-text">
+              <HighlightText
+                :text="executiveConsensus"
+                :highlights="result.highlightSpans?.length ? result.highlightSpans : result.highlights"
+              />
+            </p>
+            <p v-if="snapshot.convergenceNote" class="meta-text" style="margin-top: 6px">
+              {{ snapshot.convergenceNote }}
+            </p>
           </div>
           <div class="cd-block is-divergence">
             <span class="cd-label">立场碰撞与关键认知转折</span>
@@ -925,7 +975,10 @@ function printReport() {
             </div>
 
             <h3 class="rec-card-headline">
-              <HighlightText :text="rec.item.text" />
+              <HighlightText
+                :text="rec.item.text"
+                :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+              />
             </h3>
 
             <div v-if="rec.item.conditions.length" class="rec-conditions">

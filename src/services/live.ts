@@ -8,13 +8,16 @@ import { ContractError, keepsConfirmedState, readEvidence, readExport, readResul
 import { clearLiveStorage, loadLiveStorage, saveLiveStorage } from './liveStorage'
 import type { LiveStorage } from './liveStorage'
 import {
+  autoProbeLiveBackend,
   clearServerAuth,
   getActiveServerBaseUrl,
   getServerAuthToken,
   normalizeApiBaseUrl,
   onServerScopeChanged,
   serverModeState,
+  type LepisArchetypeMatch,
 } from './serverMode'
+import type { BackendTeacherRecommendation } from './personas'
 
 type CatalogData = z.infer<typeof catalogSchema>
 
@@ -120,6 +123,55 @@ export const liveBaseUrl = configuredBase()
 export const latestLiveSnapshot = shallowRef<SessionSnapshot>()
 let inFlightCreate: Promise<SessionSnapshot> | undefined
 
+export interface LiveModelOption {
+  id: string
+  provider: string
+  modelId: string
+  label: string
+  isDefault: boolean
+  isCloud: boolean
+  healthy: boolean
+}
+
+export interface LiveModelsResponse {
+  defaultModelId: string
+  models: LiveModelOption[]
+}
+
+const THINKING_PREF_KEY = 'zhiwu:show-thinking-summary:v1'
+const THINKING_SESSION_PREFIX = 'zhiwu:session-thinking:'
+
+export function getThinkingSummaryPref(sessionId?: string): boolean {
+  try {
+    if (sessionId) {
+      const perSession = window.localStorage.getItem(THINKING_SESSION_PREFIX + sessionId)
+      if (perSession === '1' || perSession === 'true') return true
+      if (perSession === '0' || perSession === 'false') return false
+    }
+    const globalVal = window.localStorage.getItem(THINKING_PREF_KEY)
+    return globalVal === '1' || globalVal === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function setThinkingSummaryPref(enabled: boolean, sessionId?: string): void {
+  try {
+    const val = enabled ? '1' : '0'
+    if (sessionId) {
+      window.localStorage.setItem(THINKING_SESSION_PREFIX + sessionId, val)
+    } else {
+      window.localStorage.setItem(THINKING_PREF_KEY, val)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function probeLiveBaseUrl(force = false): Promise<string> {
+  return autoProbeLiveBackend(force)
+}
+
 export function activeLiveBaseUrl(): string {
   if (serverModeState.mode === 'server') {
     return getActiveServerBaseUrl()
@@ -190,7 +242,8 @@ async function requestWithMeta(
     token,
     key,
     ifNoneMatch,
-  }: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string; ifNoneMatch?: string } = {},
+    timeoutMs = 25000,
+  }: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string; ifNoneMatch?: string; timeoutMs?: number } = {},
 ): Promise<{ status: number; body: unknown; etag: string }> {
   const base = activeLiveBaseUrl()
   if (!base) throw new LiveError('当前处于本地模式或实时服务地址尚未配置。')
@@ -208,7 +261,7 @@ async function requestWithMeta(
     if (Capacitor.isNativePlatform()) {
       const response = await CapacitorHttp.request({
         url, method, data, headers, disableRedirects: true,
-        connectTimeout: 6000, readTimeout: 15000, responseType: 'text',
+        connectTimeout: 6000, readTimeout: timeoutMs, responseType: 'text',
       })
       status = response.status
       body = response.data
@@ -216,7 +269,7 @@ async function requestWithMeta(
     } else {
       const response = await fetch(url, {
         method, headers, body: data === undefined ? undefined : JSON.stringify(data),
-        redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+        redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
       })
       status = response.status
       etag = response.headers.get('etag') ?? ''
@@ -253,15 +306,241 @@ async function requestWithMeta(
 
 async function request(
   path: string,
-  opts: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string } = {},
+  opts: { method?: 'GET' | 'POST'; data?: unknown; token?: string; key?: string; timeoutMs?: number } = {},
 ) {
   return (await requestWithMeta(path, opts)).body
 }
 
-async function authorized(path: string, method: 'GET' | 'POST' = 'GET', data?: unknown) {
+async function authorized(path: string, method: 'GET' | 'POST' = 'GET', data?: unknown, timeoutMs = 25000) {
   const state = await stored()
   if (!state) throw new LiveError('本机没有此访谈的访问凭据，请重新开始。', 401)
-  return request(path, { method, data, token: state.accessToken })
+  return request(path, { method, data, token: state.accessToken, timeoutMs })
+}
+
+function invalidateSessionEtag(id: string) {
+  for (const key of snapshotEtagCache.keys()) {
+    if (key.endsWith(`::${id}`)) snapshotEtagCache.delete(key)
+  }
+}
+
+export async function listLiveModels(): Promise<LiveModelsResponse> {
+  let raw: unknown
+  try {
+    raw = await request('/models', { method: 'GET', timeoutMs: 8000 })
+  } catch {
+    raw = await request('/models/providers', { method: 'GET', timeoutMs: 8000 })
+  }
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const activeProvider = typeof obj.active_provider === 'string'
+    ? obj.active_provider
+    : typeof obj.activeProvider === 'string'
+      ? obj.activeProvider
+      : typeof obj.defaultModelId === 'string'
+        ? obj.defaultModelId
+        : typeof obj.default === 'string'
+          ? obj.default
+          : ''
+  const activeModelId = typeof obj.active_model_id === 'string'
+    ? obj.active_model_id
+    : typeof obj.activeModelId === 'string'
+      ? obj.activeModelId
+      : activeProvider
+
+  const rawItems: unknown[] = Array.isArray(raw)
+    ? raw
+    : Array.isArray(obj.models)
+      ? obj.models
+      : Array.isArray(obj.providers)
+        ? obj.providers
+        : []
+
+  const parsed: LiveModelOption[] = []
+  const seenKey = new Set<string>()
+  for (const entry of rawItems) {
+    if (!entry || typeof entry !== 'object') continue
+    const rec = entry as Record<string, unknown>
+    const provider = String(rec.provider ?? rec.provider_name ?? rec.name ?? rec.id ?? '').trim()
+    const modelId = String(rec.modelId ?? rec.model_id ?? rec.model ?? provider).trim()
+    const id = String(rec.id ?? provider ?? modelId).trim()
+    if (!id) continue
+    const configured = rec.configured !== undefined ? Boolean(rec.configured) : true
+    const available = rec.available !== undefined ? Boolean(rec.available) : true
+    const isCloud = Boolean(rec.isCloud ?? rec.is_cloud ?? (rec.api_type === 'official' || rec.api_type === 'relay'))
+    if (isCloud && !configured && !available) continue
+
+    const dedupeKey = `${provider.toLowerCase()}::${modelId.toLowerCase()}`
+    if (seenKey.has(dedupeKey)) continue
+    seenKey.add(dedupeKey)
+
+    const rawLabel = String(rec.label ?? rec.displayName ?? rec.display_name ?? modelId ?? id).trim()
+    const isDefault = Boolean(
+      rec.isDefault ?? rec.is_default ?? rec.active
+      ?? ((activeProvider && (id === activeProvider || provider === activeProvider))
+        || (activeModelId && modelId === activeModelId)),
+    )
+    parsed.push({
+      id,
+      provider: provider || id,
+      modelId: modelId || id,
+      label: rawLabel || modelId || id,
+      isDefault,
+      isCloud,
+      healthy: rec.healthy !== undefined ? Boolean(rec.healthy) : available,
+    })
+  }
+
+  // Deduplicate identical visible labels cleanly (drop pure duplicates of the same modelId, or disambiguate by provider).
+  const byLabel = new Map<string, LiveModelOption[]>()
+  for (const item of parsed) {
+    const list = byLabel.get(item.label) ?? []
+    list.push(item)
+    byLabel.set(item.label, list)
+  }
+  const uniqueModels: LiveModelOption[] = []
+  for (const [, group] of byLabel) {
+    if (group.length === 1) {
+      uniqueModels.push(group[0])
+      continue
+    }
+    const distinctProviders = new Set(group.map((g) => g.provider))
+    if (distinctProviders.size === 1) {
+      uniqueModels.push(group.find((g) => g.isDefault) ?? group[0])
+    } else {
+      const seenModel = new Set<string>()
+      for (const item of group) {
+        if (seenModel.has(item.modelId.toLowerCase()) && !item.isCloud) continue
+        seenModel.add(item.modelId.toLowerCase())
+        uniqueModels.push({
+          ...item,
+          label: item.provider && !item.label.includes(item.provider)
+            ? `${item.label}（${item.provider}）`
+            : item.label,
+        })
+      }
+    }
+  }
+
+  const defaultModel = uniqueModels.find((m) => m.isDefault) ?? uniqueModels[0]
+  return {
+    defaultModelId: defaultModel?.id || activeProvider || '',
+    models: uniqueModels,
+  }
+}
+
+export async function matchLivePersonas(input: {
+  major?: string
+  grade?: number | string
+  weeklyHours?: number
+  goal?: string
+  text?: string
+  background?: string
+  courses?: string[]
+  topK?: number
+}): Promise<LepisArchetypeMatch[]> {
+  const payload: Record<string, unknown> = {
+    major: (input.major ?? '').trim(),
+    grade: input.grade ?? 2,
+    goal: (input.goal ?? '').trim(),
+    text: (input.text ?? '').trim(),
+    background: (input.background ?? '').trim(),
+    courses: (input.courses ?? []).filter((c) => c.trim()).slice(0, 20),
+    topK: input.topK ?? 6,
+  }
+  if (typeof input.weeklyHours === 'number' && Number.isFinite(input.weeklyHours) && input.weeklyHours > 0) {
+    payload.weeklyHours = input.weeklyHours
+  }
+  const raw = await request('/personas/match', { method: 'POST', data: payload, timeoutMs: 8000 })
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const list = Array.isArray(obj.matches) ? obj.matches : Array.isArray(raw) ? raw : []
+  return list
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((m) => {
+      const rawPct = typeof m.match_percentage === 'number'
+        ? m.match_percentage
+        : typeof m.matchPercentage === 'number'
+          ? m.matchPercentage
+          : typeof m.similarity === 'number'
+            ? (m.similarity <= 1 ? Math.round(m.similarity * 100) : Math.round(m.similarity))
+            : 0
+      return {
+        persona_id: String(m.persona_id ?? m.personaId ?? m.id ?? ''),
+        synthetic_name: String(m.synthetic_name ?? m.syntheticName ?? m.name ?? '学生画像'),
+        cluster_name: String(m.cluster_name ?? m.clusterName ?? ''),
+        match_percentage: rawPct,
+        reasons: Array.isArray(m.reasons)
+          ? m.reasons.filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+          : typeof m.reason === 'string' && m.reason.trim()
+            ? [m.reason.trim()]
+            : [],
+        speaking_style: typeof m.speaking_style === 'string' ? m.speaking_style : undefined,
+        stage_goal: typeof m.stage_goal === 'string' ? m.stage_goal : undefined,
+      }
+    })
+}
+
+export async function recommendLiveTeachers(input: {
+  major?: string
+  grade?: number | string
+  weeklyHours?: number
+  goal?: string
+  background?: string
+  courses?: string[]
+  constraints?: string[]
+  topK?: number
+}): Promise<BackendTeacherRecommendation[]> {
+  const payload: Record<string, unknown> = {
+    major: (input.major ?? '').trim(),
+    grade: input.grade ?? 2,
+    weeklyHours: Math.max(1, Math.min(80, Number(input.weeklyHours) || 8)),
+    goal: (input.goal ?? '').trim(),
+    background: (input.background ?? '').trim(),
+    courses: (input.courses ?? []).filter((c) => c.trim()).slice(0, 20),
+    topK: input.topK ?? 8,
+  }
+  const constraints = (input.constraints ?? []).filter((c) => c.trim()).slice(0, 20)
+  if (constraints.length) payload.constraints = constraints
+  const raw = await request('/recommendations/teachers', { method: 'POST', data: payload, timeoutMs: 8000 })
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const list = Array.isArray(obj.teachers) ? obj.teachers : Array.isArray(raw) ? raw : []
+  return list
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((t) => ({
+      id: String(t.id ?? t.roleId ?? ''),
+      name: typeof t.name === 'string' ? t.name : undefined,
+      expertise: typeof t.expertise === 'string' ? t.expertise : undefined,
+      score: typeof t.score === 'number' && Number.isFinite(t.score) ? t.score : 0.75,
+      reason: String(t.reason ?? '').trim(),
+    }))
+    .filter((t) => Boolean(t.id))
+}
+
+export async function recommendLiveQuestions(input: {
+  major?: string
+  grade?: number | string
+  weeklyHours?: number
+  goal?: string
+  background?: string
+  courses?: string[]
+  constraints?: string[]
+  topK?: number
+}): Promise<string[]> {
+  const payload: Record<string, unknown> = {
+    major: (input.major ?? '').trim(),
+    grade: input.grade ?? 2,
+    weeklyHours: Math.max(1, Math.min(80, Number(input.weeklyHours) || 8)),
+    goal: (input.goal ?? '').trim(),
+    background: (input.background ?? '').trim(),
+    courses: (input.courses ?? []).filter((c) => c.trim()).slice(0, 20),
+    topK: input.topK ?? 5,
+  }
+  const constraints = (input.constraints ?? []).filter((c) => c.trim()).slice(0, 20)
+  if (constraints.length) payload.constraints = constraints
+  const raw = await request('/recommendations/questions', { method: 'POST', data: payload, timeoutMs: 8000 })
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const list = Array.isArray(obj.questions) ? obj.questions : Array.isArray(raw) ? raw : []
+  return list
+    .map((q) => (typeof q === 'string' ? q.trim() : typeof q === 'object' && q && 'text' in q ? String((q as Record<string, unknown>).text ?? '').trim() : ''))
+    .filter((q) => q.length >= 4)
 }
 
 export async function getCatalog(force = false) {
@@ -356,13 +635,60 @@ export async function getLiveSnapshot(id: string) {
   return snapshot
 }
 
+export async function pauseLive(id: string, expectedVersion?: number, reason?: string) {
+  const path = sessionPath(id) + '/pause'
+  const payload: Record<string, unknown> = {}
+  if (expectedVersion !== undefined) payload.expectedVersion = expectedVersion
+  if (reason?.trim()) payload.reason = reason.trim().slice(0, 200)
+  invalidateSessionEtag(id)
+  try {
+    const response = await authorized(path, 'POST', payload, 15000)
+    return rememberLiveSnapshot(readSnapshot(response, 'live', id))
+  } catch (error) {
+    if (error instanceof LiveError && error.status === 409) {
+      const latest = await getLiveSnapshot(id)
+      return rememberLiveSnapshot(latest)
+    }
+    throw error
+  }
+}
+
+export async function followupLive(
+  id: string,
+  message: string,
+  options: { expectedVersion?: number; nextRoleId?: string } = {},
+) {
+  const clean = message.trim()
+  if (!clean) throw new LiveError('请输入追问或补充说明内容。', 400)
+  const path = sessionPath(id) + '/followup'
+  const buildBody = (version?: number) => {
+    const body: Record<string, unknown> = { message: clean }
+    if (version !== undefined) body.expectedVersion = version
+    if (options.nextRoleId?.trim()) body.nextRoleId = options.nextRoleId.trim()
+    return body
+  }
+  invalidateSessionEtag(id)
+  try {
+    const response = await authorized(path, 'POST', buildBody(options.expectedVersion), 35000)
+    return rememberLiveSnapshot(readSnapshot(response, 'live', id))
+  } catch (error) {
+    if (error instanceof LiveError && error.status === 409) {
+      const latest = await getLiveSnapshot(id)
+      const retryResp = await authorized(path, 'POST', buildBody(latest.version), 35000)
+      return rememberLiveSnapshot(readSnapshot(retryResp, 'live', id))
+    }
+    throw error
+  }
+}
+
 export async function resumeLive(id: string, expectedVersion: number) {
   const path = sessionPath(id)
+  invalidateSessionEtag(id)
   try {
-    const response = await authorized(path + '/resume', 'POST', { expectedVersion })
-    return readSnapshot(response, 'live', id)
+    const response = await authorized(path + '/resume', 'POST', { expectedVersion }, 35000)
+    return rememberLiveSnapshot(readSnapshot(response, 'live', id))
   } catch (error) {
-    if (error instanceof LiveError && error.status === 409) return getLiveSnapshot(id)
+    if (error instanceof LiveError && error.status === 409) return rememberLiveSnapshot(await getLiveSnapshot(id))
     throw error
   }
 }
@@ -370,13 +696,24 @@ export async function resumeLive(id: string, expectedVersion: number) {
 export async function submitLiveSupplement(id: string, text: string): Promise<LiveSupplementResult> {
   const clean = text.trim()
   if (!clean) throw new LiveError('请输入要补充的信息。', 400)
-  const response = await authorized(sessionPath(id) + '/supplement', 'POST', { text: clean })
-  const parsed = supplementResponseSchema.safeParse(response)
-  if (!parsed.success) throw new ContractError('轮中补充响应的字段与契约不符。')
-  for (const key of snapshotEtagCache.keys()) {
-    if (key.endsWith(`::${id}`)) snapshotEtagCache.delete(key)
+  invalidateSessionEtag(id)
+  try {
+    const response = await authorized(sessionPath(id) + '/supplement', 'POST', { text: clean }, 25000)
+    const parsed = supplementResponseSchema.safeParse(response)
+    if (!parsed.success) throw new ContractError('轮中补充响应的字段与契约不符。')
+    return parsed.data
+  } catch (error) {
+    if (error instanceof LiveError && error.status === 404) {
+      const snap = await followupLive(id, clean)
+      return {
+        accepted: true,
+        sessionId: snap.id,
+        round: snap.turns.length,
+        pendingSupplements: 0,
+      }
+    }
+    throw error
   }
-  return parsed.data
 }
 
 export async function getLiveResult(snapshot: SessionSnapshot) {
@@ -418,10 +755,15 @@ export async function prefetchLiveEvidence(
   sessionId: string,
   evidenceIds: string[],
   onLoaded?: (item: Evidence) => void,
+  maxConcurrency = 3,
 ): Promise<Evidence[]> {
   if (!sessionId || !evidenceIds.length) return []
   const uniqueIds = Array.from(new Set(evidenceIds.filter((id) => typeof id === 'string' && id.trim().length > 0)))
-  const tasks = uniqueIds.map(async (evidenceId) => {
+  const settled: Array<Evidence | undefined> = new Array(uniqueIds.length)
+  const limit = Math.max(1, Math.min(maxConcurrency, uniqueIds.length))
+  let nextIndex = 0
+
+  const fetchOne = async (evidenceId: string): Promise<Evidence | undefined> => {
     const key = evidenceCacheKey(sessionId, evidenceId)
     const cached = liveEvidenceCache[key]
     if (cached && (cached.status !== 'available' || Boolean(cached.excerpt || cached.sourceUrl))) {
@@ -441,8 +783,16 @@ export async function prefetchLiveEvidence(
       inFlightEvidence.set(key, pending)
     }
     return pending
+  }
+
+  const workers = Array.from({ length: limit }, async () => {
+    while (nextIndex < uniqueIds.length) {
+      const idx = nextIndex++
+      settled[idx] = await fetchOne(uniqueIds[idx])
+    }
   })
-  const settled = await Promise.all(tasks)
+
+  await Promise.all(workers)
   return settled.filter((item): item is Evidence => Boolean(item))
 }
 

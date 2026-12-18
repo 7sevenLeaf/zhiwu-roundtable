@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { vPress, vReveal } from '../services/motion'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowLeft,

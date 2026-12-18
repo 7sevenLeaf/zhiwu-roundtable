@@ -7,7 +7,6 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   submitAriaLabel?: string
   disabled?: boolean
-  busy?: boolean
   rows?: number
   allowEmptySubmit?: boolean
 }>(), {
@@ -131,7 +130,6 @@ onUnmounted(() => window.clearTimeout(typingTimer))
         ref="inputRef"
         class="ppc-obsidian-input"
         :rows="rows"
-        :readonly="busy"
         :value="modelValue"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
         @focus="focused = true"
@@ -154,10 +152,9 @@ onUnmounted(() => window.clearTimeout(typingTimer))
         class="ppc-obsidian-send"
         :data-ready="(!isEmpty || allowEmptySubmit) && !disabled ? 'true' : 'false'"
         :disabled="disabled"
-        :aria-busy="busy"
-        :aria-label="busy ? '正在发送' : submitAriaLabel"
+        :aria-label="submitAriaLabel"
       >
-        <svg v-if="!busy" class="ppc-pixel-icon" viewBox="0 0 7 7" aria-hidden="true">
+        <svg class="ppc-pixel-icon" viewBox="0 0 7 7" aria-hidden="true">
           <rect
             v-for="([x, y], i) in ARROW_PIXELS"
             :key="i"

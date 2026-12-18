@@ -13,13 +13,14 @@ import {
   finishCinematicFlyIn,
   type CharacterAction,
   type CharacterEmotion,
+  stageState,
   type StageCameraMode,
   type StageSpeechBubble,
 } from '../services/stageState'
 import { isDarkTheme } from '../services/theme'
 import { toggleSpeak, ttsState } from '../services/tts'
 import AppIcon from './AppIcon.vue'
-import SpeechBlocks from './SpeechBlocks.vue'
+import HighlightText from './HighlightText.vue'
 import { conversationShot, roomView } from './seminar/camera'
 import { createCampusSkins } from './seminar/campusSkins'
 import { perform, type Performer } from './seminar/motion'
@@ -1444,6 +1445,7 @@ onMounted(async () => {
     webglFallback.value = true
     introSettled.value = true
     flyInActive.value = false
+    stageState.ready = true
     finishCinematicFlyIn()
     return
   }
@@ -1457,6 +1459,7 @@ onMounted(async () => {
     webglFallback.value = true
     introSettled.value = true
     flyInActive.value = false
+    stageState.ready = true
     finishCinematicFlyIn()
     return
   }
@@ -1565,6 +1568,8 @@ onMounted(async () => {
       modelLoadError.value = true
       console.error('统一白色人物模型加载失败', error)
     }
+  } finally {
+    if (!disposed) stageState.ready = true
   }
 })
 
@@ -1622,6 +1627,7 @@ watch(() => props.flyInToken, (val, prev) => {
 
 onUnmounted(() => {
   disposed = true
+  stageState.ready = false
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
   if (controls) {
@@ -1891,7 +1897,7 @@ onUnmounted(() => {
             class="rt-bubble-body-hit"
             @click="emit('bubbleClick', speechBubble)"
           >
-            <SpeechBlocks class="rt-bubble-text" preview="stage" :student="speechBubble.student" :highlights="speechBubble.highlights" :text="speechBubble.text" />
+            <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
           </button>
 
           <button
@@ -2031,7 +2037,12 @@ onUnmounted(() => {
               class="rt-bubble-body-hit"
               @click="emit('bubbleClick', speechBubble)"
             >
-              <SpeechBlocks class="rt-bubble-text" preview="stage" :student="speechBubble.student" :highlights="speechBubble.highlights" :text="speechBubble.text" />
+              <span class="rt-bubble-text">
+                <HighlightText
+                  :text="speechBubble.text"
+                  :highlights="speechBubble.highlightSpans?.length ? speechBubble.highlightSpans : speechBubble.highlights"
+                />
+              </span>
             </button>
 
             <button

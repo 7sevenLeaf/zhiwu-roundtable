@@ -174,6 +174,7 @@ export class ServerModeError extends Error {
 const MODE_STORAGE_KEY = 'zhiwu:run-mode:v1'
 const BASE_URL_STORAGE_KEY = 'zhiwu:server-base-url:v1'
 const AUTH_STORAGE_KEY = 'zhiwu:server-auth:v1'
+const EXPLICIT_LOCAL_STORAGE_KEY = 'zhiwu:explicit-local:v1'
 
 interface PersistedAuth {
   scope: string
@@ -404,10 +405,117 @@ export function setAppRunMode(mode: AppRunMode): void {
   serverModeState.mode = effectiveMode
   serverModeState.lastError = ''
   writeStorageString(MODE_STORAGE_KEY, effectiveMode)
-  if (effectiveMode === 'server') {
+  if (effectiveMode === 'local') {
+    writeStorageString(EXPLICIT_LOCAL_STORAGE_KEY, '1')
+  } else {
+    removeStorageKey(EXPLICIT_LOCAL_STORAGE_KEY)
     const auth = loadPersistedAuth(serverModeState.apiBaseUrl)
     serverModeState.accessToken = auth?.accessToken ?? ''
     serverModeState.user = auth?.user ?? null
+  }
+}
+
+let autoProbePromise: Promise<string> | null = null
+
+async function probeCatalogEndpoint(baseUrl: string, timeoutMs = 2600): Promise<boolean> {
+  const normalized = normalizeApiBaseUrl(baseUrl)
+  if (!normalized) return false
+  const url = `${normalized}/catalog`
+  try {
+    let status = 0
+    let body: unknown
+    if (Capacitor.isNativePlatform()) {
+      const response = await CapacitorHttp.request({
+        url,
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        disableRedirects: true,
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs,
+        responseType: 'text',
+      })
+      status = response.status
+      body = response.data
+    } else {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      status = response.status
+      body = await response.text()
+    }
+    if (status !== 200) return false
+    const parsed = typeof body === 'string' ? JSON.parse(body) : body
+    return Boolean(parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).roles))
+  } catch {
+    return false
+  }
+}
+
+export async function autoProbeLiveBackend(force = false): Promise<string> {
+  if (!force && autoProbePromise) return autoProbePromise
+  const runner = (async () => {
+    const explicitLocal = !isThinClientMode && readStorageString(EXPLICIT_LOCAL_STORAGE_KEY) === '1'
+    if (explicitLocal && serverModeState.mode === 'local' && !force) {
+      return ''
+    }
+
+    const candidates: string[] = []
+    const pushCandidate = (raw: string) => {
+      const norm = normalizeApiBaseUrl(raw)
+      if (norm && !candidates.includes(norm)) candidates.push(norm)
+    }
+
+    const origin = browserHttpOrigin()
+    const envBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim()
+    if (serverModeState.mode === 'server') {
+      pushCandidate(serverModeState.apiBaseUrl)
+    }
+    if (envBase) {
+      pushCandidate(envBase)
+    }
+    if (origin) {
+      pushCandidate(`${origin}/api/v1`)
+    }
+    const saved = readStorageString(BASE_URL_STORAGE_KEY)
+    if (saved) {
+      pushCandidate(saved)
+    }
+    if (!Capacitor.isNativePlatform() && typeof window !== 'undefined' && isLoopbackHost(window.location.hostname)) {
+      pushCandidate('http://127.0.0.1:8000/api/v1')
+    }
+
+    for (const candidate of candidates) {
+      if (await probeCatalogEndpoint(candidate)) {
+        const changed = candidate !== serverModeState.apiBaseUrl
+        serverModeState.apiBaseUrl = candidate
+        if (serverModeState.mode !== 'server') {
+          serverModeState.mode = 'server'
+        }
+        if (changed) {
+          const auth = loadPersistedAuth(candidate)
+          serverModeState.accessToken = auth?.accessToken ?? ''
+          serverModeState.user = auth?.user ?? null
+          notifyServerScopeChanged()
+        }
+        return candidate
+      }
+    }
+    return ''
+  })()
+
+  autoProbePromise = runner
+  try {
+    return await runner
+  } finally {
+    if (autoProbePromise === runner) {
+      // Allow re-probing if nothing was found so user can start backend later.
+      const found = await runner.catch(() => '')
+      if (!found) autoProbePromise = null
+    }
   }
 }
 
@@ -578,9 +686,12 @@ export function formatServerModelShort(modelId?: string | null): string {
   if (!raw || raw.toLowerCase() === 'local-llm') return '在线'
   const lower = raw.toLowerCase()
   if (lower.includes('loyal')) return 'Loyal-6GB'
-  if (lower.includes('qwen4')) return 'Qwen4'
-  if (lower.includes('qwen3')) return 'Qwen3'
-  return raw.length > 14 ? raw.slice(0, 14) : raw
+  const withoutOrg = raw.includes('/') ? raw.slice(raw.lastIndexOf('/') + 1) : raw
+  const cleaned = withoutOrg
+    .replace(/-(?:instruct|it|gguf|fp16|bf16|q\d+_[a-z0-9_]+)$/i, '')
+    .trim()
+  const display = cleaned || withoutOrg
+  return display.length > 18 ? display.slice(0, 18) : display
 }
 
 function normalizeServerInfo(raw: Record<string, unknown>): ServerInfo {
@@ -707,10 +818,83 @@ function normalizeProfileResponse(raw: Record<string, unknown>): ServerProfileRe
   }
 }
 
+async function fetchOriginHealthz(baseUrl: string): Promise<Record<string, unknown> | null> {
+  const root = baseUrl.replace(/\/api\/v1\/?$/, '')
+  if (!root) return null
+  const url = `${root}/healthz`
+  try {
+    let status = 0
+    let body: unknown
+    if (Capacitor.isNativePlatform()) {
+      const response = await CapacitorHttp.request({
+        url,
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        disableRedirects: true,
+        connectTimeout: 4000,
+        readTimeout: 5000,
+        responseType: 'text',
+      })
+      status = response.status
+      body = response.data
+    } else {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+      })
+      status = response.status
+      body = await response.text()
+    }
+    if (status !== 200) return null
+    const parsed = typeof body === 'string' ? JSON.parse(body) : body
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
 export async function fetchServerInfo(): Promise<ServerInfo> {
   serverModeState.loadingInfo = true
   serverModeState.lastError = ''
   try {
+    const base = normalizeApiBaseUrl(serverModeState.apiBaseUrl)
+    if (!base) throw new ServerModeError('请填写有效的服务器地址（例如 http://127.0.0.1:8000/api/v1）。')
+    const health = await fetchOriginHealthz(base)
+    if (health && asStr(health.status) === 'ok') {
+      const activeModelId = asStr(health.active_model_id || health.active_provider, 'local-llm')
+      const activeProvider = asStr(health.active_provider || health.runtime_mode, 'local_free')
+      const info: ServerInfo = {
+        mode: asStr(health.mode, 'adaptive'),
+        contract: asStr(health.contract, 'zhiwu-roundtable/v1'),
+        model: {
+          provider: activeProvider,
+          modelId: activeModelId,
+          baseUrl: base,
+          healthy: true,
+          deepseekDisabled: !asBool(health.is_cloud_model, false),
+          detail: asStr(health.runtime_mode, 'ok'),
+        },
+        storage: {
+          backend: asStr(health.db, 'sqlite_wal'),
+          healthy: asStr(health.db, 'ok') === 'ok',
+        },
+        orchestrator: {
+          available: asBool(health.host_is_butler, true),
+          enabled: asBool(health.host_is_butler, true),
+          topology: 'butler_v4',
+          configuredTopology: 'butler_v4',
+          plugins: ['butler_v4'],
+          engine: `butler-${asStr(health.architecture_version, '4.0.0')}`,
+        },
+        raw: health,
+      }
+      serverModeState.serverInfo = info
+      return info
+    }
+
     const raw = await serverRequest<Record<string, unknown>>('/server/info', { timeoutMs: 6000 })
     const info = normalizeServerInfo(raw)
     serverModeState.serverInfo = info
@@ -763,13 +947,25 @@ export async function registerServerUser(
   if (displayName?.trim()) {
     payload.displayName = displayName.trim()
   }
-  const raw = await serverRequest<Record<string, unknown>>('/users/register', {
-    method: 'POST',
-    data: payload,
-  })
+  let raw: Record<string, unknown>
+  try {
+    raw = await serverRequest<Record<string, unknown>>('/auth/register', {
+      method: 'POST',
+      data: payload,
+    })
+  } catch (err) {
+    if (err instanceof ServerModeError && err.status === 404) {
+      raw = await serverRequest<Record<string, unknown>>('/users/register', {
+        method: 'POST',
+        data: payload,
+      })
+    } else {
+      throw err
+    }
+  }
   const token = asStr(raw.accessToken || raw.access_token)
   if (!token) throw new ServerModeError('服务器未返回有效的登录凭据。')
-  const user = normalizeUser(raw.user ?? { username: payload.username, displayName: payload.displayName })
+  const user = normalizeUser(raw.account ?? raw.user ?? { username: payload.username, displayName: payload.displayName })
   persistAuth(token, user)
   return { accessToken: token, user }
 }
@@ -778,13 +974,25 @@ export async function loginServerUser(
   username: string,
   password: string,
 ): Promise<{ accessToken: string; user: ServerUser }> {
-  const raw = await serverRequest<Record<string, unknown>>('/users/login', {
-    method: 'POST',
-    data: { username: username.trim(), password },
-  })
+  let raw: Record<string, unknown>
+  try {
+    raw = await serverRequest<Record<string, unknown>>('/auth/login', {
+      method: 'POST',
+      data: { username: username.trim(), password },
+    })
+  } catch (err) {
+    if (err instanceof ServerModeError && err.status === 404) {
+      raw = await serverRequest<Record<string, unknown>>('/users/login', {
+        method: 'POST',
+        data: { username: username.trim(), password },
+      })
+    } else {
+      throw err
+    }
+  }
   const token = asStr(raw.accessToken || raw.access_token)
   if (!token) throw new ServerModeError('服务器未返回有效的登录凭据。')
-  const user = normalizeUser(raw.user ?? { username: username.trim() })
+  const user = normalizeUser(raw.account ?? raw.user ?? { username: username.trim() })
   persistAuth(token, user)
   return { accessToken: token, user }
 }

@@ -352,7 +352,13 @@ function formatTopology(raw: string) {
             {{ gateActionMeta.label }}
           </span>
         </div>
+        <p v-if="gateFocusTurn.thinkingSummary" class="pd-gate-reason">
+          <strong>思考摘要：</strong>{{ gateFocusTurn.thinkingSummary }}
+        </p>
         <p class="pd-gate-reason">{{ gateParsed.approvedReason }}</p>
+        <p v-if="snapshot?.convergenceNote" class="pd-gate-reason">
+          <strong>收敛状态：</strong>{{ snapshot.convergenceNote }}
+        </p>
       </div>
 
       <div v-if="gateParsed.skippedRoles.length" class="pd-gate-skipped">

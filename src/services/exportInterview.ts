@@ -74,16 +74,30 @@ export function buildInterviewMarkdown(input: MarkdownExportInput): string {
   lines.push('')
   lines.push(`- **核心议题**：${snapshot.config.goal}`)
   lines.push(`- **专业与年级**：${snapshot.config.major} · ${gradeLabel(snapshot.config.grade)}`)
-  lines.push(`- **每周可投入时长**：${snapshot.config.weeklyHours} 小时`)
+  const effHours = result.effectiveConstraints?.weeklyHours ?? snapshot.config.weeklyHours
+  const hoursOverridden = Boolean(
+    result.effectiveConstraints?.hoursOverridden ||
+    (result.effectiveConstraints?.weeklyHours !== undefined && result.effectiveConstraints.weeklyHours !== snapshot.config.weeklyHours),
+  )
+  lines.push(`- **每周可投入时长**：${effHours} 小时${hoursOverridden ? '（已按追问更新）' : ''}`)
   if (snapshot.config.courses?.length) {
     lines.push(`- **已修核心课程**：${snapshot.config.courses.join('、')}`)
   }
   if (snapshot.config.background) {
     lines.push(`- **个人背景**：${snapshot.config.background}`)
   }
-  if (snapshot.config.constraints?.length) {
+  const excludedRes = (result.effectiveConstraints?.excludedResources ?? [])
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r) => (/^(?:无|没有|不能|零|禁用)/.test(r) ? r : `无${r}`))
+  const extraCons = (result.effectiveConstraints?.extraConstraints ?? []).map((c) => c.trim()).filter(Boolean)
+  const rawCons = Array.from(new Set([...excludedRes, ...extraCons, ...(snapshot.config.constraints ?? [])]))
+  const finalCons = hoursOverridden
+    ? rawCons.filter((c) => !/(?:每周\s*(?:仅|约|只有|最多|不超过)?\s*\d+(?:\.\d+)?\s*(?:小时|h)|(?:\d+(?:\.\d+)?)\s*(?:小时|h)\s*\/\s*周)/i.test(c))
+    : rawCons
+  if (finalCons.length) {
     lines.push(`- **现实约束**：`)
-    for (const c of snapshot.config.constraints) lines.push(`  - ${c}`)
+    for (const c of finalCons) lines.push(`  - ${c}`)
   }
   lines.push('')
 

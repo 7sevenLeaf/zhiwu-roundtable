@@ -26,7 +26,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -45,6 +45,7 @@ from .models.registry import (
 )
 from .orchestrator_bridge import RoundtableOrchestratorBridge
 from .server_store import LepisPersonaCatalog, ServerStore
+from . import roundtable_quality as quality
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 if str(BACKEND_ROOT) not in sys.path:
@@ -73,6 +74,9 @@ class InterviewConfigModel(BaseModel):
     courses: list[str] | None = None
     background: str | None = None
     constraints: list[str] | None = None
+    depth: Literal["brief", "standard", "deep", "简短", "标准", "深入"] | None = None
+    enableThinking: bool | None = None
+    modelProvider: str | None = None
 
 
 class CreateSessionModel(BaseModel):
@@ -95,6 +99,34 @@ class OrchestratorConfigModel(BaseModel):
 
 class ResumeModel(BaseModel):
     expectedVersion: int = Field(ge=1)
+
+
+class PauseModel(BaseModel):
+    expectedVersion: int | None = Field(default=None, ge=1)
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class FollowupModel(PauseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    message: str = Field(min_length=1, max_length=1000)
+    nextRoleId: str | None = Field(default=None, max_length=100)
+
+
+class RecommendationProfile(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    major: str = Field(default="", max_length=80)
+    grade: int | str = 2
+    weeklyHours: float = Field(default=8, gt=0, le=80)
+    goal: str = Field(default="", max_length=1500)
+    background: str = Field(default="", max_length=3000)
+    text: str = Field(default="", max_length=3000)
+    courses: list[str] = Field(default_factory=list, max_length=25)
+    constraints: list[str] = Field(default_factory=list, max_length=25)
+    topK: int = Field(default=5, ge=1, le=20)
+
+
+class InterviewPaused(Exception):
+    """Stop at a publication boundary and keep confirmed turns."""
 
 
 class SupplementModel(BaseModel):
@@ -257,9 +289,13 @@ def _evidence_public(item: dict[str, Any]) -> dict[str, Any]:
             "excerpt": str(item.get("mentor_response") or item.get("answer") or "")[:1600],
         }
         url = str(item.get("source_url") or "")
-        if url.startswith("https://"):
+        if url.startswith("https://") and payload["excerpt"].strip():
             payload["sourceUrl"] = url
-        return payload
+            return payload
+        return {
+            "id": ident, "status": "pending", "exportStatus": "pending",
+            "label": label, "locator": f"资料编号 {ident}；原文来源待核实",
+        }
     return {
         "id": ident,
         "status": "restricted",
@@ -355,11 +391,33 @@ class RoundtableAdapter:
             active_vec=active_vec, student_grades=grades, speaker_idx=speaker_idx,
             sub_round=sub_round, peer=peer,
         )
+        reply, selected = self._review_followup(persona, message, reply, selected)
         session.spoke_at[persona_id] = session.turn
         session.log.append({"role": "teacher", **reply})
         session.last_turn = [reply]
         self.engine._update_board(session, message, [reply])
         return reply, selected
+
+    def _review_followup(self, persona: Any, message: str, reply: dict, evidence: list[dict]) -> tuple[dict, list[dict]]:
+        if "学生最新约束（覆盖此前资料）：" not in message:
+            return reply, evidence
+        constraints = quality.extract_constraints(message)
+        issue = quality.feedback_issue(reply["text"], constraints)
+        if issue not in {"off_topic", "old_budget", "excluded_resource"}:
+            return reply, evidence
+        raw, _ = self.engine.generate(
+            f"你是{persona.name}，专长为{persona.title}。直接回答学生最新问题，先给任务、再给验收方法。"
+            "遵守最新时间和资源限制，避免未经核实的政策或条件。",
+            message,
+            max_new_tokens=225,
+        )
+        corrected = clean_reply(raw, persona, limit=360)
+        if not corrected or quality.feedback_issue(corrected, constraints):
+            raise ValueError("导师回应未满足学生最新约束。")
+        updated = {**reply, "text": corrected}
+        if "_vec" in reply:
+            updated["_vec"] = self.engine.embedder.encode([corrected])[0]
+        return updated, []
 
     def prepare_parallel_context(
         self,
@@ -428,7 +486,7 @@ class RoundtableAdapter:
             sub_round=sub_round,
             peer=peer,
         )
-        return reply, selected
+        return self._review_followup(persona, message, reply, selected)
 
     def commit_parallel_replies(
         self,
@@ -477,12 +535,23 @@ class InterviewRecord:
     current_round: int = 0
     completed_rounds: int = 0
     pending_supplements: list[str] = field(default_factory=list)
+    paused_at: str | None = None
+    next_role_id: str | None = None
+    followup_only: bool = False
+    effective_constraints: dict[str, Any] = field(default_factory=dict)
+    worker_active: bool = field(default=False, init=False, repr=False)
     engine_session: Any = field(default=None, repr=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
 
     @property
     def effective_owner(self) -> str:
         return self.owner_id or self.access_id
+
+    def generation_prompt(self, message: str) -> str:
+        return quality.generation_message(message, self.config, self.effective_constraints)
+
+    def effective_config(self) -> dict[str, Any]:
+        return {**self.config, "weeklyHours": self.effective_constraints.get("weeklyHours", self.config["weeklyHours"])}
 
     def snapshot(self) -> dict[str, Any]:
         return copy.deepcopy({
@@ -498,6 +567,7 @@ class InterviewRecord:
             "turns": self.turns,
             "endReason": self.end_reason,
             "failure": self.failure,
+            **({"paused": True, "pausedAt": self.paused_at} if self.paused_at else {}),
         })
 
     def persisted(self) -> dict[str, Any]:
@@ -510,6 +580,9 @@ class InterviewRecord:
             "lastStudent": self.last_student,
             "currentRound": self.current_round,
             "completedRounds": self.completed_rounds,
+            "nextRoleId": self.next_role_id,
+            "followupOnly": self.followup_only,
+            "effectiveConstraints": self.effective_constraints,
         }
         if self.pending_supplements:
             data["pendingSupplements"] = list(self.pending_supplements)
@@ -565,6 +638,10 @@ class InterviewRecord:
             current_round=restored_current,
             completed_rounds=restored_completed,
             pending_supplements=restored_pending,
+            paused_at=snap.get("pausedAt"),
+            next_role_id=data.get("nextRoleId"),
+            followup_only=bool(data.get("followupOnly", False)),
+            effective_constraints=copy.deepcopy(data.get("effectiveConstraints") or {}),
         )
 
 
@@ -644,7 +721,7 @@ class InterviewService:
                 self.idempotency = self.server_store.load_all_idempotency()
                 for item in self.server_store.load_all_sessions():
                     record = InterviewRecord.restore(item)
-                    if record.status in {"queued", "running"}:
+                    if record.status in {"queued", "running"} and not record.paused_at:
                         record.status = "failed"
                         record.failure = {
                             "code": "service_restarted",
@@ -676,7 +753,7 @@ class InterviewService:
             self.idempotency = data.get("idempotency", {})
             for item in data.get("sessions", []):
                 record = InterviewRecord.restore(item)
-                if record.status in {"queued", "running"}:
+                if record.status in {"queued", "running"} and not record.paused_at:
                     record.status = "failed"
                     record.failure = {
                         "code": "service_restarted",
@@ -837,6 +914,8 @@ class InterviewService:
                 "persistentProjects": True,
                 "lepisPersonas": True,
                 "m9PhysicalIsolation": True,
+                "livePause": True,
+                "targetedFollowup": True,
             },
         }
 
@@ -983,6 +1062,9 @@ class InterviewService:
                 raise HTTPException(422, str(exc)) from exc
         selected = [students[0], *teachers]
         config = body.config.model_dump(exclude_none=True)
+        if provider := config.get("modelProvider"):
+            if provider != self.server_info(probe=False)["model"]["provider"]:
+                raise HTTPException(422, "所选模型未接入当前圆桌服务，请重新选择。")
         fingerprint = _digest(json.dumps(body.model_dump(), ensure_ascii=False, sort_keys=True))
         idem_key = f"{owner_id}:{key}"
 
@@ -1046,6 +1128,7 @@ class InterviewService:
             if record.status not in {"queued", "running"}:
                 raise HTTPException(409, "当前访谈已结束，无法在轮中补充信息。")
             record.pending_supplements.append(cleaned)
+            quality.update_constraints(record.effective_constraints, cleaned)
             record.version += 1
             self._save_record_locked(record)
             return {
@@ -1055,24 +1138,68 @@ class InterviewService:
                 "pendingSupplements": len(record.pending_supplements),
             }
 
+    def pause(self, record: InterviewRecord, expected_version: int | None) -> InterviewRecord:
+        with record._lock:
+            if expected_version is not None and record.version != expected_version:
+                raise HTTPException(409, "访谈版本已变化，请重新读取。")
+            if record.status not in {"queued", "running"}:
+                raise HTTPException(409, "当前访谈无法暂停。")
+            if not record.paused_at:
+                record.paused_at = datetime.now(timezone.utc).isoformat()
+                record.version += 1
+                self._save_record_locked(record)
+            return record
+
+    def followup(self, record: InterviewRecord, body: FollowupModel) -> InterviewRecord:
+        with record._lock:
+            if body.expectedVersion is not None and record.version != body.expectedVersion:
+                raise HTTPException(409, "访谈版本已变化，请重新读取。")
+            if record.status not in {"queued", "running", "completed"}:
+                raise HTTPException(409, "请先恢复当前访谈。")
+            teachers = {role["id"] for role in record.roles if role["type"] == "teacher"}
+            if body.nextRoleId and body.nextRoleId not in teachers:
+                raise HTTPException(422, "指定导师未参加本场圆桌。")
+            must_start = record.status == "completed" or bool(record.paused_at)
+            if record.status == "completed":
+                record.followup_only = True
+                record.result = None
+                record.end_reason = None
+                record.stage = "turn"
+            record.next_role_id = body.nextRoleId
+            record.pending_supplements.append(body.message)
+            quality.update_constraints(record.effective_constraints, body.message)
+            record.paused_at = None
+            if must_start:
+                record.status = "queued"
+            record.version += 1
+            self._save_record_locked(record)
+            if must_start and not record.worker_active:
+                self.executor.submit(self._run, record.id)
+            return record
+
     def resume(self, record: InterviewRecord, expected_version: int) -> InterviewRecord:
         with record._lock:
             if record.version != expected_version:
                 raise HTTPException(409, "访谈版本已变化，请重新读取。")
-            if record.status != "failed" or not record.failure or not record.failure["retryable"]:
+            retryable = record.status == "failed" and record.failure and record.failure.get("retryable")
+            if not record.paused_at and not retryable:
                 raise HTTPException(409, "当前访谈不需要恢复。")
+            record.paused_at = None
             record.status = "queued"
             record.failure = None
             record.version += 1
-            if record.engine_session is None:
-                record.engine_session = self.adapter.restore_session(record)
-                if record.user_id:
-                    self._seed_engine_session_from_twin(record.engine_session, record.user_id)
             self._save_record_locked(record)
-        self.executor.submit(self._run, record.id)
-        return record
+            if not record.worker_active:
+                self.executor.submit(self._run, record.id)
+            return record
+
+    @staticmethod
+    def _require_running(record: InterviewRecord) -> None:
+        if record.paused_at or (record.worker_active and record.status != "running"):
+            raise InterviewPaused()
 
     def _session(self, record: InterviewRecord) -> Any:
+        self._require_running(record)
         if record.engine_session is None:
             record.engine_session = self.adapter.restore_session(record)
             if record.user_id:
@@ -1105,6 +1232,7 @@ class InterviewService:
         round_num: int | None = None,
         is_supplement: bool = False,
     ) -> None:
+        self._require_running(record)
         seq = len(record.turns) + 1
         turn_id = f"turn-{seq}"
         session = self._session(record)
@@ -1127,7 +1255,12 @@ class InterviewService:
             "currentRound": active_round,
             "completedRounds": completed_rounds,
         }
+        if role["type"] == "teacher" and record.next_role_id == role["id"] and not record.pending_supplements:
+            record.next_role_id = None
+            decision = {**decision, "reason": f"学生指定由{role['name']}接续回应。"}
         turn = {
+            **quality.highlights(text),
+            **({"thinkingSummary": decision["reason"]} if record.config.get("enableThinking") else {}),
             "id": turn_id,
             "seq": seq,
             "roleId": role["id"],
@@ -1162,6 +1295,7 @@ class InterviewService:
 
     def _complete_round(self, record: InterviewRecord, round_num: int) -> None:
         """Finalize Round `round_num` ONLY when its teacher pass ends with zero pending supplements."""
+        self._require_running(record)
         max_rounds = int(record.config["maxTurns"])
         done_round = max(record.completed_rounds, min(max_rounds, int(round_num)))
         record.current_round = done_round
@@ -1189,10 +1323,13 @@ class InterviewService:
     def _run(self, session_id: str) -> None:
         with self.lock:
             record = self.records[session_id]
+        admitted = False
         try:
             with record._lock:
-                if record.status != "queued":
+                if record.status != "queued" or record.paused_at or record.worker_active:
                     return
+                record.worker_active = True
+                admitted = True
                 record.status = "running"
                 record.stage = "turn"
                 record.version += 1
@@ -1200,7 +1337,10 @@ class InterviewService:
                 use_orchestrator = self._should_use_orchestrator(record)
 
             end_reason = "turn_limit"
-            if use_orchestrator:
+            if record.followup_only:
+                self._run_completed_followup(record)
+                end_reason = "topics_resolved" if record.completed_rounds < record.config["maxTurns"] else "turn_limit"
+            elif use_orchestrator:
                 run_res = self.orchestrator_bridge.run_session(
                     record=record,
                     adapter=self.adapter,
@@ -1214,19 +1354,24 @@ class InterviewService:
                     topology_override=record.orchestrator_topology,
                 )
                 with record._lock:
+                    self._require_running(record)
                     record.orchestrator_trace = run_res.public_trace()
                     self._save_record_locked(record)
                 end_reason = run_res.end_reason or "turn_limit"
             else:
                 self._run_legacy_poker_rounds(record)
             with record._lock:
+                self._require_running(record)
                 record.stage = "finalize"
                 record.version += 1
                 self._save_record_locked(record)
                 self._finalize(record, end_reason=end_reason)
         except Exception:
-            logger.exception("前端实时圆桌生成失败：%s", session_id)
             with record._lock:
+                if record.paused_at or record.status == "queued":
+                    record.engine_session = None
+                    return
+                logger.exception("前端实时圆桌生成失败：%s", session_id)
                 record.status = "failed"
                 record.failure = {
                     "code": "generation_failed",
@@ -1236,6 +1381,41 @@ class InterviewService:
                 }
                 record.version += 1
                 self._save_record_locked(record)
+        finally:
+            if admitted:
+                with record._lock:
+                    record.worker_active = False
+                    if record.status == "queued" and not record.paused_at:
+                        self.executor.submit(self._run, record.id)
+
+    def _run_completed_followup(self, record: InterviewRecord) -> None:
+        with record._lock:
+            self._require_running(record)
+            session = self._session(record)
+            if record.pending_supplements:
+                message = "\n".join(record.pending_supplements)
+                record.pending_supplements.clear()
+                self.adapter.accept_student(session, message)
+                record.last_student = message
+                self._append_turn(
+                    record, record.roles[0], message,
+                    {"action": "ask", "reason": "学生在结案后追加问题。", "evidenceIds": []},
+                    "追加追问", is_supplement=True,
+                )
+            role = next((r for r in record.roles if r["id"] == record.next_role_id), None)
+            role = role or self._choose_teacher(record)
+            prompt = record.generation_prompt(record.last_student)
+        reply, used = self.adapter.speak(session, role["id"], prompt)
+        with record._lock:
+            self._require_running(record)
+            items = [_evidence_public(item) for item in used]
+            record.evidence.update({item["id"]: item for item in items})
+            self._append_turn(
+                record, role, reply["text"],
+                {"action": "supplement", "reason": "回应学生最新追问。", "evidenceIds": [item["id"] for item in items]},
+                "追问回应",
+            )
+            record.followup_only = False
 
     def _run_legacy_poker_rounds(self, record: InterviewRecord) -> None:
         """Legacy execution path implementing exact Poker-Round & Mid-Round Supplement semantics."""
@@ -1248,12 +1428,12 @@ class InterviewService:
             with record._lock:
                 if not record.pending_supplements:
                     return False
+                session = self._session(record)
                 pending = list(record.pending_supplements)
                 record.pending_supplements.clear()
                 sup_text = "\n".join(s.strip() for s in pending if s and s.strip())
                 if not sup_text:
                     return False
-                session = self._session(record)
                 self.adapter.accept_student(session, sup_text)
                 record.last_student = sup_text
                 decision = {
@@ -1278,6 +1458,7 @@ class InterviewService:
 
         while True:
             with record._lock:
+                self._require_running(record)
                 if record.completed_rounds >= max_rounds:
                     break
                 cur_round = record.completed_rounds + 1
@@ -1286,7 +1467,7 @@ class InterviewService:
                     for t in record.turns
                 )
                 record.current_round = cur_round
-                config_copy = copy.deepcopy(record.config)
+                config_copy = record.effective_config()
                 session = self._session(record)
                 prev_teachers = [
                     t
@@ -1389,7 +1570,9 @@ class InterviewService:
                     is_supplement=last_stu_is_sup,
                 )
                 decisions_by_id = {d["roleId"]: d for d in gate["decisions"]}
-                queue = [rid for rid in gate["speakers"] if rid not in already_spoke]
+                target = record.next_role_id
+                speakers = [target] if target in teacher_by_id else gate["speakers"]
+                queue = [rid for rid in speakers if rid not in already_spoke]
 
                 interrupted_by_supplement = False
                 for tid in queue:
@@ -1398,7 +1581,7 @@ class InterviewService:
                             interrupted_by_supplement = True
                             break
                         session = self._session(record)
-                        last_student = record.last_student or record.config["goal"]
+                        last_student = record.generation_prompt(record.last_student or record.config["goal"])
                         speaker_idx = len(record.turns) % 2
                     role = teacher_by_id[tid]
                     reply, used = self.adapter.speak(session, tid, last_student, speaker_idx=speaker_idx)
@@ -1443,19 +1626,34 @@ class InterviewService:
     def _finalize(self, record: InterviewRecord, *, end_reason: str = "turn_limit") -> None:
         student_id = record.roles[0]["id"]
         recommendations = []
+        open_questions = list(record.progress.get("openQuestions", []))
+        latest_supplement = max(
+            (t["seq"] for t in record.turns if t["roleId"] == student_id and t.get("isSupplement")),
+            default=0,
+        )
         for index, turn in enumerate(turn for turn in record.turns if turn["roleId"] != student_id):
+            issue = quality.feedback_issue(turn["text"], record.effective_constraints)
+            if issue == "clarification":
+                open_questions.append(turn["text"])
+            if issue or (record.effective_constraints and turn["seq"] < latest_supplement):
+                continue
             recommendations.append({
+                **quality.highlights(turn["text"]),
                 "id": f"{record.id}-rec-{index + 1}",
                 "roleId": turn["roleId"], "turnId": turn["id"], "text": turn["text"],
                 "conditions": [
                     f"当前目标：{record.config['goal']}",
-                    f"每周可投入 {record.config['weeklyHours']:g} 小时",
+                    *quality.constraint_conditions(record.config, record.effective_constraints),
                 ],
                 "kind": "role_opinion",
                 "evidenceIds": turn["decision"]["evidenceIds"],
                 "pendingChecks": list(record.progress["openQuestions"]),
             })
+        record.progress["openQuestions"] = list(dict.fromkeys(open_questions))
+        if record.turns:
+            record.turns[-1]["progressAfter"] = copy.deepcopy(record.progress)
         record.result = {
+            "effectiveConstraints": copy.deepcopy(record.effective_constraints),
             "sessionId": record.id,
             "recommendations": recommendations,
             "openQuestions": list(record.progress["openQuestions"]),
@@ -1758,6 +1956,38 @@ def create_app(
 
     # ---- Existing /api/v1 Roundtable Contract (100% Backward Compatible) ----
 
+    @app.get("/api/v1/models")
+    def model_options():
+        info = service.server_info(probe=False)["model"]
+        ident = info["provider"]
+        tag = "实验室本地服务" if info["backend"] == "openai_compat" else "本地模型"
+        return {
+            "defaultModelId": ident, "activeProvider": ident, "activeModelId": info["modelId"],
+            "runtimeMode": "server" if info["backend"] == "openai_compat" else "local_free",
+            "models": [{
+                "id": ident, "provider": ident, "modelId": info["modelId"],
+                "label": f"{tag} · {info['modelId']}", "backend": info["backend"],
+                "sourceTag": tag, "isCloud": False, "available": True, "active": True,
+            }],
+            "unavailableModels": [],
+        }
+
+    @app.post("/api/v1/personas/match")
+    def match_personas(body: RecommendationProfile):
+        profile = body.model_dump()
+        profile["grade"] = _grade_text(body.grade) if isinstance(body.grade, int) else body.grade
+        profile["weekly_hours"] = body.weeklyHours
+        profile["concern"] = "；".join(filter(None, [body.text, body.background]))
+        return {"matches": service.lepis_catalog.match_student_profile(profile, top_k=body.topK)}
+
+    @app.post("/api/v1/recommendations/teachers")
+    def recommend_teachers(body: RecommendationProfile):
+        return {"teachers": quality.recommend_teachers(service.catalog()["roles"], body.model_dump())[:body.topK]}
+
+    @app.post("/api/v1/recommendations/questions")
+    def recommend_questions(body: RecommendationProfile):
+        return {"questions": quality.recommend_questions(body.model_dump())[:body.topK]}
+
     @app.get("/api/v1/catalog")
     def catalog(if_none_match: str = Header(default="", alias="If-None-Match")):
         persona_key = tuple(p.id for p in service.adapter.personas)
@@ -1848,6 +2078,22 @@ def create_app(
             record = service.owned(session_id, owner_id)
         payload = service.add_supplement(record, body.text)
         return JSONResponse(payload, status_code=202)
+
+    @app.post("/api/v1/sessions/{session_id}/pause")
+    def pause_session(session_id: str, body: PauseModel, authorization: str = Header(default="")):
+        owner_id = service.access_id(authorization)
+        with service.lock:
+            record = service.owned(session_id, owner_id)
+        with record._lock:
+            return service.pause(record, body.expectedVersion).snapshot()
+
+    @app.post("/api/v1/sessions/{session_id}/followup", status_code=202)
+    def followup_session(session_id: str, body: FollowupModel, authorization: str = Header(default="")):
+        owner_id = service.access_id(authorization)
+        with service.lock:
+            record = service.owned(session_id, owner_id)
+        with record._lock:
+            return service.followup(record, body).snapshot()
 
     @app.post("/api/v1/sessions/{session_id}/resume", status_code=202)
     def resume_session(session_id: str, body: ResumeModel, authorization: str = Header(default="", alias="Authorization")):

@@ -24,27 +24,42 @@ import ParticipantEditDialog from '../../components/ParticipantEditDialog.vue'
 import StudentAccordion from '../../components/StudentAccordion.vue'
 import TeacherPickerStrip from '../../components/TeacherPickerStrip.vue'
 import { catalogErrors, type Catalog, type OrchestratorTopology } from '../../domain/catalog'
-import type { InterviewConfig, RoleSnapshot } from '../../domain/interview'
+import type { DiscussionDepth, InterviewConfig, RoleSnapshot } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
 import { resetHeaderState } from '../../services/headerState'
-import { activeLiveBaseUrl, createLive, getCatalog, LiveError } from '../../services/live'
+import {
+  activeLiveBaseUrl,
+  createLive,
+  getCatalog,
+  getThinkingSummaryPref,
+  listLiveModels,
+  LiveError,
+  matchLivePersonas,
+  probeLiveBaseUrl,
+  recommendLiveQuestions,
+  recommendLiveTeachers,
+  setThinkingSummaryPref,
+  type LiveModelOption,
+} from '../../services/live'
 import { recordLastRoundtable } from '../../services/onboarding'
 import {
   buildRecommendedLineup,
   buildStudentSelfIntro,
+  mergeBackendTeacherRecommendations,
   mergeLepisMatchReasons,
   rankStudentPersonasWithScore,
   recommendTeachers,
   STUDENT_PERSONAS,
   suggestQuestions,
   teacherMetadata,
+  type BackendTeacherRecommendation,
   type MergedStudentMatch,
   type StudentPersona,
 } from '../../services/personas'
 import { createLocalProject, defaultLocalCatalog, registerLiveProject } from '../../services/projects'
 import { replayCases, type ReplayCase } from '../../services/replay'
 import { getRoleTheme } from '../../services/roleTheme'
-import { isServerAuthenticated, serverModeState } from '../../services/serverMode'
+import { isServerAuthenticated, serverModeState, type LepisArchetypeMatch } from '../../services/serverMode'
 import { rolesForStage } from '../../services/campusAppearance'
 import { configureStage } from '../../services/stageState'
 import { stopSpeech, toggleSpeak, ttsState } from '../../services/tts'
@@ -65,10 +80,10 @@ const PENDING_LEPIS_PERSONA_KEY = 'zhiwu:pending-lepis-persona:v1'
 const LIVE_ROLE_OVERRIDES_KEY = 'zhiwu:live-role-overrides:v1'
 const SESSION_TOPOLOGY_KEY = 'zhiwu:session-topology:v1'
 
-const DEPTH_OPTIONS: ReadonlyArray<{ value: number; title: string; subtitle: string }> = [
-  { value: 3, title: '3 轮', subtitle: '快速聚焦' },
-  { value: 4, title: '4 轮', subtitle: '标准推演' },
-  { value: 6, title: '6 轮', subtitle: '深度拆解' },
+const DEPTH_OPTIONS: ReadonlyArray<{ key: DiscussionDepth; value: number; title: string; subtitle: string }> = [
+  { key: 'brief', value: 4, title: '简短', subtitle: '4 轮 · 快速聚焦' },
+  { key: 'standard', value: 6, title: '标准', subtitle: '6 轮 · 充分权衡' },
+  { key: 'deep', value: 8, title: '深入', subtitle: '8 轮 · 深度交锋' },
 ]
 
 const TOPOLOGY_OPTIONS: ReadonlyArray<{
@@ -82,7 +97,7 @@ const TOPOLOGY_OPTIONS: ReadonlyArray<{
   { value: 'swarm', title: '自由交接', desc: '导师间动态接棒追问，碰撞更充分' },
 ]
 
-const MAJORS = ['软件工程', '计算机科学与技术', '人工智能', '数据科学', '信息管理', '自动化', '电子信息']
+const MAJOR_OPTIONS = ['软件工程', '计算机科学与技术', '人工智能', '数据科学', '信息管理', '自动化', '电子信息']
 const GRADE_OPTIONS = [
   { value: 1, label: '大一' },
   { value: 2, label: '大二' },
@@ -90,14 +105,7 @@ const GRADE_OPTIONS = [
   { value: 4, label: '大四' },
   { value: 5, label: '研一' },
 ]
-const majorOptions = computed(() =>
-  [...new Set([...MAJORS, config.value.major])].map(value => ({ value, label: value })),
-)
-const hourOptions = computed(() =>
-  [...new Set([4, 6, 8, 10, 12, 16, config.value.weeklyHours])]
-    .sort((a, b) => a - b)
-    .map(value => ({ value, label: `每周 ${value} 小时`, shortLabel: `${value}h/周` })),
-)
+const HOURS_OPTIONS = [4, 6, 8, 10, 12, 16]
 
 const route = useRoute()
 const router = useRouter()
@@ -116,11 +124,22 @@ const config = ref<InterviewConfig>({
   grade: STUDENT_PERSONAS[0].grade,
   goal: '',
   weeklyHours: STUDENT_PERSONAS[0].weeklyHours,
-  maxTurns: 4,
+  maxTurns: 6,
   courses: [...STUDENT_PERSONAS[0].courses],
   background: STUDENT_PERSONAS[0].background,
   constraints: [STUDENT_PERSONAS[0].riskFocus],
 })
+
+const selectedDepth = ref<DiscussionDepth>('standard')
+const availableModels = ref<LiveModelOption[]>([])
+const selectedModelId = ref('')
+const showThinkingSummary = ref<boolean>(getThinkingSummaryPref())
+const livePersonaMatches = ref<LepisArchetypeMatch[]>([])
+const liveTeacherRecs = ref<BackendTeacherRecommendation[]>([])
+const liveQuestions = ref<string[]>([])
+const loadingRemoteMatch = ref(false)
+const loadingRemoteTeachers = ref(false)
+const loadingRemoteQuestions = ref(false)
 
 const selectedTopology = ref<OrchestratorTopology>('supervisor')
 const customBackground = ref('')
@@ -140,6 +159,21 @@ const participantEditDialog = ref<InstanceType<typeof ParticipantEditDialog>>()
 let matchDebounceTimer: number | undefined
 let matchHintTimer: number | undefined
 let roleNoticeTimer: number | undefined
+let teacherRecTimer: number | undefined
+let questionRecTimer: number | undefined
+let personaMatchReqSeq = 0
+let teacherRecReqSeq = 0
+let questionRecReqSeq = 0
+
+function selectDepth(opt: (typeof DEPTH_OPTIONS)[number]) {
+  selectedDepth.value = opt.key
+  config.value.maxTurns = opt.value
+}
+
+function toggleThinkingSummary() {
+  showThinkingSummary.value = !showThinkingSummary.value
+  setThinkingSummaryPref(showThinkingSummary.value)
+}
 
 function gradeChar(grade: number) {
   return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)
@@ -152,7 +186,6 @@ function shortRoleName(name: string) {
 const studentBaseRole = computed<RoleSnapshot>(() => {
   const fromCatalog = catalog.value.roles.find((r) => r.type === 'student') ?? defaultLocalCatalog.roles[0]
   if (customStudentMode.value) {
-    const grade = GRADE_OPTIONS.find(item => item.value === config.value.grade)
     return {
       ...fromCatalog,
       name: appliedLepisBanner.value?.name ? `${appliedLepisBanner.value.name} · 参考` : '我 · 学生',
@@ -226,7 +259,21 @@ function handleSpeakCustomIntro() {
 
 const topMatchedPersona = computed(() => displayedPersonas.value[0] ?? STUDENT_PERSONAS[0])
 
-const rankedTeachers = computed(() => recommendTeachers(studentContext.value, catalog.value.roles))
+const activeDepthMeta = computed(
+  () => DEPTH_OPTIONS.find((item) => item.key === selectedDepth.value) ?? DEPTH_OPTIONS[1],
+)
+
+const activeModelMeta = computed(
+  () => availableModels.value.find((m) => m.id === selectedModelId.value) ?? availableModels.value[0],
+)
+
+const rankedTeachers = computed(() => {
+  const localRanked = recommendTeachers(studentContext.value, catalog.value.roles)
+  if (liveAvailable.value && liveTeacherRecs.value.length) {
+    return mergeBackendTeacherRecommendations(localRanked, liveTeacherRecs.value)
+  }
+  return localRanked
+})
 
 const recommendedLineup = computed(() =>
   buildRecommendedLineup(
@@ -270,10 +317,16 @@ const activeConflictHint = computed(() => {
 })
 
 const recommendedQuestions = computed(() => {
-  const list = suggestQuestions(studentContext.value, selectedTeachers.value)
-  if (!list.length) return []
-  const shift = questionSeedOffset.value % list.length
-  return [...list.slice(shift), ...list.slice(0, shift)]
+  const localList = suggestQuestions(studentContext.value, selectedTeachers.value)
+  const source = liveAvailable.value && liveQuestions.value.length >= 2
+    ? liveQuestions.value
+    : liveAvailable.value && liveQuestions.value.length
+      ? Array.from(new Set([...liveQuestions.value, ...localList]))
+      : localList
+  if (!source.length) return []
+  const shift = questionSeedOffset.value % source.length
+  const rotated = [...source.slice(shift), ...source.slice(0, shift)]
+  return rotated.slice(0, 4)
 })
 
 const activeTopologyMeta = computed(
@@ -314,7 +367,10 @@ function recomputeStudentMatches(autoSelectTop = false, showHint = false) {
     grade: config.value.grade,
     weeklyHours: config.value.weeklyHours,
   })
-  const merged = mergeLepisMatchReasons(scored, serverModeState.profileData?.lepis_matches)
+  const remoteBase = livePersonaMatches.value.length
+    ? livePersonaMatches.value
+    : serverModeState.profileData?.lepis_matches
+  const merged = mergeLepisMatchReasons(scored, remoteBase)
   applyMergedMatches(merged, autoSelectTop)
   if (showHint) {
     window.clearTimeout(matchHintTimer)
@@ -322,6 +378,118 @@ function recomputeStudentMatches(autoSelectTop = false, showHint = false) {
     matchHintTimer = window.setTimeout(() => {
       matchRefreshedHint.value = ''
     }, 2800)
+  }
+
+  if (liveAvailable.value) {
+    const seq = ++personaMatchReqSeq
+    loadingRemoteMatch.value = true
+    void matchLivePersonas({
+      major: config.value.major,
+      grade: config.value.grade,
+      weeklyHours: config.value.weeklyHours,
+      goal: config.value.goal,
+      text: textSignal,
+      background: customStudentMode.value ? customBackground.value : config.value.background,
+      courses: config.value.courses,
+      topK: 6,
+    })
+      .then((matches) => {
+        if (seq !== personaMatchReqSeq || !matches.length) return
+        livePersonaMatches.value = matches
+        const refreshed = mergeLepisMatchReasons(scored, matches)
+        applyMergedMatches(refreshed, autoSelectTop)
+        if (showHint) {
+          window.clearTimeout(matchHintTimer)
+          const topRemote = matches[0]
+          matchRefreshedHint.value = topRemote
+            ? `后端已匹配最相似画像：${topRemote.synthetic_name}（${Math.round(topRemote.match_percentage)}%）`
+            : `已匹配最相似画像：${refreshed[0]?.persona.name ?? ''}`
+          matchHintTimer = window.setTimeout(() => {
+            matchRefreshedHint.value = ''
+          }, 3200)
+        }
+      })
+      .catch(() => {
+        // Offline or backend unavailable: gracefully keep local matches
+      })
+      .finally(() => {
+        if (seq === personaMatchReqSeq) loadingRemoteMatch.value = false
+      })
+  }
+}
+
+function scheduleRemoteTeacherRecs() {
+  window.clearTimeout(teacherRecTimer)
+  if (!liveAvailable.value) {
+    liveTeacherRecs.value = []
+    return
+  }
+  teacherRecTimer = window.setTimeout(() => {
+    const seq = ++teacherRecReqSeq
+    loadingRemoteTeachers.value = true
+    const ctx = studentContext.value
+    void recommendLiveTeachers({
+      major: ctx.major,
+      grade: ctx.grade,
+      weeklyHours: ctx.weeklyHours,
+      goal: ctx.goal || '',
+      background: ctx.background || '',
+      courses: ctx.courses ?? [],
+      constraints: ctx.constraints ?? [],
+      topK: 8,
+    })
+      .then((list) => {
+        if (seq !== teacherRecReqSeq) return
+        liveTeacherRecs.value = list
+      })
+      .catch(() => {
+        // Fallback smoothly to local recommendTeachers
+      })
+      .finally(() => {
+        if (seq === teacherRecReqSeq) loadingRemoteTeachers.value = false
+      })
+  }, 180)
+}
+
+function scheduleRemoteQuestions(forceImmediate = false) {
+  window.clearTimeout(questionRecTimer)
+  if (!liveAvailable.value) {
+    liveQuestions.value = []
+    return
+  }
+  const run = () => {
+    const seq = ++questionRecReqSeq
+    loadingRemoteQuestions.value = true
+    const ctx = studentContext.value
+    void recommendLiveQuestions({
+      major: ctx.major,
+      grade: ctx.grade,
+      weeklyHours: ctx.weeklyHours,
+      goal: ctx.goal || '',
+      background: ctx.background || '',
+      courses: ctx.courses ?? [],
+      constraints: ctx.constraints ?? [],
+      topK: 5,
+    })
+      .then((qs) => {
+        if (seq !== questionRecReqSeq || !qs.length) return
+        liveQuestions.value = qs
+      })
+      .catch(() => {
+        // Fallback smoothly to local suggestQuestions
+      })
+      .finally(() => {
+        if (seq === questionRecReqSeq) loadingRemoteQuestions.value = false
+      })
+  }
+  if (forceImmediate) run()
+  else questionRecTimer = window.setTimeout(run, 220)
+}
+
+function rotateRecommendedQuestions() {
+  questionSeedOffset.value += 1
+  if (liveAvailable.value && !liveQuestions.value.length) {
+    scheduleRemoteQuestions(true)
   }
 }
 
@@ -527,7 +695,6 @@ function collectRoleOverrides(): Record<string, Partial<Pick<RoleSnapshot, 'name
 }
 
 async function startMeeting() {
-  if (!canStartMeeting.value) return
   submitError.value = ''
   stopSpeech()
   const roleIds = seatedRoles.value.map((r) => r.id)
@@ -551,14 +718,22 @@ async function startMeeting() {
   submitting.value = true
   try {
     if (liveAvailable.value) {
+      const chosenModel = activeModelMeta.value
+      const livePayloadConfig: InterviewConfig = {
+        ...payloadConfig,
+        depth: selectedDepth.value,
+        adaptiveConvergence: true,
+        enableThinking: showThinkingSummary.value,
+        ...(chosenModel?.provider ? { modelProvider: chosenModel.provider } : {}),
+      }
       const created = await createLive({
-        config: payloadConfig,
+        config: livePayloadConfig,
         roleIds,
-        orchestratorEnabled: true,
-        orchestratorTopology: selectedTopology.value,
       })
       if (hasOverrides) persistLiveRoleOverrides(created.id, roleOverrides)
       persistSessionTopology(created.id, selectedTopology.value)
+      setThinkingSummaryPref(showThinkingSummary.value)
+      setThinkingSummaryPref(showThinkingSummary.value, created.id)
       registerLiveProject(created)
       const targetPath = `/interviews/live/${created.id}`
       recordLastRoundtable(targetPath)
@@ -572,6 +747,8 @@ async function startMeeting() {
       hasOverrides ? roleOverrides : undefined,
     )
     persistSessionTopology(createdId, selectedTopology.value)
+    setThinkingSummaryPref(showThinkingSummary.value)
+    setThinkingSummaryPref(showThinkingSummary.value, createdId)
     const targetPath = `/interviews/local/${createdId}`
     recordLastRoundtable(targetPath)
     await router.push({ name: 'interview', params: { mode: 'local', id: createdId } })
@@ -607,7 +784,7 @@ function inferFromLepisText(text: string) {
     const g = parseGradeNumber(gradeMatch[0])
     if (g) config.value.grade = g
   }
-  const majorHit = MAJORS.find((m) => text.includes(m.slice(0, 2)))
+  const majorHit = MAJOR_OPTIONS.find((m) => text.includes(m.slice(0, 2)))
   if (majorHit) config.value.major = majorHit
   const hourMatch = text.match(/(\d{1,2})\s*(?:小时|h)/i)
   if (hourMatch) {
@@ -678,11 +855,35 @@ function hydrateFromServerProfile() {
   recomputeStudentMatches(false, false)
 }
 
+async function syncLiveModels() {
+  if (!liveAvailable.value) {
+    availableModels.value = []
+    selectedModelId.value = ''
+    return
+  }
+  try {
+    const res = await listLiveModels()
+    availableModels.value = res.models
+    if (!selectedModelId.value || !res.models.some((m) => m.id === selectedModelId.value)) {
+      selectedModelId.value = res.defaultModelId || res.models[0]?.id || ''
+    }
+  } catch {
+    availableModels.value = []
+  }
+}
+
 async function syncCatalogForMode() {
-  const base = activeLiveBaseUrl()
+  let base = activeLiveBaseUrl()
+  if (!base) {
+    base = await probeLiveBaseUrl().catch(() => '')
+  }
   if (!base) {
     catalog.value = defaultLocalCatalog
     liveAvailable.value = false
+    availableModels.value = []
+    livePersonaMatches.value = []
+    liveTeacherRecs.value = []
+    liveQuestions.value = []
     selectedTeacherIds.value = selectedTeacherIds.value.filter((id) =>
       defaultLocalCatalog.roles.some((r) => r.id === id),
     )
@@ -697,14 +898,27 @@ async function syncCatalogForMode() {
       liveCatalog.roles.some((r) => r.id === id),
     )
     syncStage()
+    void syncLiveModels()
+    recomputeStudentMatches(false, false)
+    if (step.value === 'teachers') scheduleRemoteTeacherRecs()
+    if (step.value === 'question') scheduleRemoteQuestions(true)
   } catch {
     catalog.value = defaultLocalCatalog
     liveAvailable.value = false
+    availableModels.value = []
     syncStage()
   }
 }
 
 watch([step, seatedRoles], syncStage, { deep: true, immediate: true })
+watch(
+  () => [step.value, studentContext.value.major, studentContext.value.grade, studentContext.value.weeklyHours, studentContext.value.background, studentContext.value.goal, liveAvailable.value],
+  ([currentStep]) => {
+    if (!liveAvailable.value) return
+    if (currentStep === 'teachers') scheduleRemoteTeacherRecs()
+    else if (currentStep === 'question') scheduleRemoteQuestions()
+  },
+)
 watch(
   () => [customBackground.value, config.value.major, config.value.grade, config.value.weeklyHours],
   () => {
@@ -743,6 +957,8 @@ onUnmounted(() => {
   window.clearTimeout(matchDebounceTimer)
   window.clearTimeout(matchHintTimer)
   window.clearTimeout(roleNoticeTimer)
+  window.clearTimeout(teacherRecTimer)
+  window.clearTimeout(questionRecTimer)
   setDropzoneHighlight(false)
   stopSpeech()
 })
@@ -962,9 +1178,9 @@ onUnmounted(() => {
                   @submit="confirmCustomStudent"
                 >
                   <template #left>
-                    <SelectMenu id="student-major" v-model="config.major" label="专业" :options="majorOptions" />
+                    <SelectMenu id="student-major" v-model="config.major" label="专业" :options="[...new Set([...MAJOR_OPTIONS, config.major])].map(value => ({ value, label: value }))" />
                     <SelectMenu id="student-grade" v-model="config.grade" label="年级" :options="GRADE_OPTIONS" />
-                    <SelectMenu id="student-hours" v-model="config.weeklyHours" label="每周投入时间" :options="hourOptions" />
+                    <SelectMenu id="student-hours" v-model="config.weeklyHours" label="每周投入时间" :options="[...new Set([...HOURS_OPTIONS, config.weeklyHours])].sort((a, b) => a - b).map(value => ({ value, label: '每周 ' + value + ' 小时', shortLabel: value + 'h/周' }))" />
                   </template>
                 </LiquidComposer>
               </div>
@@ -1099,10 +1315,10 @@ onUnmounted(() => {
           type="button"
           class="sp-recompute-btn"
           aria-label="换一批推荐问题"
-          @click="questionSeedOffset += 1"
+          @click="rotateRecommendedQuestions"
         >
           <AppIcon :icon="Refresh" />
-          <span>换一批</span>
+          <span>{{ loadingRemoteQuestions ? '生成中…' : '换一批' }}</span>
         </button>
       </div>
 
@@ -1134,10 +1350,8 @@ onUnmounted(() => {
           v-for="q in recommendedQuestions"
           :key="q"
           type="button"
-          v-press
-          class="suggested-question-pill liquid-glass"
+          class="suggested-question-pill"
           :class="{ 'is-picked': config.goal === q }"
-          :disabled="submitting"
           @click="pickSuggestedQuestion(q)"
         >
           {{ q }}
@@ -1152,20 +1366,59 @@ onUnmounted(() => {
         </div>
 
         <div class="sp-control-group">
-          <span class="sp-control-label">讨论深度</span>
-          <div class="sp-depth-segmented" role="radiogroup" aria-label="圆桌讨论轮数">
+          <span class="sp-control-label">讨论深度（三档轮次预算）</span>
+          <div class="sp-depth-segmented" role="radiogroup" aria-label="圆桌讨论深度">
             <button
               v-for="opt in DEPTH_OPTIONS"
-              :key="opt.value"
+              :key="opt.key"
               type="button"
               role="radio"
               class="sp-depth-btn"
-              :class="{ 'is-active': config.maxTurns === opt.value }"
-              :aria-checked="config.maxTurns === opt.value"
-              @click="config.maxTurns = opt.value"
+              :class="{ 'is-active': selectedDepth === opt.key }"
+              :aria-checked="selectedDepth === opt.key"
+              @click="selectDepth(opt)"
             >
               <strong>{{ opt.title }}</strong>
               <span>{{ opt.subtitle }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="liveAvailable && availableModels.length" class="sp-control-group">
+          <span class="sp-control-label">推理模型</span>
+          <div class="sp-model-pills" role="radiogroup" aria-label="推理模型选择">
+            <button
+              v-for="model in availableModels"
+              :key="model.id"
+              type="button"
+              role="radio"
+              class="sp-model-pill"
+              :class="{ 'is-active': selectedModelId === model.id }"
+              :aria-checked="selectedModelId === model.id"
+              @click="selectedModelId = model.id"
+            >
+              <span class="sp-model-pill-name">{{ model.label }}</span>
+              <span v-if="model.isDefault" class="sp-model-default-tag">默认</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sp-control-group">
+          <div class="sp-thinking-row">
+            <div class="sp-thinking-copy">
+              <span class="sp-control-label">显示思考摘要</span>
+              <span class="sp-thinking-desc">开启后在对话流与控场台展开导师调度依据与思考摘要</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="sp-switch-btn"
+              :class="{ 'is-on': showThinkingSummary }"
+              :aria-checked="showThinkingSummary"
+              aria-label="显示思考摘要"
+              @click="toggleThinkingSummary"
+            >
+              <span class="sp-switch-thumb" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -1196,13 +1449,12 @@ onUnmounted(() => {
         placeholder="输入你想讨论的核心问题，或点击上方推荐议题…"
         submit-aria-label="开启圆桌讨论"
         :disabled="!canStartMeeting"
-        :busy="submitting"
         :rows="2"
         @submit="startMeeting"
       >
         <template #left>
           <span class="sp-launch-summary-chip">
-            {{ config.maxTurns }} 轮 · {{ activeTopologyMeta.title }}
+            {{ activeDepthMeta.title }} {{ config.maxTurns }} 轮 · {{ liveAvailable && activeModelMeta ? activeModelMeta.label : activeTopologyMeta.title }}
           </span>
         </template>
       </LiquidComposer>

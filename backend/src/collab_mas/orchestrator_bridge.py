@@ -669,7 +669,7 @@ class RoundtableOrchestratorBridge:
         teachers: list[dict[str, Any]],
     ) -> tuple[bool, str]:
         """Determine whether roundtable perspectives have converged early (only when explicitly enabled)."""
-        if not self._early_converge:
+        if not self._early_converge or record.config.get("depth"):
             return False, ""
         max_rounds = int(record.config["maxTurns"])
         if int(getattr(record, "completed_rounds", 0)) >= max_rounds:
@@ -688,6 +688,9 @@ class RoundtableOrchestratorBridge:
         disagreement = list(board.get("disagreement") or [])
         open_items = list(board.get("open") or [])
         consensus_items = list(board.get("consensus") or [])
+        from .roundtable_quality import has_unresolved_questions
+        if has_unresolved_questions(board, recent_replies) or getattr(record, "pending_supplements", None):
+            return False, ""
 
         engine = getattr(adapter, "engine", None)
         # 1. ReConcile native multi-reply metrics when vectors are available.
@@ -913,8 +916,10 @@ class RoundtableOrchestratorBridge:
             if gate.get("emotionEscalated"):
                 emotion_flags["escalated"] = True
 
+            target = getattr(record, "next_role_id", None)
+            speakers = [target] if target in teacher_by_id else gate["speakers"]
             remaining_queue = [
-                rid for rid in gate["speakers"] if rid not in already_spoke_in_pass
+                rid for rid in speakers if rid not in already_spoke_in_pass
             ]
             skipped_labels = [
                 f"{d['name'].split('·')[0].strip()}（{d['reason'][:18]}）"
@@ -976,10 +981,10 @@ class RoundtableOrchestratorBridge:
                     for t in record.turns
                 )
                 if pending and round_already_started:
+                    session = get_session_cb(record)
                     record.pending_supplements.clear()
                     sup_text = "\n".join(s.strip() for s in pending if s and s.strip())
                     if sup_text:
-                        session = get_session_cb(record)
                         adapter.accept_student(session, sup_text)
                         record.last_student = sup_text
                         decision = {
@@ -1037,7 +1042,7 @@ class RoundtableOrchestratorBridge:
                 seq = len(record.turns) + 1
                 previous_summary = _summarize_prev_round(list(record.turns), next_r)
                 session = get_session_cb(record)
-                config_copy = copy.deepcopy(record.config)
+                config_copy = record.effective_config() if hasattr(record, 'effective_config') else copy.deepcopy(record.config)
 
             if injected_followup and injected_followup.strip():
                 text = injected_followup.strip()
@@ -1106,6 +1111,7 @@ class RoundtableOrchestratorBridge:
                 cur_r = _active_round_num()
                 session = get_session_cb(record)
                 last_student = record.last_student or record.config["goal"]
+                last_student = record.generation_prompt(last_student) if hasattr(record, "generation_prompt") else last_student
                 speaker_idx = len(record.turns) % 2
 
             reply, used = adapter.speak(session, teacher_id, last_student, speaker_idx=speaker_idx)
@@ -1428,6 +1434,7 @@ class RoundtableOrchestratorBridge:
                     if int(getattr(record, "completed_rounds", 0) or 0) >= max_rounds:
                         return ao.Command(update={"end_reason": "turn_limit"}, goto=ao.END)
                     last_student = record.last_student or record.config["goal"]
+                    last_student = record.generation_prompt(last_student) if hasattr(record, "generation_prompt") else last_student
                     turns_copy = list(record.turns)
                     session = get_session_cb(record)
                     cur_r = _active_round_num()

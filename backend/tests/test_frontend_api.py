@@ -236,3 +236,89 @@ def test_legacy_null_optional_fields_are_omitted_from_snapshots():
     assert "background" not in config
     assert "constraints" not in config
     assert config["courses"] == ["数据结构"]
+
+
+def test_live_audit_recommendations_use_running_lab_service(client):
+    models = client.get("/api/v1/models").json()
+    assert len(models["models"]) == 1
+    assert models["models"][0]["provider"] == models["activeProvider"]
+    goal = "先用四周验证科研方向与工程实习是否适合，再比较不同方向的投入产出和可量化成果"
+    profile = {"major": "软件工程", "grade": 2, "weeklyHours": 8, "goal": goal}
+    teachers = client.post("/api/v1/recommendations/teachers", json=profile).json()["teachers"]
+    assert teachers and len({item["id"] for item in teachers}) == len(teachers)
+    assert len({item["reason"] for item in teachers}) > 1
+    questions = client.post("/api/v1/recommendations/questions", json=profile).json()["questions"]
+    assert goal in questions[0]
+    assert "「」" not in client.post("/api/v1/recommendations/questions", json={}).json()["questions"][0]
+
+    top_students = []
+    for text in ("我要申请保研推免和科研夏令营", "我想找实习和工作，准备秋招面试"):
+        matches = client.post("/api/v1/personas/match", json={**profile, "goal": "", "text": text}).json()["matches"]
+        assert matches and 0 <= matches[0]["match_percentage"] <= 100
+        top_students.append(matches[0]["persona_id"])
+    assert top_students[0] != top_students[1]
+
+
+def test_pause_and_targeted_followup_keep_confirmed_turns(tmp_path):
+    from threading import Event
+
+    started = Event()
+    release = Event()
+
+    class PausableAdapter(FakeAdapter):
+        def speak(self, session, persona_id, message, speaker_idx=0):
+            if self.calls == 0:
+                started.set()
+                assert release.wait(4)
+            reply, evidence = super().speak(session, persona_id, message, speaker_idx)
+            if "学生最新约束" in message:
+                assert "每周可投入 4 小时" in message and "不依赖实验室" in message
+                reply["text"] = "先用四小时完成公开数据的课程实验，并提交可运行记录与结果表。"
+            evidence[0].pop("source_url", None)
+            return reply, evidence
+
+    service = InterviewService(PausableAdapter(), tmp_path / "sessions.json")
+    with TestClient(create_app(service)) as client:
+        headers = token(client)
+        body = request_body(turns=4)
+        body["config"].update(depth="brief", enableThinking=True)
+        body["orchestratorEnabled"] = False
+        created = client.post("/api/v1/sessions", json=body, headers={**headers, "Idempotency-Key": "pause"})
+        assert created.status_code == 202
+        path = "/api/v1/sessions/" + created.json()["id"]
+        assert started.wait(4)
+        try:
+            paused = client.post(path + "/pause", json={}, headers=headers).json()
+            assert paused["paused"] and paused["turns"]
+            assert client.get(path, headers=headers).json()["version"] == paused["version"]
+        finally:
+            release.set()
+        resumed = client.post(path + "/resume", json={"expectedVersion": paused["version"]}, headers=headers)
+        assert resumed.status_code == 202, resumed.text
+        first = wait_for(client, created.json()["id"], headers)
+        assert first["turns"][0]["text"] == paused["turns"][0]["text"]
+        question = "我现在每周只能投入四小时，而且没有实验室。请给出具体安排。"
+        followup = client.post(path + "/followup", json={"message": question, "nextRoleId": "T09_career"}, headers=headers)
+        assert followup.status_code == 202, followup.text
+        final = wait_for(client, created.json()["id"], headers)
+        assert [item["id"] for item in final["turns"][:len(first["turns"])]] == [item["id"] for item in first["turns"]]
+        assert final["turns"][-2]["text"] == question
+        assert final["turns"][-1]["roleId"] == "T09_career"
+        assert final["turns"][-1]["thinkingSummary"] and final["turns"][-1]["highlightSpans"]
+        result = client.get(path + "/result", headers=headers).json()
+        assert result["effectiveConstraints"]["weeklyHours"] == 4
+        assert final["config"]["weeklyHours"] == 8
+        assert len(result["recommendations"]) == 1
+        assert "4 小时" in result["recommendations"][0]["conditions"][1]
+        assert all(item["status"] == "pending" and "sourceUrl" not in item and "excerpt" not in item for item in result["evidenceIndex"])
+
+
+@pytest.mark.parametrize(("depth", "rounds"), [("brief", 4), ("standard", 6), ("deep", 8)])
+def test_requested_depth_runs_its_budget(client, depth, rounds):
+    headers = token(client)
+    body = request_body(turns=rounds)
+    body["config"]["depth"] = depth
+    created = client.post("/api/v1/sessions", json=body, headers={**headers, "Idempotency-Key": depth})
+    assert created.status_code == 202
+    snapshot = wait_for(client, created.json()["id"], headers)
+    assert snapshot["progress"]["completedRounds"] == rounds

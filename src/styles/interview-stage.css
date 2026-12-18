@@ -398,12 +398,19 @@
   inset: 0;
   width: 100%;
   max-width: 560px;
+  height: 100dvh;
+  max-height: 100dvh;
+  box-sizing: border-box;
   margin: 0 auto;
   border-radius: 0;
-  z-index: 44;
+  z-index: 120;
   background: var(--modal-bg);
   padding-top: 0px !important;
   padding-top: var(--safe-top, 0px) !important;
+}
+
+.role-inspector-drawer.iv-role-drawer {
+  z-index: 115;
 }
 
 .iv-wb-header {
@@ -554,7 +561,9 @@
 
 .iv-wb-body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 12px 14px 16px;
   display: flex;
@@ -571,6 +580,10 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
   padding: 12px 13px;
   border-radius: 18px;
   border: 1px solid var(--line);
@@ -2325,6 +2338,10 @@
 .iv-stage .meeting-icon-chip,
 .iv-stage .meeting-primary-btn,
 .iv-stage .ppc-glass-chip,
+.iv-workbench .meeting-step-chip,
+.iv-workbench .meeting-icon-chip,
+.iv-workbench .meeting-primary-btn,
+.iv-workbench .ppc-glass-chip,
 .pd-mode-badge,
 .pd-round-pill,
 .pd-signal-chip,
@@ -2339,24 +2356,29 @@
 .pd-reset-filter-btn,
 .pd-ev-round,
 .pd-ev-conf,
-.iv-stage .role-clue-chip {
+.iv-stage .role-clue-chip,
+.iv-workbench .role-clue-chip,
+.iv-role-drawer .role-clue-chip {
   white-space: nowrap;
   flex-shrink: 0;
   width: auto;
 }
 
-.iv-stage .meeting-primary-btn {
+.iv-stage .meeting-primary-btn,
+.iv-workbench .meeting-primary-btn {
   width: auto;
   min-width: auto;
   padding-inline: 14px;
 }
 
-.iv-stage .meeting-dock-actions {
+.iv-stage .meeting-dock-actions,
+.iv-workbench .meeting-dock-actions {
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.iv-stage .ppc-obsidian-chips {
+.iv-stage .ppc-obsidian-chips,
+.iv-workbench .ppc-obsidian-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2408,16 +2430,28 @@
 /* ── Semantic Speech Layering (问题 / 讨论 / 结论 from SpeechBlocks) ── */
 .iv-turn-blocks {
   margin: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .iv-turn-blocks .speech-blocks {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .iv-turn-blocks .speech-part {
   display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 8px 11px;
   border-radius: 10px;
   border: 1px solid var(--line);
@@ -2425,6 +2459,8 @@
   font-size: 13.5px;
   line-height: 1.68;
   color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .iv-turn-blocks .speech-part[data-kind='问题'] {
@@ -2454,7 +2490,20 @@
 
 .iv-turn-blocks .speech-copy {
   display: block;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.iv-turn-blocks .hl-text,
+.iv-turn-blocks .hl-mark {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 .iv-turn-blocks .speech-label {
@@ -2491,4 +2540,94 @@
 
 :root[data-theme='dark'] .iv-turn-blocks .speech-part[data-kind='结论'] .speech-label {
   color: #6ee7b7;
+}
+
+/* ── Thinking Summary, Convergence & Live Pause/Followup Controls ── */
+.iv-thinking-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.iv-thinking-toggle-pill .reicon-frame {
+  width: 14px;
+  height: 14px;
+}
+
+.iv-thinking-toggle-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.iv-thinking-summary-line {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.52;
+  color: var(--text);
+}
+
+.iv-convergence-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.iv-convergence-banner .reicon-frame {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.iv-live-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.iv-live-control-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.meeting-live-chip.is-paused {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+
+:root[data-theme='dark'] .meeting-live-chip.is-paused {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.iv-pause-btn {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
 }

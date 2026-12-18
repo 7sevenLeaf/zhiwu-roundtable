@@ -5,7 +5,14 @@ import { STUDENT_PERSONAS } from './personas'
 type SeatRole = RoleSnapshot & { campusPersonaId?: string }
 const studentVariants = new Set(['stu-postgrad-intern', 'stu-freshman-explore', 'stu-paper-start'])
 const teacherVariants = new Set([
-  'teacher-postgrad', 'teacher-mentor', 'T01_positioning', 'T07_advisor', 'T08_language', 'T10_wellbeing',
+  'teacher-postgrad',
+  'teacher-mentor',
+  'T01_positioning',
+  'T07_advisor',
+  'T08_language',
+  'T10_wellbeing',
+  'AcademicPositioningAgent',
+  'TopicSupervisorAgent',
 ])
 
 // The session catalog reuses one student ID across the built-in personas.

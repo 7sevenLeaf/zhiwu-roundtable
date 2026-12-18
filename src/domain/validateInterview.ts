@@ -96,10 +96,24 @@ function turnImmutableContent(turn: Turn) {
   }
 }
 
+function configImmutableFields(config: SessionSnapshot['config']) {
+  return {
+    major: config.major,
+    grade: config.grade,
+    goal: config.goal,
+    weeklyHours: config.weeklyHours,
+    courses: config.courses,
+    background: config.background,
+    constraints: config.constraints,
+  }
+}
+
 export function keepsConfirmedState(previous: SessionSnapshot, next: SessionSnapshot) {
-  return sameData(previous.config, next.config) && sameData(previous.roles, next.roles) &&
-    previous.turns.length <= next.turns.length &&
-    previous.turns.every((turn, index) => {
+  return sameData(configImmutableFields(previous.config), configImmutableFields(next.config))
+    && next.config.maxTurns >= previous.config.maxTurns
+    && sameData(previous.roles, next.roles)
+    && previous.turns.length <= next.turns.length
+    && previous.turns.every((turn, index) => {
       const nextTurn = next.turns[index]
       return Boolean(nextTurn) && sameData(turnImmutableContent(turn), turnImmutableContent(nextTurn))
     })

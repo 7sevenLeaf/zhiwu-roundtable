@@ -130,3 +130,10 @@ test('学生信息通过三个独立下拉标签选择，卡片和菜单共用�
   assert.match(projects, /project-card liquid-glass/)
   assert.match(projects, /project-more-menu liquid-glass/)
 })
+
+
+test('圆桌开场等到舞台加载或降级后开放', () => {
+  const scene = readFileSync(new URL('../src/components/RoundtableScene.vue', import.meta.url), 'utf8')
+  assert.match(scene, /if \(!canCreateWebGLContext\(\)\)[^}]*stageState\.ready = true/)
+  assert.match(scene, /finally \{\s*if \(!disposed\) stageState\.ready = true/)
+})

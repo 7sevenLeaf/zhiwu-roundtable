@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { reducedMotion, vPress } from './services/motion'
 import { App } from '@capacitor/app'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
@@ -14,6 +13,7 @@ import { headerState, triggerHeaderContextToggle } from './services/headerState'
 import { completeIntro, onboardingState } from './services/onboarding'
 import { closeDetail, observePlatform } from './services/platform'
 import { syncProjectsWithServer } from './services/projects'
+import { probeLiveBaseUrl } from './services/live'
 import {
   fetchMyProfile,
   fetchServerInfo,
@@ -64,10 +64,12 @@ const mobileModeShortLabel = computed(() => {
   return serverHealthy.value ? '已连服务' : '在线服务'
 })
 
-async function handleEnterFromIntro() {
-  if (route.name !== 'setup') await router.replace({ name: 'setup' })
-  if (!reducedMotion.matches) triggerCinematicFlyIn()
+function handleEnterFromIntro() {
   completeIntro()
+  triggerCinematicFlyIn()
+  if (route.name !== 'setup') {
+    void router.replace({ name: 'setup' })
+  }
 }
 
 function goNewRoundtable() {
@@ -83,13 +85,16 @@ function goProjects() {
 onMounted(() => {
   initTheme()
   void clearExpiredExports()
-  if (isServerMode.value) {
-    void fetchServerInfo().catch(() => {})
-    if (isServerAuthenticated.value) {
-      void fetchMyProfile().catch(() => {})
-      void syncProjectsWithServer().catch(() => {})
+  void (async () => {
+    await probeLiveBaseUrl().catch(() => '')
+    if (isServerMode.value) {
+      void fetchServerInfo().catch(() => {})
+      if (isServerAuthenticated.value) {
+        void fetchMyProfile().catch(() => {})
+        void syncProjectsWithServer().catch(() => {})
+      }
     }
-  }
+  })()
   void observePlatform((canGoBack) => {
     if (closeDetail()) return
     if (canGoBack) router.back()
@@ -265,7 +270,6 @@ watch(
       >
         <button
           type="button"
-          v-press
           class="bottom-nav-icon-btn"
           :class="{ 'is-active': route.name === 'setup' }"
           aria-label="新建圆桌"
@@ -277,7 +281,6 @@ watch(
 
         <button
           type="button"
-          v-press
           class="bottom-nav-icon-btn"
           :class="{ 'is-active': route.name === 'projects' }"
           aria-label="我的记录"

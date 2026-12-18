@@ -20,14 +20,39 @@ const AndroidStorage = registerPlugin<{
 
 let memory: LiveStorage | undefined
 
+function readWebSessionStorage(): unknown {
+  if (typeof window === 'undefined') return undefined
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    return raw ? JSON.parse(raw) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeWebSessionStorage(record: LiveStorage | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (record === null) window.sessionStorage.removeItem(key)
+    else window.sessionStorage.setItem(key, JSON.stringify(record))
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
 export async function loadLiveStorage(scope: string) {
-  // Browser preview uses memory. Only the native bridge may persist these fields.
   let raw: unknown = memory
   if (Capacitor.getPlatform() === 'android') {
     const { value } = await AndroidStorage.read()
     raw = value === null ? null : JSON.parse(value)
   } else if (Capacitor.getPlatform() === 'ios') {
     raw = await SecureStorage.get(key, false, false)
+  } else if (raw == null) {
+    raw = readWebSessionStorage()
+    if (raw != null) {
+      const restored = storageSchema.safeParse(raw)
+      if (restored.success) memory = restored.data
+    }
   }
   if (raw == null) return undefined
   const parsed = storageSchema.safeParse(raw)
@@ -42,11 +67,15 @@ export async function saveLiveStorage(record: LiveStorage) {
     await SecureStorage.set(key, record, false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
   } else {
     memory = record
+    writeWebSessionStorage(record)
   }
 }
 
 export async function clearLiveStorage() {
   if (Capacitor.getPlatform() === 'android') await AndroidStorage.clear()
   else if (Capacitor.getPlatform() === 'ios') await SecureStorage.remove(key, false)
-  else memory = undefined
+  else {
+    memory = undefined
+    writeWebSessionStorage(null)
+  }
 }

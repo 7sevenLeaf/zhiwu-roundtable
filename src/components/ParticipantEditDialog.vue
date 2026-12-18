@@ -62,7 +62,8 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="participant-dialog liquid-glass-modal" :aria-labelledby="headingId" @click.self="close">
+  <Teleport to="body">
+    <dialog ref="dialog" class="participant-dialog" :aria-labelledby="headingId" @click.self="close">
     <form v-if="selected" class="participant-form" @submit.prevent="save">
       <div class="top-nav participant-head-row">
         <div class="participant-identity-row">
@@ -139,5 +140,6 @@ defineExpose({ open })
         <button type="submit" class="btn btn-primary">保存并在本场生效</button>
       </div>
     </form>
-  </dialog>
+    </dialog>
+  </Teleport>
 </template>
