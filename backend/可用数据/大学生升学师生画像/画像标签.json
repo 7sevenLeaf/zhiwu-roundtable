@@ -1,0 +1,527 @@
+{
+  "student": [
+    {
+      "cluster": 0,
+      "count": 21,
+      "representatives": [
+        {
+          "pair_id": "ASE_28045_28050",
+          "title": "Finding a field of interest for my PhD",
+          "excerpt": "I'm a fifth year pure mathematics student and after this year I should get a Master degree (I'm from Europe). As you might know, this should be the time I decide (or at least seriously start thinking about) whether I should pursue a PhD or go work in the indus"
+        },
+        {
+          "pair_id": "ASE_1131_1132",
+          "title": "Is it possible to become a professor in a field where you don't have a PhD degree?",
+          "excerpt": "I am a economics major student who will be applying for PhD programmes pretty soon. I am quite interested in economics, but I find myself even more interested things related to probability theory, such as stochastic processes. And if I ever get into a econ PhD"
+        },
+        {
+          "pair_id": "ASE_148132_148137",
+          "title": "How important is it to have a PhD advisor in mind when applying to math PhD programs?",
+          "excerpt": "I am about to begin my final year as an undergraduate/masters student in mathematics (my school lets us pursue both degrees concurrently), and I will be applying to pure math PhD programs in the fall. I didn't decide to take the PhD route until somewhat recent"
+        },
+        {
+          "pair_id": "ASE_74732_74735",
+          "title": "What are the financial offer or opportunities for international PhD students in US and UK?",
+          "excerpt": "I'm an undergraduate student in Physics and Mathematics, who plans to do a PhD in Physics or Mathematics. I know when you are doing a PhD, you can be a TA or RA if it is provided, so that you can handle financial issues or you could be accepted into the PhD pr"
+        }
+      ],
+      "member_ids": [
+        "ASE_1131_1132",
+        "ASE_2824_2825",
+        "ASE_3198_3201",
+        "ASE_4763_4766",
+        "ASE_8629_8635",
+        "ASE_12202_12209",
+        "ASE_13293_13295",
+        "ASE_27781_27793",
+        "ASE_28045_28050",
+        "ASE_74732_74735",
+        "ASE_86732_86806",
+        "ASE_95493_95496",
+        "ASE_99117_99118",
+        "ASE_131686_131690",
+        "ASE_141864_141865",
+        "ASE_141956_141961",
+        "ASE_148132_148137",
+        "ASE_156164_156165",
+        "ASE_167220_167242",
+        "ASE_175844_175856",
+        "ASE_185823_186159"
+      ],
+      "profile_name": "博士方向探索与科研准备"
+    },
+    {
+      "cluster": 1,
+      "count": 20,
+      "representatives": [
+        {
+          "pair_id": "ASE_81391_81393",
+          "title": "Letter of Recommendation is very short and mostly nonspecific - What should I do?",
+          "excerpt": "I'm an undergraduate mathematics student at a US university applying to graduate school. I took two classes with a professor and did extremely well - he loved me, and when I asked him to write me a letter of recommendation he promised to write a very strong on"
+        },
+        {
+          "pair_id": "ASE_188233_188287",
+          "title": "Will it hurt to not get a letter of recommendation from REU advisor?",
+          "excerpt": "So I will be applying to graduate schools in Computer Science this fall. I am an undergrad senior currently. Last summer, I participated in an REU. I am wondering whether I should get my REU mentor's recommendation letter or not. The thing is that it was an RE"
+        },
+        {
+          "pair_id": "ASE_178888_178909",
+          "title": "Do I need to explain the change of my application to my reference letter writer?",
+          "excerpt": "I'm an undergraduate student applying to graduate schools. A few weeks ago I sent my application plans to the professors who will write me the reference letter. However, recently I decided to cancel some of my applications. In my reminder email, I just wrote t"
+        },
+        {
+          "pair_id": "ASE_14498_26259",
+          "title": "Should I mention a \"math depression\" I went through in my letter of motivation?",
+          "excerpt": "I am a master student in mathematics studying in Europe and I am applying to several graduate schools in the USA. They aren't all Top 10 in these dubious rankings, but I am applying to Harvard, Northwestern and Rutgers. Currently, in the first paragraph of my "
+        }
+      ],
+      "member_ids": [
+        "ASE_14498_26259",
+        "ASE_28854_28855",
+        "ASE_29094_29101",
+        "ASE_32027_32031",
+        "ASE_41758_41766",
+        "ASE_42811_42813",
+        "ASE_51823_51825",
+        "ASE_61213_61802",
+        "ASE_81391_81393",
+        "ASE_98442_98443",
+        "ASE_134955_134966",
+        "ASE_138802_138810",
+        "ASE_165819_165821",
+        "ASE_175619_175667",
+        "ASE_177215_177274",
+        "ASE_178888_178909",
+        "ASE_188233_188287",
+        "ASE_189128_189130",
+        "ASE_189134_189142",
+        "ASE_225406_225407"
+      ],
+      "profile_name": "推荐信与申请材料沟通"
+    },
+    {
+      "cluster": 2,
+      "count": 30,
+      "representatives": [
+        {
+          "pair_id": "ASE_29824_29857",
+          "title": "Is it difficult to get into graduate school for applied math with a computer science degree?",
+          "excerpt": "I'm a computer science student in my third year of undergrad. I've been taking math classes on the side and will have finished most of the applied math major by the time I graduate. I'm wondering how difficult it would be to get into graduate school for applie"
+        },
+        {
+          "pair_id": "ASE_94786_94798",
+          "title": "Engineering Major applying to Pure Math Grad school",
+          "excerpt": "I'm an engineering student from Korea, but I'm going to apply to graduate school in pure mathematics (to US, UK, and other European schools). I took several classes in math and I'd like to know what other courses I should take for my application to be consider"
+        },
+        {
+          "pair_id": "ASE_13272_13273",
+          "title": "US Graduate School without subject GRE",
+          "excerpt": "So here is the situation: I am a Math student in a very well ranked French university, and I am going to finish my degree (i.e. 2-year MSc, after a 3-year BSc) in August. Therefore, it is time to think of the future: graduate school. In particular, I have been"
+        },
+        {
+          "pair_id": "ASE_47024_47027",
+          "title": "Finishing the physics graduate curriculum as undergrad",
+          "excerpt": "I am a year ahead of my physics curriculum, but I plan to stay as an undergrad for the 4th year to increase my chances at top graduate schools in physics. In this 4th year, I will take all the graduate courses in physics a typical 1st/2nd year PhD student woul"
+        }
+      ],
+      "member_ids": [
+        "ASE_177_230",
+        "ASE_1531_1538",
+        "ASE_5688_5706",
+        "ASE_9011_9013",
+        "ASE_10355_17000",
+        "ASE_10452_10456",
+        "ASE_13179_13649",
+        "ASE_13272_13273",
+        "ASE_14502_14515",
+        "ASE_15784_64982",
+        "ASE_26813_26815",
+        "ASE_28409_28430",
+        "ASE_29433_29450",
+        "ASE_29824_29857",
+        "ASE_30545_30554",
+        "ASE_47024_47027",
+        "ASE_60418_60593",
+        "ASE_62161_62164",
+        "ASE_64653_64654",
+        "ASE_70856_70884",
+        "ASE_83216_83223",
+        "ASE_87570_87575",
+        "ASE_94786_94798",
+        "ASE_102125_102165",
+        "ASE_104279_104316",
+        "ASE_133352_133369",
+        "ASE_153651_153658",
+        "ASE_162873_164334",
+        "ASE_189150_189152",
+        "ASE_192390_192393"
+      ],
+      "profile_name": "跨专业申请与背景匹配"
+    },
+    {
+      "cluster": 3,
+      "count": 30,
+      "representatives": [
+        {
+          "pair_id": "ASE_12558_12576",
+          "title": "Does my supervisor want me to do my Ph.D. with him or elsewhere?",
+          "excerpt": "I am currently doing my master's under the supervision of an assistant professor. He's brilliant, professional and an amazing mentor. He is supportive but at the same time knows when and how to be tough on me enough to challenge me intellectually and push me t"
+        },
+        {
+          "pair_id": "ASE_10522_10534",
+          "title": "Should I stay in PhD program I dislike to have a shot at liberal arts teaching?",
+          "excerpt": "TL;DR : I'm a pure math graduate student who doesn't like research mathematics. Should I continue and get the PhD because I suspect I might like teaching at a 4-year liberal arts college? I am currently in a pure math PhD program at a fairly good university. I"
+        },
+        {
+          "pair_id": "ASE_116421_116473",
+          "title": "Is PhD not for me?",
+          "excerpt": "I am a third year undergrad in computer science, at a US university. Even before I was an undergrad, I was considering pursuing a PhD in theory after graduation; until the research internship I did this summer (for CS people, it was in quantum comp. complexity"
+        },
+        {
+          "pair_id": "ASE_46408_46412",
+          "title": "A career focused on teaching",
+          "excerpt": "I'm currently an undergraduate student at a university in Canada. Over the past couple of years, it has become very clear to me that I want to pursue teaching as a career. My issue is that the level I want to teach at is the university level, as I feel that I "
+        }
+      ],
+      "member_ids": [
+        "ASE_2640_2652",
+        "ASE_10522_10534",
+        "ASE_11822_11962",
+        "ASE_12458_12486",
+        "ASE_12558_12576",
+        "ASE_17405_17494",
+        "ASE_23759_23760",
+        "ASE_23935_23941",
+        "ASE_28110_28112",
+        "ASE_46408_46412",
+        "ASE_47281_47297",
+        "ASE_51798_51820",
+        "ASE_66985_66989",
+        "ASE_69627_69655",
+        "ASE_70892_70893",
+        "ASE_71343_217813",
+        "ASE_71861_71871",
+        "ASE_87527_87529",
+        "ASE_95803_95808",
+        "ASE_101901_101913",
+        "ASE_101961_101967",
+        "ASE_109782_109830",
+        "ASE_110723_110740",
+        "ASE_116421_116473",
+        "ASE_121166_121176",
+        "ASE_134939_134995",
+        "ASE_135218_135222",
+        "ASE_139654_139665",
+        "ASE_175133_175173",
+        "ASE_199985_200027"
+      ],
+      "profile_name": "读博择校、导师与去留"
+    }
+  ],
+  "teacher": [
+    {
+      "cluster": 0,
+      "count": 26,
+      "representatives": [
+        {
+          "pair_id": "ASE_94786_94798",
+          "title": "Engineering Major applying to Pure Math Grad school",
+          "excerpt": "You don't say where in the world you are or where in the world you want to be. Giving this information would allow for a more targeted response, as the mathematical background of students entering a graduate program varies quite significantly by location: in p"
+        },
+        {
+          "pair_id": "ASE_12458_12486",
+          "title": "What if I may not have research experience for math PhD application?",
+          "excerpt": "To supplement what @mixedmath aptly observed: your experiences in engineering departments will have been misleading about the expectations of mathematics grad admissions, almost universally. That is, it's not so much \"research record\" as getting up-to-speed on"
+        },
+        {
+          "pair_id": "ASE_10355_17000",
+          "title": "Do graduate school admissions appreciate individual \"free time\" study?",
+          "excerpt": "The other answers are of course reasonable, but my own viewpoint, perhaps an outlier, is that energetic/extensive self-study is a much more positive indicator about motivation and self-discipline and genuine interest than course attendance with good grades. Ye"
+        },
+        {
+          "pair_id": "ASE_199985_200027",
+          "title": "Math REU and grad admission",
+          "excerpt": "Currently, many of the summer REUs do indeed attempt to provide a stimulating environment for U.S. undergrads who don't actually have much mathematical background (since, in the U.S., many math majors won't see serious abstract algebra or analysis until their "
+        }
+      ],
+      "member_ids": [
+        "ASE_5688_5706",
+        "ASE_9011_9013",
+        "ASE_10355_17000",
+        "ASE_12458_12486",
+        "ASE_13293_13295",
+        "ASE_14498_26259",
+        "ASE_27781_27793",
+        "ASE_28409_28430",
+        "ASE_41758_41766",
+        "ASE_47024_47027",
+        "ASE_60418_60593",
+        "ASE_61213_61802",
+        "ASE_62161_62164",
+        "ASE_71343_217813",
+        "ASE_71861_71871",
+        "ASE_94786_94798",
+        "ASE_98442_98443",
+        "ASE_109782_109830",
+        "ASE_134955_134966",
+        "ASE_138802_138810",
+        "ASE_139654_139665",
+        "ASE_141956_141961",
+        "ASE_148132_148137",
+        "ASE_162873_164334",
+        "ASE_192390_192393",
+        "ASE_199985_200027"
+      ],
+      "profile_name": "评估先修背景并给出补足路径"
+    },
+    {
+      "cluster": 1,
+      "count": 5,
+      "representatives": [
+        {
+          "pair_id": "ASE_12202_12209",
+          "title": "How undergraduate research area affects Ph.D. admission chances?",
+          "excerpt": "Put simply: No. Your undergraduate thesis work need not have any connection with your graduate research. Certainly, staying in the same area lets you have more of a \"running start,\" but there's always the chance that you find a new research project as a gradua"
+        },
+        {
+          "pair_id": "ASE_70856_70884",
+          "title": "I'm graduating engineering program in only six semesters but have gotten no serious work experience along the way. How much will grad schools care?",
+          "excerpt": "The lack of professional or industrial experience will likely not significantly influence graduate admissions committees, particularly if you're planning to apply outside of your undergraduate field. However, what will matter is that you don't mention any real"
+        },
+        {
+          "pair_id": "ASE_2824_2825",
+          "title": "Is research experience in a different field relevant for PhD application?",
+          "excerpt": "While field-specific research experience is always the best kind, I think there is a role for good research experience in any related field. Close-by disciplines that share similar research methods and approaches will carry much more weight than something much"
+        },
+        {
+          "pair_id": "ASE_17405_17494",
+          "title": "How would a small liberal arts college view a PhD from Germany or the UK? Factors other than teaching ops?",
+          "excerpt": "I have not lived or worked in Europe, so discount accordingly, but my understanding is that, yes , \"liberal arts college\" does not really exist there. Also higher education in Europe is (at least in many parts; less so in the UK) already significantly more spe"
+        }
+      ],
+      "member_ids": [
+        "ASE_2824_2825",
+        "ASE_12202_12209",
+        "ASE_17405_17494",
+        "ASE_70856_70884",
+        "ASE_70892_70893"
+      ],
+      "profile_name": "判断科研经历的可迁移性"
+    },
+    {
+      "cluster": 2,
+      "count": 11,
+      "representatives": [
+        {
+          "pair_id": "ASE_95493_95496",
+          "title": "How important is an (Honors) undergraduate thesis to graduate school admissions?",
+          "excerpt": "An honors thesis will probably not make much of a difference for your admissions case unless it is completed in time to show up on your transcript. If you're doing it only in your last semester, then it wouldn't show up if you apply in the fall semester of you"
+        },
+        {
+          "pair_id": "ASE_51823_51825",
+          "title": "How early should one request a letter of recommendation for graduate school?",
+          "excerpt": "Contact the professors now! There's no reason to wait. You can just tell them you are interested in having them write letters for you, if they are willing; they can at least start thinking about what to write. Then as soon as you have decided which schools to "
+        },
+        {
+          "pair_id": "ASE_83216_83223",
+          "title": "Should I retake my A minus class in my last semester?",
+          "excerpt": "First, your grad programs won't see the grade until after you're accepted, so it won't help your admission. Second, you'd be giving up an opportunity to take something new."
+        },
+        {
+          "pair_id": "ASE_10452_10456",
+          "title": "Prolonging undergraduate school to do research",
+          "excerpt": "No. Nobody cares how long you took to graduate. There is no advantage to graduating early, and there is no disadvantage to graduating late. It is extremely common for students to take more than four years to get an undergraduate degree, especially if they chan"
+        }
+      ],
+      "member_ids": [
+        "ASE_1531_1538",
+        "ASE_4763_4766",
+        "ASE_10452_10456",
+        "ASE_11822_11962",
+        "ASE_13179_13649",
+        "ASE_29094_29101",
+        "ASE_29433_29450",
+        "ASE_51823_51825",
+        "ASE_83216_83223",
+        "ASE_95493_95496",
+        "ASE_175844_175856"
+      ],
+      "profile_name": "权衡准备投入和材料优先级"
+    },
+    {
+      "cluster": 3,
+      "count": 13,
+      "representatives": [
+        {
+          "pair_id": "ASE_74732_74735",
+          "title": "What are the financial offer or opportunities for international PhD students in US and UK?",
+          "excerpt": "In the US, financial aid from the US government under Title IV of the Higher Education Act (student loans, Pell grants, and work study) is available only to US citizens and permanent residents (and a small number of other categories of people who have some per"
+        },
+        {
+          "pair_id": "ASE_185823_186159",
+          "title": "Financial Support for Master's Programs in Pure Math",
+          "excerpt": "Unfortunately, the answer here is sometimes yes, sometimes no, and that you have to read the fine print at each individual place. Masters programs in particular are a grab-bag of different kinds of programs. This is very crude, but basically they tend to fall "
+        },
+        {
+          "pair_id": "ASE_64653_64654",
+          "title": "Online master's degree in CS at the Georgia Institute of Technology",
+          "excerpt": "In my opinion, Georgia Tech's Online Master of Computer Science will not help you get a computer science PhD in the US. Not because it's online, but because it's a professional master's program. There are two types of master's degrees in computer science in th"
+        },
+        {
+          "pair_id": "ASE_102125_102165",
+          "title": "Do all accepted students in top-tier engineering programs get invited to interview before getting admitted?",
+          "excerpt": "Not all graduate programs in the US have (official) interviews at all. In particular, except for Caltech, I'm not aware of any US computer science graduate programs that regularly interviews applicants before making admissions decisions. There are a couple of "
+        }
+      ],
+      "member_ids": [
+        "ASE_10522_10534",
+        "ASE_29824_29857",
+        "ASE_46408_46412",
+        "ASE_64653_64654",
+        "ASE_66985_66989",
+        "ASE_74732_74735",
+        "ASE_99117_99118",
+        "ASE_102125_102165",
+        "ASE_104279_104316",
+        "ASE_121166_121176",
+        "ASE_141864_141865",
+        "ASE_185823_186159",
+        "ASE_189150_189152"
+      ],
+      "profile_name": "核对项目类型与资助条件"
+    },
+    {
+      "cluster": 4,
+      "count": 18,
+      "representatives": [
+        {
+          "pair_id": "ASE_42811_42813",
+          "title": "Using my university email address as correspondence address to apply for PhD positions in the same university",
+          "excerpt": "I don't see any possible problem with using your current university email address in your application. The university issued you this address with the expectation that you would use it to communicate with people inside and outside the university. I can't imagi"
+        },
+        {
+          "pair_id": "ASE_178888_178909",
+          "title": "Do I need to explain the change of my application to my reference letter writer?",
+          "excerpt": "The major component of work for the recommender is generating the recommendation letter, not in going to each school's site to submit, so I don't believe your letter writers will have put major time into a school you opt not to apply to that they wouldn't have"
+        },
+        {
+          "pair_id": "ASE_47281_47297",
+          "title": "What if my professor writes me a negative LOR, in order to keep me working with him?",
+          "excerpt": "Writing bad letters of recommendation because of personal disappointment about a student leaving is so disproportionately unethical that I cannot believe that it happens with any significant frequency. It is not what I would be worried about. In the end, most "
+        },
+        {
+          "pair_id": "ASE_189134_189142",
+          "title": "Will it give a negative impression if a professor mentions that he declined a gift card from me in his reference letter?",
+          "excerpt": "Do not use this reference letter. Depending on the exact information included and the phrasing used, there are two potential interpretations the reader could be left with. Scenario A is that the reader gets the impression that you genuinely and purposefully tr"
+        }
+      ],
+      "member_ids": [
+        "ASE_2640_2652",
+        "ASE_13272_13273",
+        "ASE_28854_28855",
+        "ASE_32027_32031",
+        "ASE_42811_42813",
+        "ASE_47281_47297",
+        "ASE_51798_51820",
+        "ASE_81391_81393",
+        "ASE_101961_101967",
+        "ASE_165819_165821",
+        "ASE_167220_167242",
+        "ASE_175619_175667",
+        "ASE_177215_177274",
+        "ASE_178888_178909",
+        "ASE_188233_188287",
+        "ASE_189128_189130",
+        "ASE_189134_189142",
+        "ASE_225406_225407"
+      ],
+      "profile_name": "指导联系导师与协调推荐人"
+    },
+    {
+      "cluster": 5,
+      "count": 18,
+      "representatives": [
+        {
+          "pair_id": "ASE_1131_1132",
+          "title": "Is it possible to become a professor in a field where you don't have a PhD degree?",
+          "excerpt": "Yes, it is possible to cross over between different fields following the PhD-level studies. However, in general, this tends to be more applicable to \"interdisciplinary\" fields that can fall into multiple disciplines. For instance, the engineering department I "
+        },
+        {
+          "pair_id": "ASE_156164_156165",
+          "title": "Is it possible (practically, in real life) to pursue two very distinct research interests (e.g. in AI and theoretical physics)?",
+          "excerpt": "It is possible (even “practically, in real life”) to do all sorts of things that are very difficult to do, like: publish five bestselling novels; climb the highest mountain in every continent; win a gold medal in the Olympics; become a successful movie actor; "
+        },
+        {
+          "pair_id": "ASE_28110_28112",
+          "title": "Is it possible to restart a PhD due to issues with supervisor (and should I do it)?",
+          "excerpt": "Switching from one thesis supervisor to another is hardly a \"rebellion\". In fact it's a fairly common thing: in my own PhD program it seems to happen roughly 5-10% of the time. (In institutions with a higher rate of faculty turnover, it is probably more common"
+        },
+        {
+          "pair_id": "ASE_28045_28050",
+          "title": "Finding a field of interest for my PhD",
+          "excerpt": "Yes, I think so. PhD programs are for people who are so passionate about an academic subject that they are willing to endure the certainty of a long, hard period of apprenticeship and training for the possibility of a secure, moderately well-paid lifelong care"
+        }
+      ],
+      "member_ids": [
+        "ASE_177_230",
+        "ASE_1131_1132",
+        "ASE_3198_3201",
+        "ASE_8629_8635",
+        "ASE_12558_12576",
+        "ASE_14502_14515",
+        "ASE_23759_23760",
+        "ASE_23935_23941",
+        "ASE_28045_28050",
+        "ASE_28110_28112",
+        "ASE_69627_69655",
+        "ASE_87527_87529",
+        "ASE_95803_95808",
+        "ASE_110723_110740",
+        "ASE_116421_116473",
+        "ASE_131686_131690",
+        "ASE_135218_135222",
+        "ASE_156164_156165"
+      ],
+      "profile_name": "比较读博路径并解释导师匹配"
+    },
+    {
+      "cluster": 6,
+      "count": 10,
+      "representatives": [
+        {
+          "pair_id": "ASE_134939_134995",
+          "title": "How do US grad schools interpret international GPAs?",
+          "excerpt": "Exactly the same way we interpret domestic GPAs! We rely on our previous experience with applicants from your institution and our (Google-enhanced) knowledge of the content and rigor of your degree program. After all, there's no universal interpretation of gra"
+        },
+        {
+          "pair_id": "ASE_101901_101913",
+          "title": "My applications for PhD in Neuroscience got rejected? How to be an extraordinary candidate for PhD?",
+          "excerpt": "You're being rejected because you're applying to top universities where the other candidates are better. You're getting beat out on both GPA and GRE. All but two of the schools you listed are R1 universities . These are the top universities in the country and "
+        },
+        {
+          "pair_id": "ASE_133352_133369",
+          "title": "Top CS PhD programs, do I stand a chance?",
+          "excerpt": "Let me offer some concrete data to support Buffy's answer, as a faculty member at one of the departments you mention (although I don't work in AI). Short version: Your profile is definitely strong enough to be considered at Illinois, but your chances are low, "
+        },
+        {
+          "pair_id": "ASE_15784_64982",
+          "title": "Do all universities have a minimum required GPA for graduate school application?",
+          "excerpt": "Requirements are not set in stone, but meant to filter out weak candidates and create a sense of selectivity. I remember a recent case where we accepted a PhD student who seemed strong, though for various reasons had a low GPA, which was below the threshold se"
+        }
+      ],
+      "member_ids": [
+        "ASE_15784_64982",
+        "ASE_26813_26815",
+        "ASE_30545_30554",
+        "ASE_86732_86806",
+        "ASE_87570_87575",
+        "ASE_101901_101913",
+        "ASE_133352_133369",
+        "ASE_134939_134995",
+        "ASE_153651_153658",
+        "ASE_175133_175173"
+      ],
+      "profile_name": "解读成绩与招生筛选"
+    }
+  ]
+}

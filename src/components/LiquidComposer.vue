@@ -118,7 +118,7 @@ onUnmounted(() => window.clearTimeout(typingTimer))
 
 <template>
   <form
-    class="ppc-obsidian-card"
+    class="ppc-obsidian-card liquid-glass"
     :class="{ 'is-nudge': nudge }"
     :style="{ '--mx': sheenPos.x, '--my': sheenPos.y }"
     @pointermove="handlePointerMove"

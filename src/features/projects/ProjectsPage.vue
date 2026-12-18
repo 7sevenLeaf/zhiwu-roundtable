@@ -346,7 +346,7 @@ onMounted(() => {
       <li
         v-for="item in filteredProjects"
         :key="projectKey(item.project)"
-        class="project-card"
+        class="project-card liquid-glass"
         :class="{
           'is-flowing': item.meta.isFlowing,
           'is-completed': item.cardStatus === 'completed',

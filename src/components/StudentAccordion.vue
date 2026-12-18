@@ -99,7 +99,7 @@ onUnmounted(() => {
           @click="togglePersona(persona)"
         >
           <img
-            :src="studentPersonaAvatar(persona.id)"
+            :src="studentPersonaAvatar(personas.findIndex(item => item.id === persona.id))"
             alt=""
             class="student-portrait"
             draggable="false"

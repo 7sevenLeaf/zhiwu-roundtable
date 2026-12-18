@@ -13,6 +13,7 @@ import {
   finishCinematicFlyIn,
   type CharacterAction,
   type CharacterEmotion,
+  stageState,
   type StageCameraMode,
   type StageSpeechBubble,
 } from '../services/stageState'
@@ -1444,6 +1445,7 @@ onMounted(async () => {
     webglFallback.value = true
     introSettled.value = true
     flyInActive.value = false
+    stageState.ready = true
     finishCinematicFlyIn()
     return
   }
@@ -1457,6 +1459,7 @@ onMounted(async () => {
     webglFallback.value = true
     introSettled.value = true
     flyInActive.value = false
+    stageState.ready = true
     finishCinematicFlyIn()
     return
   }
@@ -1565,6 +1568,8 @@ onMounted(async () => {
       modelLoadError.value = true
       console.error('统一白色人物模型加载失败', error)
     }
+  } finally {
+    if (!disposed) stageState.ready = true
   }
 })
 
@@ -1622,6 +1627,7 @@ watch(() => props.flyInToken, (val, prev) => {
 
 onUnmounted(() => {
   disposed = true
+  stageState.ready = false
   cancelAnimationFrame(frameId)
   resizeObserver?.disconnect()
   if (controls) {

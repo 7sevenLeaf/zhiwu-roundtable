@@ -54,6 +54,7 @@ let handlers: StageHandlers = {}
 
 export const stageState = reactive({
   visible: true,
+  ready: false,
   sceneKey: 'setup',
   cameraMode: 'student-third-person' as StageCameraMode,
   roles: defaultLocalCatalog.roles.slice(0, 1) as RoleSnapshot[],

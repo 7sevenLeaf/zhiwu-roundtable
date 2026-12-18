@@ -232,7 +232,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section ref="stripEl" class="teacher-circular-overlay sp-teacher-strip" aria-label="智能推荐导师列表">
+  <section ref="stripEl" class="teacher-circular-overlay liquid-glass-sheet sp-teacher-strip" aria-label="智能推荐导师列表">
     <div class="teacher-filter-row">
       <div class="teacher-search-box liquid-glass-pill">
         <AppIcon :icon="Search" />

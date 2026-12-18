@@ -208,7 +208,8 @@ test('Live 7 大联调契约：深度/思考摘要/highlightSpans/暂停追问�
   }
   assert.ok(setupSrc.includes('listLiveModels') && setupSrc.includes('matchLivePersonas') && setupSrc.includes('recommendLiveTeachers') && setupSrc.includes('recommendLiveQuestions'))
   assert.ok(interviewSrc.includes('handleLivePause') && interviewSrc.includes('handleLiveResume') && interviewSrc.includes('highlightSpans'))
-  assert.ok(!mainSrc.includes('mountPhonePreview'), '桌面入口不得套死 390px 手机预览框')
+  assert.match(mainSrc, /get\('view'\) === 'desktop'/, '桌面模式应有独立入口')
+  assert.match(mainSrc, /!projection && innerWidth > 480/, '桌面模式不得套用手机预览框')
 
   // Regression guards for #50 E2E findings:
   // 1) EvidenceDialog must teleport to body & sit above topbar (z-index >= 2000)

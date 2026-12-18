@@ -20,7 +20,7 @@ npm run dev
 
 首次生成会准备 Qwen2.5-0.5B-Instruct，一键启动默认通过 `https://hf-mirror.com` 下载；可设置 `HF_ENDPOINT=https://huggingface.co` 改用官方源。E5 检索模型可用时自动启用，不可用时使用本地字符向量退化。模型下载期间可正常打开页面，访谈会在后台逐轮生成。完全离线且已有模型缓存时，可设置 `ROUNDTABLE_LOCAL_FILES_ONLY=true`。
 
-首页选择「打开离线演示」，可播放固定四轮案例。新建圆桌则进入真实后端流程：一位学生与 1–5 位教师可个性配置，主智能体逐轮调度，Supervisor 校验教师发言，前端轮询版本化快照，完成后可筛选建议、查看证据并导出 JSON。服务进程重启后，已确认话轮保留在 `backend/artifacts/frontend/sessions.json`，失败场次可继续。
+首页可体验精选演示，也可新建一位学生与 1–5 位教师的实时圆桌。实时访谈支持多位导师在同一讨论轮回应，前端读取版本化快照，结束后可查看证据并导出 JSON。本机默认保存到 `backend/artifacts/frontend/sessions.json`，服务器模式使用独立的 SQLite 数据库。
 
 服务运行期间可另开终端执行 `python scripts/smoke_real.py`，不使用模型替身，自动验收创建、真实逐轮生成、结果、证据与导出。
 
@@ -35,7 +35,7 @@ npm run build
 
 生产或原生 App 联调时，在项目根目录的 `.env.local` 内设置 `VITE_API_BASE_URL`，值为团队服务的固定 HTTPS 地址，路径以 `/api/v1` 结尾。重新构建并同步原生平台后生效。开发模式的一键启动脚本会自动使用 `http://127.0.0.1:8000/api/v1`；生产构建仍只接受 HTTPS。浏览器预览需服务端允许本地预览源跨域访问，凭据和待确认请求仅留在内存。原生 App 可在重启后恢复本机保存的最近一次提交或场次。
 
-接口及结果结构见 [TechStack.md](TechStack.md)。`backend/src/collab_mas/frontend_api.py` 已实现同一契约，并保留后端原有 `/quiz`、`/chat/stream` 与独立圆桌演示接口。当前目录结构如下：
+圆桌实时服务和实验室部署统一使用 `collab_mas.frontend_api:create_app`。实验室服务可通过 `/api/v1/server/info` 查看服务状态，接入配置见 [后端环境变量示例](backend/.env.example)。当前圆桌接口目录结构如下：
 
 - `presets` 是预设数组，每项包含 `id`、`title`、`config` 和按学生、教师顺序排列的 `roleIds`。
 - `roles` 是角色候选数组，字段按 `RoleSnapshot` 传输；一场支持一位学生和 1–5 位不同教师。

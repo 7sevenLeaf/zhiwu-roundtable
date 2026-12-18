@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { reducedMotion } from '../services/motion'
+import { stageState } from '../services/stageState'
 import { onUnmounted, ref, watch } from 'vue'
 import gsap from 'gsap'
 import { ArrowRight, Moon, Sun } from 'reicon-vue'
@@ -188,7 +190,7 @@ function handleEnterClick() {
     morphRaf = 0
   }
   masterTl?.kill()
-  if (showcaseRef.value) {
+  if (showcaseRef.value && !reducedMotion.matches) {
     gsap.to(showcaseRef.value.querySelector('.intro-showcase-visual'), {
       scale: 1.26,
       y: -14,
@@ -211,6 +213,7 @@ watch(showcaseRef, (el) => {
   if (!el) return
   showStaticText(activeIndex.value)
   gsapCtx?.revert()
+  if (reducedMotion.matches) return
   gsapCtx = gsap.context(() => {
     playClipLoop(activeIndex.value)
   }, el)
@@ -346,7 +349,7 @@ onUnmounted(() => {
 
         <!-- Bottom CTA -->
         <div class="intro-showcase-foot">
-          <button type="button" class="intro-enter-btn liquid-glass-pill" @click="handleEnterClick">
+          <button type="button" :disabled="!stageState.ready" class="intro-enter-btn liquid-glass-pill" @click="handleEnterClick">
             <span>进入圆桌</span>
             <AppIcon :icon="ArrowRight" />
           </button>
