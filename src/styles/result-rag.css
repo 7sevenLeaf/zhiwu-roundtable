@@ -378,14 +378,23 @@ dialog.evidence-dialog.rag-dialog::backdrop {
   min-width: 0;
 }
 
-/* Flat Horizontal Teacher Filter Row */
+/* Flat Horizontal Teacher Filter Row + Expand Toggle */
+.res-rec-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
 .res-teacher-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   overflow-x: auto;
   scrollbar-width: none;
   padding: 0 2px;
+  min-width: 0;
 }
 
 .res-teacher-bar::-webkit-scrollbar {
@@ -410,12 +419,193 @@ dialog.evidence-dialog.rag-dialog::backdrop {
   font-weight: 700;
 }
 
-/* Flat Single-Layer Recommendation Cards */
+.res-expand-toggle,
+.res-deck-expand-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.res-expand-toggle:hover,
+.res-deck-expand-link:hover {
+  opacity: 0.78;
+}
+
+.res-expand-toggle .reicon-frame {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.res-expand-toggle.is-expanded .reicon-frame {
+  transform: rotate(180deg);
+}
+
+/* Circular Stacked Testimonials Deck (Left: 3D Avatar Cards, Right: Active Info) */
+.res-deck-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 16px 16px;
+  border-radius: 26px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.res-deck-grid {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .res-deck-grid {
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+.res-deck-visual {
+  position: relative;
+  width: 100%;
+  height: 152px;
+  margin-top: 12px;
+  perspective: 900px;
+}
+
+@media (min-width: 640px) {
+  .res-deck-visual {
+    height: 224px;
+    margin-top: 16px;
+  }
+}
+
+.res-deck-card {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: transform 0.72s cubic-bezier(0.4, 2, 0.3, 1), opacity 0.42s ease;
+}
+
+.res-deck-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.res-deck-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 36px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.res-deck-info {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.res-deck-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.res-deck-stance {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.res-deck-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.res-deck-arrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.res-deck-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #141414;
+  color: #f1f1f7;
+  cursor: pointer;
+  transition: background-color 220ms ease, transform 180ms ease;
+}
+
+.res-deck-arrow:hover {
+  background: var(--accent);
+  transform: scale(1.05);
+}
+
+:root[data-theme='dark'] .res-deck-arrow {
+  background: var(--accent);
+  color: #0b1322;
+}
+
+:root[data-theme='dark'] .res-deck-arrow:hover {
+  background: #eef3fb;
+}
+
+.res-deck-counter {
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat Single-Layer Recommendation Cards (Expanded Vertical List) */
 .res-card-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  perspective: 900px;
 }
 
 .rec-editorial-card {

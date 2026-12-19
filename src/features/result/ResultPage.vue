@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { vPress, vReveal } from '../../services/motion'
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { reducedMotion, vPress } from '../../services/motion'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import gsap from 'gsap'
 import {
+  AngleDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Check,
   DocumentDownload,
@@ -69,6 +72,12 @@ const exportMessage = ref('')
 const activeTab = ref<ResultTab>('recs')
 const activeTeacher = ref<'all' | string>('all')
 const checkedQuestions = ref<Record<string, boolean>>({})
+const isRecsExpanded = ref(false)
+const isAnimatingExpand = ref(false)
+const deckIndex = ref(0)
+const deckStageRef = ref<HTMLElement | null>(null)
+const deckInfoRef = ref<HTMLElement | null>(null)
+const cardStackRef = ref<HTMLElement | null>(null)
 
 const snapshot = computed(() => {
   if (replay.value) return replay.value.snapshots[replay.value.snapshots.length - 1] ?? replayFrame(replay.value)
@@ -241,6 +250,178 @@ const filteredRecommendations = computed(() =>
   ),
 )
 
+const activeDeckRec = computed(() => {
+  const list = filteredRecommendations.value
+  if (!list.length) return undefined
+  return list[Math.min(deckIndex.value, list.length - 1)]
+})
+
+watch([filteredRecommendations, activeTeacher], () => {
+  deckIndex.value = 0
+})
+
+function animateDeckInfo() {
+  if (reducedMotion?.matches || !deckInfoRef.value) return
+  gsap.killTweensOf(deckInfoRef.value)
+  gsap.fromTo(
+    deckInfoRef.value,
+    { opacity: 0, y: 12, filter: 'blur(4px)' },
+    {
+      opacity: 1,
+      y: 0,
+      filter: 'blur(0px)',
+      duration: 0.34,
+      ease: 'power3.out',
+      clearProps: 'transform,opacity,filter',
+    },
+  )
+}
+
+function goDeck(nextIdx: number) {
+  const len = filteredRecommendations.value.length
+  if (len <= 1) return
+  deckIndex.value = ((nextIdx % len) + len) % len
+  void nextTick(animateDeckInfo)
+}
+
+function prevDeck() {
+  goDeck(deckIndex.value - 1)
+}
+
+function nextDeck() {
+  goDeck(deckIndex.value + 1)
+}
+
+function deckCardStyle(index: number): Record<string, string | number> {
+  const len = filteredRecommendations.value.length
+  if (len <= 1 || index === deckIndex.value) {
+    return {
+      zIndex: 3,
+      opacity: 1,
+      pointerEvents: 'auto',
+      transform: 'translateX(0px) translateY(0px) scale(1) rotateY(0deg)',
+    }
+  }
+  const prevIdx = (deckIndex.value - 1 + len) % len
+  const nextIdx = (deckIndex.value + 1) % len
+  const gapX = typeof window !== 'undefined' && window.innerWidth >= 640 ? 28 : 16
+  const liftY = Math.round(gapX * 0.65)
+  if (index === prevIdx) {
+    return {
+      zIndex: 2,
+      opacity: 0.92,
+      pointerEvents: 'auto',
+      transform: `translateX(-${gapX}px) translateY(-${liftY}px) scale(0.85) rotateY(15deg)`,
+    }
+  }
+  if (index === nextIdx) {
+    return {
+      zIndex: 2,
+      opacity: 0.92,
+      pointerEvents: 'auto',
+      transform: `translateX(${gapX}px) translateY(-${liftY}px) scale(0.85) rotateY(-15deg)`,
+    }
+  }
+  return {
+    zIndex: 1,
+    opacity: 0,
+    pointerEvents: 'none',
+    transform: 'translateX(0px) translateY(0px) scale(0.78) rotateY(0deg)',
+  }
+}
+
+async function toggleRecsExpanded() {
+  if (isAnimatingExpand.value) return
+  const wantExpand = !isRecsExpanded.value
+
+  if (reducedMotion?.matches) {
+    isRecsExpanded.value = wantExpand
+    return
+  }
+
+  isAnimatingExpand.value = true
+  try {
+    if (wantExpand) {
+      if (deckStageRef.value) {
+        await new Promise<void>((resolve) => {
+          gsap.to(deckStageRef.value, {
+            opacity: 0,
+            scale: 0.95,
+            y: -10,
+            duration: 0.18,
+            ease: 'power2.in',
+            onComplete: resolve,
+          })
+        })
+      }
+      isRecsExpanded.value = true
+      await nextTick()
+      const cards = cardStackRef.value?.querySelectorAll('.rec-editorial-card')
+      if (cards?.length) {
+        gsap.fromTo(
+          cards,
+          { opacity: 0, y: -34, scale: 0.9, rotateX: -7, transformOrigin: '50% 0%' },
+          {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            rotateX: 0,
+            duration: 0.54,
+            stagger: 0.06,
+            ease: 'back.out(1.38)',
+            clearProps: 'transform,opacity',
+          },
+        )
+      }
+    } else {
+      const cards = cardStackRef.value?.querySelectorAll('.rec-editorial-card')
+      if (cards?.length) {
+        await new Promise<void>((resolve) => {
+          gsap.to(cards, {
+            opacity: 0,
+            y: -26,
+            scale: 0.92,
+            duration: 0.26,
+            stagger: { each: 0.036, from: 'end' },
+            ease: 'power3.in',
+            onComplete: resolve,
+          })
+        })
+      }
+      isRecsExpanded.value = false
+      await nextTick()
+      if (deckStageRef.value) {
+        gsap.fromTo(
+          deckStageRef.value,
+          { opacity: 0, scale: 0.93, y: 14 },
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.44,
+            ease: 'back.out(1.4)',
+            clearProps: 'transform,opacity',
+          },
+        )
+      }
+    }
+  } finally {
+    isAnimatingExpand.value = false
+  }
+}
+
+function onDeckKeydown(e: KeyboardEvent) {
+  if (activeTab.value !== 'recs' || isRecsExpanded.value) return
+  const tag = (e.target as HTMLElement | null)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (e.key === 'ArrowLeft') prevDeck()
+  else if (e.key === 'ArrowRight') nextDeck()
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onDeckKeydown)
+})
+
 const evidenceLibrary = computed(() => {
   const map = new Map<string, Evidence>()
   for (const item of result.value?.evidenceIndex ?? []) map.set(item.id, item)
@@ -281,6 +462,8 @@ watch(
   () => {
     activeTab.value = 'recs'
     activeTeacher.value = 'all'
+    isRecsExpanded.value = false
+    deckIndex.value = 0
     orchestratorTrace.value = null
     exportMessage.value = ''
     checkedQuestions.value = {}
@@ -296,6 +479,7 @@ watch(
 onUnmounted(() => {
   disposed = true
   readGeneration++
+  window.removeEventListener('keydown', onDeckKeydown)
   stopSpeech()
 })
 
@@ -557,110 +741,254 @@ function printReport() {
           </button>
         </nav>
 
-        <!-- TAB 1: Flat Recommendation Cards -->
+        <!-- TAB 1: Stacked 3D Deck (default) + GSAP Silky Vertical Expand -->
         <div v-if="activeTab === 'recs'" class="res-tab-pane">
-          <div v-if="teachers.length > 1" class="res-teacher-bar" role="group" aria-label="按导师筛选">
+          <div class="res-rec-toolbar">
+            <div v-if="teachers.length > 1" class="res-teacher-bar" role="group" aria-label="按导师筛选">
+              <button
+                type="button"
+                v-press
+                class="res-teacher-tab"
+                :class="{ 'is-active': activeTeacher === 'all' }"
+                :aria-pressed="activeTeacher === 'all'"
+                @click="activeTeacher = 'all'"
+              >
+                全部
+              </button>
+              <button
+                v-for="teacher in teachers"
+                :key="teacher.role.id"
+                type="button"
+                v-press
+                class="res-teacher-tab"
+                :class="{ 'is-active': activeTeacher === teacher.role.id }"
+                :aria-pressed="activeTeacher === teacher.role.id"
+                @click="activeTeacher = teacher.role.id"
+              >
+                {{ teacher.shortName }}
+              </button>
+            </div>
+
             <button
+              v-if="filteredRecommendations.length > 1"
               type="button"
-              v-press
-              class="res-teacher-tab"
-              :class="{ 'is-active': activeTeacher === 'all' }"
-              :aria-pressed="activeTeacher === 'all'"
-              @click="activeTeacher = 'all'"
+              class="res-expand-toggle"
+              :class="{ 'is-expanded': isRecsExpanded }"
+              :disabled="isAnimatingExpand"
+              :aria-expanded="isRecsExpanded"
+              @click="toggleRecsExpanded"
             >
-              全部
-            </button>
-            <button
-              v-for="teacher in teachers"
-              :key="teacher.role.id"
-              type="button"
-              v-press
-              class="res-teacher-tab"
-              :class="{ 'is-active': activeTeacher === teacher.role.id }"
-              :aria-pressed="activeTeacher === teacher.role.id"
-              @click="activeTeacher = teacher.role.id"
-            >
-              {{ teacher.shortName }}
+              <span>{{ isRecsExpanded ? '收起堆叠' : '展开全部' }}</span>
+              <AppIcon :icon="AngleDown" />
             </button>
           </div>
 
-          <div v-if="filteredRecommendations.length" v-reveal="activeTeacher" class="res-card-stack">
-            <article
-              v-for="rec in filteredRecommendations"
-              :key="rec.item.id"
-              class="rec-editorial-card liquid-glass"
-            >
-              <header class="res-rec-head">
-                <div v-if="rec.teacher" class="res-rec-author">
-                  <img
-                    v-if="avatarImage(rec.teacher.role)"
-                    :src="avatarImage(rec.teacher.role)"
-                    :alt="rec.teacher.role.name"
-                    class="avatar-img avatar-xs"
-                  />
-                  <span v-else class="avatar-circle avatar-xs" :class="rec.teacher.avatarClass" aria-hidden="true">
-                    {{ rec.teacher.shortName.slice(0, 1) }}
-                  </span>
-                  <strong class="res-rec-name">{{ rec.teacher.shortName }}</strong>
-                </div>
-
-                <div class="res-rec-tools">
+          <template v-if="filteredRecommendations.length">
+            <!-- DEFAULT: Circular Stacked Deck (Left: 3D Avatar Stack, Right: Active Info) -->
+            <div v-if="!isRecsExpanded && activeDeckRec" ref="deckStageRef" class="res-deck-stage liquid-glass">
+              <div class="res-deck-grid">
+                <div class="res-deck-visual" aria-label="导师头像卡片堆叠">
                   <button
-                    v-if="ttsState.supported"
+                    v-for="(rec, idx) in filteredRecommendations"
+                    :key="rec.item.id"
                     type="button"
-                    class="res-icon-action"
-                    :class="{ 'is-active': ttsState.speakingKey === `rec:${rec.item.id}` }"
-                    :aria-label="ttsState.speakingKey === `rec:${rec.item.id}` ? '停止朗读' : '朗读建议'"
-                    @click="speakRecommendation(rec)"
+                    class="res-deck-card"
+                    :style="deckCardStyle(idx)"
+                    :aria-label="`切换至${rec.teacher?.shortName ?? '导师'}建议`"
+                    @click="goDeck(idx)"
                   >
-                    <AppIcon :icon="ttsState.speakingKey === `rec:${rec.item.id}` ? Stop : VolumeUp" />
+                    <img
+                      v-if="rec.teacher && avatarImage(rec.teacher.role)"
+                      :src="avatarImage(rec.teacher.role)"
+                      :alt="rec.teacher.role.name"
+                      class="res-deck-photo"
+                    />
+                    <span
+                      v-else
+                      class="res-deck-fallback"
+                      :class="rec.teacher?.avatarClass || 'avatar-teacher-a'"
+                    >
+                      {{ (rec.teacher?.shortName || '导').slice(0, 1) }}
+                    </span>
                   </button>
-                  <RouterLink
-                    v-if="rec.roundNum !== undefined"
-                    class="res-jump-link"
-                    :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${rec.item.turnId}` }"
-                  >
-                    <span>#{{ rec.roundNum }}</span>
-                    <AppIcon :icon="ArrowUpRight" />
-                  </RouterLink>
                 </div>
-              </header>
 
-              <template v-for="(part, index) in rec.parts" :key="index">
-                <h3 v-if="index === 0" class="res-rec-title">
-                  <HighlightText
-                    :text="part.text"
-                    :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+                <div ref="deckInfoRef" class="res-deck-info">
+                  <header class="res-rec-head">
+                    <div v-if="activeDeckRec.teacher" class="res-rec-author">
+                      <strong class="res-deck-name">{{ activeDeckRec.teacher.shortName }}</strong>
+                    </div>
+
+                    <div class="res-rec-tools">
+                      <button
+                        v-if="ttsState.supported"
+                        type="button"
+                        class="res-icon-action"
+                        :class="{ 'is-active': ttsState.speakingKey === `rec:${activeDeckRec.item.id}` }"
+                        :aria-label="ttsState.speakingKey === `rec:${activeDeckRec.item.id}` ? '停止朗读' : '朗读建议'"
+                        @click="speakRecommendation(activeDeckRec)"
+                      >
+                        <AppIcon :icon="ttsState.speakingKey === `rec:${activeDeckRec.item.id}` ? Stop : VolumeUp" />
+                      </button>
+                      <RouterLink
+                        v-if="activeDeckRec.roundNum !== undefined"
+                        class="res-jump-link"
+                        :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${activeDeckRec.item.turnId}` }"
+                      >
+                        <span>#{{ activeDeckRec.roundNum }}</span>
+                        <AppIcon :icon="ArrowUpRight" />
+                      </RouterLink>
+                    </div>
+                  </header>
+
+                  <template v-for="(part, index) in activeDeckRec.parts" :key="index">
+                    <h3 v-if="index === 0" class="res-rec-title">
+                      <HighlightText
+                        :text="part.text"
+                        :highlights="activeDeckRec.item.highlightSpans?.length ? activeDeckRec.item.highlightSpans : activeDeckRec.item.highlights"
+                      />
+                    </h3>
+                    <p v-else class="res-rec-body">
+                      <HighlightText
+                        :text="part.text"
+                        :highlights="activeDeckRec.item.highlightSpans?.length ? activeDeckRec.item.highlightSpans : activeDeckRec.item.highlights"
+                      />
+                    </p>
+                  </template>
+
+                  <p v-if="activeDeckRec.item.conditions.length" class="res-rec-detail is-blue">
+                    <span class="res-rec-k">条件</span>
+                    <span><HighlightText :text="activeDeckRec.item.conditions.join(' · ')" /></span>
+                  </p>
+
+                  <p v-if="activeDeckRec.item.pendingChecks.length" class="res-rec-detail is-orange">
+                    <span class="res-rec-k">待核</span>
+                    <span>{{ activeDeckRec.item.pendingChecks.join('；') }}</span>
+                  </p>
+
+                  <EvidenceLinks
+                    v-if="activeDeckRec.item.evidenceIds.length"
+                    :ids="activeDeckRec.item.evidenceIds"
+                    :evidence="evidencePool"
+                    :remote="mode === 'live'"
+                    compact
+                    @open="(ev, evt) => openEvidence(ev, evt, activeDeckRec?.contextNote)"
                   />
-                </h3>
-                <p v-else class="res-rec-body">
-                  <HighlightText
-                    :text="part.text"
-                    :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
-                  />
+                </div>
+              </div>
+
+              <div v-if="filteredRecommendations.length > 1" class="res-deck-footer">
+                <div class="res-deck-arrows">
+                  <button
+                    type="button"
+                    class="res-deck-arrow"
+                    aria-label="上一位导师建议"
+                    @click="prevDeck"
+                  >
+                    <AppIcon :icon="ArrowLeft" />
+                  </button>
+                  <button
+                    type="button"
+                    class="res-deck-arrow"
+                    aria-label="下一位导师建议"
+                    @click="nextDeck"
+                  >
+                    <AppIcon :icon="ArrowRight" />
+                  </button>
+                  <span class="res-deck-counter">{{ deckIndex + 1 }} / {{ filteredRecommendations.length }}</span>
+                </div>
+
+                <button
+                  type="button"
+                  class="res-deck-expand-link"
+                  :disabled="isAnimatingExpand"
+                  @click="toggleRecsExpanded"
+                >
+                  <span>竖列展开</span>
+                  <AppIcon :icon="AngleDown" />
+                </button>
+              </div>
+            </div>
+
+            <!-- EXPANDED: Vertical Flat Card List (GSAP Spring Cascade) -->
+            <div v-else ref="cardStackRef" class="res-card-stack">
+              <article
+                v-for="rec in filteredRecommendations"
+                :key="rec.item.id"
+                class="rec-editorial-card liquid-glass"
+              >
+                <header class="res-rec-head">
+                  <div v-if="rec.teacher" class="res-rec-author">
+                    <img
+                      v-if="avatarImage(rec.teacher.role)"
+                      :src="avatarImage(rec.teacher.role)"
+                      :alt="rec.teacher.role.name"
+                      class="avatar-img avatar-xs"
+                    />
+                    <span v-else class="avatar-circle avatar-xs" :class="rec.teacher.avatarClass" aria-hidden="true">
+                      {{ rec.teacher.shortName.slice(0, 1) }}
+                    </span>
+                    <strong class="res-rec-name">{{ rec.teacher.shortName }}</strong>
+                  </div>
+
+                  <div class="res-rec-tools">
+                    <button
+                      v-if="ttsState.supported"
+                      type="button"
+                      class="res-icon-action"
+                      :class="{ 'is-active': ttsState.speakingKey === `rec:${rec.item.id}` }"
+                      :aria-label="ttsState.speakingKey === `rec:${rec.item.id}` ? '停止朗读' : '朗读建议'"
+                      @click="speakRecommendation(rec)"
+                    >
+                      <AppIcon :icon="ttsState.speakingKey === `rec:${rec.item.id}` ? Stop : VolumeUp" />
+                    </button>
+                    <RouterLink
+                      v-if="rec.roundNum !== undefined"
+                      class="res-jump-link"
+                      :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${rec.item.turnId}` }"
+                    >
+                      <span>#{{ rec.roundNum }}</span>
+                      <AppIcon :icon="ArrowUpRight" />
+                    </RouterLink>
+                  </div>
+                </header>
+
+                <template v-for="(part, index) in rec.parts" :key="index">
+                  <h3 v-if="index === 0" class="res-rec-title">
+                    <HighlightText
+                      :text="part.text"
+                      :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+                    />
+                  </h3>
+                  <p v-else class="res-rec-body">
+                    <HighlightText
+                      :text="part.text"
+                      :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+                    />
+                  </p>
+                </template>
+
+                <p v-if="rec.item.conditions.length" class="res-rec-detail is-blue">
+                  <span class="res-rec-k">条件</span>
+                  <span><HighlightText :text="rec.item.conditions.join(' · ')" /></span>
                 </p>
-              </template>
 
-              <p v-if="rec.item.conditions.length" class="res-rec-detail is-blue">
-                <span class="res-rec-k">条件</span>
-                <span><HighlightText :text="rec.item.conditions.join(' · ')" /></span>
-              </p>
+                <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-orange">
+                  <span class="res-rec-k">待核</span>
+                  <span>{{ rec.item.pendingChecks.join('；') }}</span>
+                </p>
 
-              <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-orange">
-                <span class="res-rec-k">待核</span>
-                <span>{{ rec.item.pendingChecks.join('；') }}</span>
-              </p>
-
-              <EvidenceLinks
-                v-if="rec.item.evidenceIds.length"
-                :ids="rec.item.evidenceIds"
-                :evidence="evidencePool"
-                :remote="mode === 'live'"
-                compact
-                @open="(ev, evt) => openEvidence(ev, evt, rec.contextNote)"
-              />
-            </article>
-          </div>
+                <EvidenceLinks
+                  v-if="rec.item.evidenceIds.length"
+                  :ids="rec.item.evidenceIds"
+                  :evidence="evidencePool"
+                  :remote="mode === 'live'"
+                  compact
+                  @open="(ev, evt) => openEvidence(ev, evt, rec.contextNote)"
+                />
+              </article>
+            </div>
+          </template>
           <p v-else class="res-empty-note">当前筛选暂无建议</p>
         </div>
 

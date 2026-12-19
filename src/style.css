@@ -6676,8 +6676,10 @@ select:focus-visible {
   bottom: calc(100% - 4px);
   width: calc(100% - 28px);
   min-height: calc(var(--r) * 2.35);
-  transform: translate(-50%, calc(var(--r) * 1.35));
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate(-50%, 108%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
   background: #f7f3ea;
   color: #141414;
   border-radius: 10px 10px 0 0;
@@ -6712,7 +6714,9 @@ select:focus-visible {
 .stt.is-open .stt-letter {
   z-index: 4;
   transform: translate(-50%, 0);
-  transition: transform 0.88s 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  pointer-events: auto;
+  transition: transform 0.88s 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s 0.24s ease;
 }
 
 .stt-letter > * {
