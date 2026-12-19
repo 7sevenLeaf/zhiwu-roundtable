@@ -13,10 +13,8 @@ import {
   Moon,
   Refresh,
   Server,
-  ShieldCheck,
   Sparkles,
   Sun,
-  User,
   X,
 } from 'reicon-vue'
 import { isDarkTheme, toggleTheme } from '../services/theme'
@@ -404,31 +402,17 @@ watch(activeTab, (tab) => {
         aria-label="运行模式与个人档案"
         @click.self="closeServerModeDrawer"
       >
-        <section class="server-drawer-panel liquid-glass-modal">
+        <section class="server-drawer-panel liquid-glass-sheet">
           <header class="server-drawer-head">
             <div class="server-drawer-title-wrap">
-              <span class="drawer-head-icon" :class="{ 'is-server': isServerMode }">
-                <AppIcon :icon="isServerMode ? Server : Cloud" />
-              </span>
-              <div>
-                <h2 class="server-drawer-title">{{ isThinClientMode ? '在线服务与个人档案' : '运行模式与服务' }}</h2>
-                <p class="server-drawer-subtitle">
-                  {{
-                    isThinClientMode
-                      ? '云端协作模式 · 实时多导师推演与档案同步'
-                      : isServerMode
-                        ? `在线服务模式 · ${serverModeState.serverInfo?.model.modelId ? formatServerModelShort(serverModeState.serverInfo.model.modelId) : '待检测'} + 云端档案`
-                        : '本地演示模式 · 离线可用，记录保存在当前浏览器'
-                  }}
-                </p>
-              </div>
+              <AppIcon :icon="isServerMode ? Server : Cloud" />
+              <h2 class="server-drawer-title">{{ isThinClientMode ? '在线服务' : '运行与服务' }}</h2>
             </div>
-            <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <div class="server-head-actions">
               <button
                 type="button"
                 class="icon-btn"
-                :aria-label="isDarkTheme ? '切换到浅色外观' : '切换到深色外观'"
-                :title="isDarkTheme ? '切换到浅色外观' : '切换到深色外观'"
+                :aria-label="isDarkTheme ? '浅色外观' : '深色外观'"
                 @click="toggleTheme"
               >
                 <AppIcon :icon="isDarkTheme ? Sun : Moon" />
@@ -436,7 +420,7 @@ watch(activeTab, (tab) => {
               <button
                 type="button"
                 class="icon-btn"
-                aria-label="关闭设置抽屉"
+                aria-label="关闭"
                 @click="closeServerModeDrawer"
               >
                 <AppIcon :icon="X" />
@@ -453,8 +437,7 @@ watch(activeTab, (tab) => {
               :aria-selected="activeTab === 'connection'"
               @click="activeTab = 'connection'"
             >
-              <AppIcon :icon="Server" />
-              <span>运行与连接</span>
+              <span>连接</span>
             </button>
             <button
               type="button"
@@ -464,8 +447,7 @@ watch(activeTab, (tab) => {
               :aria-selected="activeTab === 'account'"
               @click="activeTab = 'account'"
             >
-              <AppIcon :icon="User" />
-              <span>{{ isServerAuthenticated ? `@${serverModeState.user?.username}` : '账号同步' }}</span>
+              <span>{{ isServerAuthenticated ? `@${serverModeState.user?.username}` : '账号' }}</span>
             </button>
             <button
               type="button"
@@ -475,8 +457,7 @@ watch(activeTab, (tab) => {
               :aria-selected="activeTab === 'profile'"
               @click="activeTab = 'profile'"
             >
-              <AppIcon :icon="ShieldCheck" />
-              <span>个人画像</span>
+              <span>画像</span>
             </button>
           </nav>
 
@@ -487,8 +468,7 @@ watch(activeTab, (tab) => {
             <!-- TAB 1: Mode & Service Status -->
             <template v-if="activeTab === 'connection'">
               <div v-if="!isThinClientMode" class="server-block">
-                <label class="server-label">选择运行方式</label>
-                <div class="mode-segmented" role="radiogroup" aria-label="选择运行方式">
+                <div class="mode-segmented" role="radiogroup" aria-label="运行方式">
                   <button
                     type="button"
                     role="radio"
@@ -497,8 +477,7 @@ watch(activeTab, (tab) => {
                     :aria-checked="!isServerMode"
                     @click="handleSwitchMode('local')"
                   >
-                    <strong>本地演示模式</strong>
-                    <span>无需联网，立即可体验完整圆桌</span>
+                    本地演示
                   </button>
                   <button
                     type="button"
@@ -508,14 +487,13 @@ watch(activeTab, (tab) => {
                     :aria-checked="isServerMode"
                     @click="handleSwitchMode('server')"
                   >
-                    <strong>连接在线服务</strong>
-                    <span>实时多导师推演与云端画像同步</span>
+                    在线服务
                   </button>
                 </div>
               </div>
 
               <div class="server-block">
-                <label class="server-label" for="server-base-url-input">后端服务地址</label>
+                <label class="server-label" for="server-base-url-input">服务地址</label>
                 <div class="server-url-row">
                   <input
                     id="server-base-url-input"
@@ -531,65 +509,56 @@ watch(activeTab, (tab) => {
                     @click="refreshServerStatus"
                   >
                     <AppIcon :icon="Refresh" />
-                    <span>{{ serverModeState.loadingInfo ? '检测中…' : '检测连接' }}</span>
+                    <span>{{ serverModeState.loadingInfo ? '检测中' : '检测' }}</span>
                   </button>
                 </div>
-                <p class="server-hint">支持本机或局域网服务地址（默认自动补全 /api/v1 路径）。</p>
               </div>
 
               <div v-if="serverModeState.serverInfo" class="server-telemetry-grid">
-                <article class="telemetry-card">
+                <div class="telemetry-row">
                   <div class="telemetry-head">
                     <AppIcon :icon="Cpu" />
-                    <span>对话推理服务</span>
+                    <span>推理模型</span>
                     <span
-                      class="status-badge"
+                      class="status-text-tag"
                       :class="serverModeState.serverInfo.model.healthy ? 'is-green' : 'is-amber'"
                     >
-                      {{ serverModeState.serverInfo.model.healthy ? '在线就绪' : '待启动' }}
+                      {{ serverModeState.serverInfo.model.healthy ? '就绪' : '待启动' }}
                     </span>
                   </div>
-                  <p class="telemetry-main">{{ serverModeState.serverInfo.model.modelId }}</p>
-                  <p class="telemetry-meta">{{ serverModeState.serverInfo.model.baseUrl }}</p>
-                  <span v-if="serverModeState.serverInfo.model.deepseekDisabled" class="mini-chip">
-                    私有本地推理 · 隐私数据不出内网
-                  </span>
-                </article>
+                  <p class="telemetry-main">{{ formatServerModelShort(serverModeState.serverInfo.model.modelId) }}</p>
+                </div>
 
-                <article class="telemetry-card">
+                <div class="telemetry-row">
                   <div class="telemetry-head">
                     <AppIcon :icon="Database" />
-                    <span>云端档案存储</span>
+                    <span>档案存储</span>
                     <span
-                      class="status-badge"
+                      class="status-text-tag"
                       :class="serverModeState.serverInfo.storage.healthy ? 'is-green' : 'is-amber'"
                     >
-                      {{ serverModeState.serverInfo.storage.healthy ? '运行正常' : '异常' }}
+                      {{ serverModeState.serverInfo.storage.healthy ? '正常' : '异常' }}
                     </span>
                   </div>
-                  <p class="telemetry-main">个人画像、多轮记录与结案报告自动隔离保存</p>
-                  <span v-if="serverConcurrency" class="mini-chip">
-                    同时支持 {{ serverConcurrency.sessionWorkers }} 场并发（进行中 {{ serverConcurrency.activeSessions }} / 排队 {{ serverConcurrency.queuedSessions }}）
-                  </span>
-                </article>
+                  <p v-if="serverConcurrency" class="telemetry-meta">
+                    并发 {{ serverConcurrency.sessionWorkers }} · 进行中 {{ serverConcurrency.activeSessions }} · 排队 {{ serverConcurrency.queuedSessions }}
+                  </p>
+                </div>
 
-                <article class="telemetry-card">
+                <div class="telemetry-row">
                   <div class="telemetry-head">
                     <AppIcon :icon="Layers" />
-                    <span>圆桌发言调度模式</span>
+                    <span>调度策略</span>
                     <button
                       type="button"
-                      class="status-badge status-toggle-btn"
+                      class="status-text-tag status-toggle-btn"
                       :class="serverModeState.serverInfo.orchestrator.enabled ? 'is-blue' : 'is-muted'"
                       :disabled="orchBusy || !serverModeState.serverInfo.orchestrator.available"
                       @click="handleSwitchOrchestrator({ enabled: !serverModeState.serverInfo.orchestrator.enabled })"
                     >
-                      {{ serverModeState.serverInfo.orchestrator.enabled ? '智能调度已开启 · 点此关闭' : '标准顺序 · 点此启用智能调度' }}
+                      {{ serverModeState.serverInfo.orchestrator.enabled ? '已开启' : '已关闭' }}
                     </button>
                   </div>
-                  <p class="telemetry-main">
-                    当前策略：{{ formatTopologyLabel(serverModeState.serverInfo.orchestrator.topology) }}
-                  </p>
                   <div v-if="serverModeState.serverInfo.orchestrator.plugins.length" class="chip-row">
                     <button
                       v-for="plug in serverModeState.serverInfo.orchestrator.plugins"
@@ -607,26 +576,20 @@ watch(activeTab, (tab) => {
                       {{ formatTopologyLabel(plug) }}
                     </button>
                   </div>
-                </article>
+                </div>
               </div>
-              <p v-else class="server-hint">
-                点击「检测连接」即可查看当前对话模型、档案存储与圆桌发言调度的实时状态。
-              </p>
             </template>
 
             <!-- TAB 2: Multi-User Account & Cloud Sync -->
             <template v-else-if="activeTab === 'account'">
-              <div v-if="isServerAuthenticated && serverModeState.user" class="server-block account-card">
+              <div v-if="isServerAuthenticated && serverModeState.user" class="server-block">
                 <div class="account-head">
                   <div class="account-avatar">{{ serverModeState.user.displayName.slice(0, 1).toUpperCase() }}</div>
                   <div>
                     <p class="account-name">{{ serverModeState.user.displayName }}</p>
-                    <p class="account-sub">@{{ serverModeState.user.username }} · 独立云端空间已开启</p>
+                    <p class="account-sub">@{{ serverModeState.user.username }}</p>
                   </div>
                 </div>
-                <p class="server-hint">
-                  你的个人学业画像和在线圆桌记录会自动同步至账号空间，切换设备或刷新页面也不会丢失。
-                </p>
                 <div class="account-actions">
                   <button
                     type="button"
@@ -635,32 +598,32 @@ watch(activeTab, (tab) => {
                     @click="handleManualSync"
                   >
                     <AppIcon :icon="Refresh" />
-                    <span>{{ syncBusy ? '同步中…' : '立即同步云端数据' }}</span>
+                    <span>{{ syncBusy ? '同步中' : '同步数据' }}</span>
                   </button>
                   <button type="button" class="server-btn-ghost" @click="handleLogout">
                     <AppIcon :icon="Logout" />
-                    <span>退出登录</span>
+                    <span>退出</span>
                   </button>
                 </div>
               </div>
 
               <form v-else class="server-block auth-form" @submit.prevent="handleAuthSubmit">
-                <div class="auth-switch">
+                <div class="mode-segmented">
                   <button
                     type="button"
-                    class="auth-switch-btn"
+                    class="mode-seg-btn"
                     :class="{ 'is-active': authMode === 'login' }"
                     @click="authMode = 'login'"
                   >
-                    登录账号
+                    登录
                   </button>
                   <button
                     type="button"
-                    class="auth-switch-btn"
+                    class="mode-seg-btn"
                     :class="{ 'is-active': authMode === 'register' }"
                     @click="authMode = 'register'"
                   >
-                    注册新账号
+                    注册
                   </button>
                 </div>
 
@@ -671,18 +634,18 @@ watch(activeTab, (tab) => {
                     type="text"
                     class="server-input"
                     autocomplete="username"
-                    placeholder="例如 student_lin"
+                    placeholder="用户名"
                     required
                   />
                 </label>
 
                 <label v-if="authMode === 'register'" class="server-field">
-                  <span>显示昵称（选填）</span>
+                  <span>昵称</span>
                   <input
                     v-model="authDisplayName"
                     type="text"
                     class="server-input"
-                    placeholder="例如 林同学"
+                    placeholder="选填"
                   />
                 </label>
 
@@ -693,27 +656,24 @@ watch(activeTab, (tab) => {
                     type="password"
                     class="server-input"
                     :autocomplete="authMode === 'register' ? 'new-password' : 'current-password'"
-                    placeholder="至少 4 位字符"
+                    placeholder="至少 4 位"
                     required
                   />
                 </label>
 
                 <button type="submit" class="server-btn-primary full-width" :disabled="authBusy">
                   <AppIcon :icon="Login" />
-                  <span>{{ authBusy ? '提交中…' : authMode === 'register' ? '注册并登录' : '登录云端空间' }}</span>
+                  <span>{{ authBusy ? '提交中' : authMode === 'register' ? '注册并登录' : '登录' }}</span>
                 </button>
               </form>
             </template>
 
             <!-- TAB 3: Personal Student Profile & Interactive Reference Persona Library -->
             <template v-else>
-              <div v-if="!isServerAuthenticated" class="server-block account-card">
-                <p class="server-hint">
-                  登录后可维护你的个人学业画像（院校、专业、绩点、升学方向与每周时间），系统将自动计算与参考学生群体的相似度，为你精准匹配圆桌导师。
-                </p>
+              <div v-if="!isServerAuthenticated" class="server-block">
                 <div class="account-actions">
                   <button type="button" class="server-btn-primary" @click="activeTab = 'account'">
-                    前往登录 / 注册
+                    登录账号
                   </button>
                   <button
                     v-if="!isServerMode"
@@ -721,7 +681,7 @@ watch(activeTab, (tab) => {
                     class="server-btn-ghost"
                     @click="handleSwitchMode('server')"
                   >
-                    切换至在线服务
+                    切换在线服务
                   </button>
                 </div>
               </div>
@@ -730,19 +690,15 @@ watch(activeTab, (tab) => {
                 <div v-if="serverModeState.profileData" class="twin-banner">
                   <div class="twin-stat">
                     <strong>{{ coveragePercent }}%</strong>
-                    <span>画像完整度</span>
+                    <span>完整度</span>
                   </div>
                   <div class="twin-stat">
                     <strong>{{ serverModeState.profileData.twin.turn_count }}</strong>
-                    <span>累计讨论轮</span>
+                    <span>讨论轮</span>
                   </div>
                   <div class="twin-stat">
-                    <strong>{{ serverModeState.profileData.twin.streak }} 天</strong>
-                    <span>连续记录</span>
-                  </div>
-                  <div class="twin-stat">
-                    <strong>隐私保护</strong>
-                    <span>画像独立隔离</span>
+                    <strong>{{ serverModeState.profileData.twin.streak }}天</strong>
+                    <span>连续</span>
                   </div>
                 </div>
 
@@ -752,7 +708,7 @@ watch(activeTab, (tab) => {
                       <span>院校层次</span>
                       <select v-model="formSchoolTier" class="server-input">
                         <option v-for="t in SCHOOL_TIER_OPTIONS" :key="t" :value="t">
-                          {{ t || '未填写' }}
+                          {{ t || '未填' }}
                         </option>
                       </select>
                     </label>
@@ -760,7 +716,7 @@ watch(activeTab, (tab) => {
                       <span>年级</span>
                       <select v-model="formGrade" class="server-input">
                         <option v-for="g in GRADE_LABELS" :key="g" :value="g">
-                          {{ g || '未填写' }}
+                          {{ g || '未填' }}
                         </option>
                       </select>
                     </label>
@@ -769,31 +725,31 @@ watch(activeTab, (tab) => {
                   <div class="profile-grid-2">
                     <label class="server-field">
                       <span>专业</span>
-                      <input v-model="formMajor" type="text" class="server-input" placeholder="如 软件工程 / 计算机" />
+                      <input v-model="formMajor" type="text" class="server-input" placeholder="专业" />
                     </label>
                     <label class="server-field">
-                      <span>每周可用小时</span>
+                      <span>周时长</span>
                       <input v-model="formWeeklyHours" type="number" min="1" max="40" class="server-input" />
                     </label>
                   </div>
 
                   <div class="profile-grid-3">
                     <label class="server-field">
-                      <span>绩点 GPA</span>
+                      <span>GPA</span>
                       <input v-model="formGpa" type="number" step="0.01" min="0" max="5" class="server-input" placeholder="3.5" />
                     </label>
                     <label class="server-field">
-                      <span>平均分</span>
+                      <span>均分</span>
                       <input v-model="formAvgScore" type="number" step="0.5" min="0" max="100" class="server-input" placeholder="85" />
                     </label>
                     <label class="server-field">
-                      <span>年级排名 %</span>
+                      <span>排名 %</span>
                       <input v-model="formRankPct" type="number" step="1" min="1" max="100" class="server-input" placeholder="15" />
                     </label>
                   </div>
 
                   <div class="server-field">
-                    <span>意向发展路径</span>
+                    <span>意向方向</span>
                     <div class="chip-row">
                       <button
                         v-for="path in PATH_OPTIONS"
@@ -809,60 +765,37 @@ watch(activeTab, (tab) => {
                   </div>
 
                   <label class="server-field">
-                    <span>核心讨论目标</span>
-                    <input
-                      v-model="formGoal"
-                      type="text"
-                      class="server-input"
-                      placeholder="例如：权衡保研夏令营与暑期工程实习时间安排"
-                    />
+                    <span>讨论目标</span>
+                    <input v-model="formGoal" type="text" class="server-input" placeholder="核心问题" />
                   </label>
 
                   <label class="server-field">
-                    <span>个人经历与约束补充</span>
-                    <textarea
-                      v-model="formExperience"
-                      rows="2"
-                      class="server-input"
-                      placeholder="课程项目、科研经历、意向地区或时间限制…"
-                    />
+                    <span>个人经历</span>
+                    <textarea v-model="formExperience" rows="2" class="server-input" placeholder="课程、项目或时间限制" />
                   </label>
 
                   <button type="submit" class="server-btn-primary full-width" :disabled="profileBusy">
                     <AppIcon :icon="Check" />
-                    <span>{{ profileBusy ? '保存中…' : '保存我的个人画像' }}</span>
+                    <span>{{ profileBusy ? '保存中' : '保存画像' }}</span>
                   </button>
                 </form>
 
-                <!-- Matched Reference Archetypes -->
                 <div v-if="serverModeState.profileData?.lepis_matches.length" class="server-block">
-                  <div class="block-head">
-                    <span class="server-label">相似学生群体参考匹配</span>
-                    <span class="mini-chip">只读参考 · 隐私隔离</span>
-                  </div>
+                  <span class="server-label">相似群体</span>
                   <ul class="match-list">
-                    <li
-                      v-for="m in serverModeState.profileData.lepis_matches.slice(0, 4)"
-                      :key="m.persona_id"
-                    >
-                      <button
-                        type="button"
-                        class="match-item match-item-btn"
-                        @click="selectPersonaById(m.persona_id)"
-                      >
+                    <li v-for="m in serverModeState.profileData.lepis_matches.slice(0, 4)" :key="m.persona_id">
+                      <button type="button" class="match-item-btn" @click="selectPersonaById(m.persona_id)">
                         <div class="match-top">
                           <strong>{{ m.synthetic_name }}</strong>
-                          <span class="match-score">匹配 {{ Math.round(m.match_percentage) }}%</span>
+                          <span class="match-score">{{ Math.round(m.match_percentage) }}%</span>
                         </div>
                         <p class="match-cluster">{{ m.cluster_name }}</p>
-                        <p v-if="m.reasons.length" class="match-reasons">{{ m.reasons.join(' · ') }}</p>
                       </button>
                     </li>
                   </ul>
                 </div>
               </template>
 
-              <!-- Interactive Reference Persona Library (Fixed clickable chips + preview detail card!) -->
               <div v-if="serverModeState.lepisCatalog" class="server-block">
                 <button
                   type="button"
@@ -870,20 +803,12 @@ watch(activeTab, (tab) => {
                   @click="showPersonaLibrary = !showPersonaLibrary"
                 >
                   <AppIcon :icon="Sparkles" />
-                  <span>
-                    {{
-                      showPersonaLibrary
-                        ? '收起参考画像库'
-                        : `浏览参考画像库（${serverModeState.lepisCatalog.students.length} 位学生 / ${serverModeState.lepisCatalog.teachers.length} 位导师）`
-                    }}
-                  </span>
+                  <span>{{ showPersonaLibrary ? '收起参考画像' : '参考画像库' }}</span>
                 </button>
 
                 <div v-if="showPersonaLibrary" class="lepis-preview">
-                  <p class="telemetry-meta">点击下方任意学生或导师画像标签，查看详细定位、视角风格与边界说明。</p>
-
                   <div v-if="serverModeState.lepisCatalog.students.length" class="lepis-group">
-                    <span class="lepis-group-label">典型学生画像（点击查看或套用开场）</span>
+                    <span class="lepis-group-label">学生</span>
                     <div class="chip-row">
                       <button
                         v-for="s in serverModeState.lepisCatalog.students"
@@ -900,13 +825,13 @@ watch(activeTab, (tab) => {
                   </div>
 
                   <div v-if="serverModeState.lepisCatalog.teachers.length" class="lepis-group">
-                    <span class="lepis-group-label">圆桌导师画像（点击查看专业视角）</span>
+                    <span class="lepis-group-label">导师</span>
                     <div class="chip-row">
                       <button
                         v-for="t in serverModeState.lepisCatalog.teachers"
                         :key="t.persona_id"
                         type="button"
-                        class="lepis-chip-btn is-teacher"
+                        class="lepis-chip-btn"
                         :class="{ 'is-selected': selectedPersonaCard?.persona_id === t.persona_id }"
                         :aria-pressed="selectedPersonaCard?.persona_id === t.persona_id"
                         @click="selectPersonaCard(t)"
@@ -916,109 +841,43 @@ watch(activeTab, (tab) => {
                     </div>
                   </div>
 
-                  <!-- Interactive Persona Detail Preview Card -->
                   <Transition name="server-drawer-fade">
-                    <article
+                    <div
                       v-if="selectedPersonaCard"
                       :key="selectedPersonaCard.persona_id"
-                      class="lepis-detail-card"
+                      class="lepis-detail-flat"
                       aria-live="polite"
                     >
                       <div class="lepis-detail-head">
-                        <div>
-                          <div class="lepis-detail-title-row">
-                            <strong>{{ selectedPersonaCard.synthetic_name }}</strong>
-                            <span
-                              class="lepis-role-tag"
-                              :class="{ 'is-teacher': selectedPersonaCard.role !== 'student' }"
-                            >
-                              {{ selectedPersonaCard.role === 'student' ? '参考学生画像' : '圆桌导师画像' }}
-                            </span>
-                          </div>
-                          <p v-if="selectedPersonaCard.cluster_name" class="lepis-detail-cluster">
-                            {{ selectedPersonaCard.cluster_name }}
-                          </p>
-                          <p v-else-if="selectedTeacherDetail?.expertise" class="lepis-detail-cluster">
-                            专长方向：{{ selectedTeacherDetail.expertise }}
-                          </p>
-                        </div>
+                        <strong>{{ selectedPersonaCard.synthetic_name }}</strong>
                         <button
                           type="button"
                           class="icon-btn lepis-detail-close"
-                          aria-label="收起画像详情"
+                          aria-label="收起"
                           @click="selectedPersonaCard = null"
                         >
                           <AppIcon :icon="X" />
                         </button>
                       </div>
-
-                      <div
-                        v-if="selectedPersonaCard.highlights?.length || selectedTeacherDetail?.angle"
-                        class="lepis-detail-section"
+                      <p v-if="selectedPersonaCard.cluster_name" class="lepis-detail-text">
+                        {{ selectedPersonaCard.cluster_name }}
+                      </p>
+                      <ul v-if="selectedPersonaCard.highlights?.length" class="lepis-detail-list">
+                        <li v-for="(hl, idx) in selectedPersonaCard.highlights" :key="idx">{{ hl }}</li>
+                      </ul>
+                      <p v-if="selectedTeacherDetail?.angle" class="lepis-detail-text">
+                        {{ selectedTeacherDetail.angle }}
+                      </p>
+                      <button
+                        v-if="selectedPersonaCard.role === 'student'"
+                        type="button"
+                        class="server-btn-primary full-width"
+                        @click="applyStudentPersonaToSetup(selectedPersonaCard)"
                       >
-                        <span class="lepis-detail-label">核心特征与视角</span>
-                        <ul v-if="selectedPersonaCard.highlights?.length" class="lepis-detail-list">
-                          <li v-for="(hl, idx) in selectedPersonaCard.highlights" :key="idx">{{ hl }}</li>
-                        </ul>
-                        <p v-if="selectedTeacherDetail?.angle" class="lepis-detail-text">
-                          {{ selectedTeacherDetail.angle }}
-                        </p>
-                      </div>
-
-                      <div
-                        v-if="selectedPersonaCard.speaking_style || selectedTeacherDetail?.style"
-                        class="lepis-detail-section"
-                      >
-                        <span class="lepis-detail-label">表达与交流风格</span>
-                        <p class="lepis-detail-text">
-                          {{ selectedPersonaCard.speaking_style || selectedTeacherDetail?.style }}
-                        </p>
-                      </div>
-
-                      <div
-                        v-if="selectedPersonaCard.knowledge_boundary?.length || selectedTeacherDetail?.boundary"
-                        class="lepis-detail-section"
-                      >
-                        <span class="lepis-detail-label">专业边界说明</span>
-                        <p class="lepis-detail-text">
-                          {{
-                            selectedPersonaCard.knowledge_boundary?.length
-                              ? selectedPersonaCard.knowledge_boundary.join('；')
-                              : selectedTeacherDetail?.boundary
-                          }}
-                        </p>
-                      </div>
-
-                      <div
-                        v-if="selectedPersonaCard.negative_triggers?.length || selectedTeacherDetail?.avoid"
-                        class="lepis-detail-section"
-                      >
-                        <span class="lepis-detail-label">避坑与注意项</span>
-                        <div v-if="selectedPersonaCard.negative_triggers?.length" class="chip-row">
-                          <span
-                            v-for="(nt, idx) in selectedPersonaCard.negative_triggers"
-                            :key="idx"
-                            class="lepis-trigger-tag"
-                          >
-                            {{ nt }}
-                          </span>
-                        </div>
-                        <p v-if="selectedTeacherDetail?.avoid" class="lepis-detail-text">
-                          {{ selectedTeacherDetail.avoid }}
-                        </p>
-                      </div>
-
-                      <div v-if="selectedPersonaCard.role === 'student'" class="lepis-detail-actions">
-                        <button
-                          type="button"
-                          class="server-btn-primary full-width"
-                          @click="applyStudentPersonaToSetup(selectedPersonaCard)"
-                        >
-                          <span>套用此画像去开场</span>
-                          <AppIcon :icon="ArrowRight" />
-                        </button>
-                      </div>
-                    </article>
+                        <span>套用此画像</span>
+                        <AppIcon :icon="ArrowRight" />
+                      </button>
+                    </div>
                   </Transition>
                 </div>
               </div>
@@ -1031,7 +890,7 @@ watch(activeTab, (tab) => {
                   @click="ensurePersonaCatalogLoaded"
                 >
                   <AppIcon :icon="Refresh" />
-                  <span>{{ loadingCatalog ? '正在读取参考画像库…' : '加载参考画像库' }}</span>
+                  <span>{{ loadingCatalog ? '读取中' : '加载参考画像' }}</span>
                 </button>
               </div>
             </template>
@@ -1047,13 +906,17 @@ watch(activeTab, (tab) => {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: var(--modal-backdrop);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.16);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: 12px;
+}
+
+:root[data-theme='dark'] .server-drawer-backdrop {
+  background: rgba(2, 6, 15, 0.56);
 }
 
 @media (min-width: 640px) {
@@ -1063,140 +926,128 @@ watch(activeTab, (tab) => {
 }
 
 .server-drawer-panel {
-  width: min(100%, 540px);
-  max-height: 86vh;
-  border-radius: 26px;
-  background: var(--modal-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow-lg);
+  width: min(100%, 412px);
+  max-height: 82dvh;
+  border-radius: 28px;
+  --glass-tint: rgb(248 252 255 / 44%);
+  --glass-blur: 3px;
   color: var(--text);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
+:root[data-theme='dark'] .server-drawer-panel {
+  --glass-tint: rgba(16, 25, 42, 0.72);
+}
+
 .server-drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 16px 18px 8px;
 }
 
 .server-drawer-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-
-.drawer-head-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  gap: 8px;
+  color: var(--text);
 }
 
-.drawer-head-icon.is-server {
-  background: var(--accent-soft);
-  color: var(--accent);
+.server-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.server-head-actions .icon-btn {
+  color: var(--text);
 }
 
 .server-drawer-title {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.3;
-  color: var(--text);
 }
 
-.server-drawer-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
+/* Flat typographic tab bar — hierarchy by weight & accent underline, no nested pill box */
 .server-drawer-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  padding: 10px 16px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 4px 18px 10px;
 }
 
 .server-tab-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  white-space: nowrap;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  padding: 7px 8px;
-  font-size: 13px;
-  font-weight: 600;
+  position: relative;
+  padding: 4px 0 6px;
+  border: 0;
   background: transparent;
-  color: var(--text-secondary);
+  color: #465568;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+:root[data-theme='dark'] .server-tab-btn {
+  color: var(--text-secondary);
 }
 
 .server-tab-btn.is-active {
-  background: var(--bg-elevated);
   color: var(--accent);
-  border-color: var(--accent-border);
-  box-shadow: 0 2px 8px rgba(0, 113, 227, 0.10);
+  font-weight: 700;
+}
+
+.server-tab-btn.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 .server-alert {
-  margin: 10px 16px 0;
-  padding: 9px 12px;
-  border-radius: 12px;
-  font-size: 13px;
-  line-height: 1.48;
+  margin: 0 18px 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .server-alert.is-error {
-  background: var(--error-soft);
   color: var(--error);
 }
 
 .server-alert.is-ok {
-  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .server-drawer-body {
-  padding: 14px 16px 20px;
+  padding: 6px 18px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .server-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.block-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .server-label {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--text);
+  color: #3a4859;
+}
+
+:root[data-theme='dark'] .server-label {
+  color: var(--text-secondary);
 }
 
 .mode-segmented {
@@ -1206,33 +1057,29 @@ watch(activeTab, (tab) => {
 }
 
 .mode-seg-btn {
-  text-align: left;
-  padding: 11px 13px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.28);
   color: var(--text);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  transition: border-color 0.16s ease, background 0.16s ease;
-}
-
-.mode-seg-btn strong {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
-.mode-seg-btn span {
-  font-size: 11.5px;
-  color: var(--text-secondary);
+:root[data-theme='dark'] .mode-seg-btn:not(.is-active) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text);
 }
 
 .mode-seg-btn.is-active {
   border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .server-url-row {
@@ -1242,15 +1089,22 @@ watch(activeTab, (tab) => {
 
 .server-input {
   width: 100%;
+  min-width: 0;
   padding: 9px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--input-border);
-  background: var(--input-bg);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.42);
   color: var(--text);
-  font-size: 13px;
+  font-size: 13.5px;
+}
+
+:root[data-theme='dark'] .server-input {
+  background: rgba(15, 23, 38, 0.62);
+  border-color: var(--input-border);
 }
 
 .server-input:focus {
+  outline: none;
   border-color: var(--accent);
 }
 
@@ -1259,76 +1113,72 @@ watch(activeTab, (tab) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: auto;
-  min-width: 120px;
-  white-space: nowrap;
-  border-radius: 12px;
-  padding: 9px 16px;
+  gap: 5px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
 }
 
 .server-btn-primary {
-  border: none;
+  border: 0;
   background: var(--accent);
   color: #ffffff;
 }
 
-.server-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
 .server-btn-primary:disabled {
-  opacity: 0.6;
+  opacity: 0.56;
   cursor: default;
 }
 
 .server-btn-ghost {
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.32);
   color: var(--text);
 }
 
-.server-btn-ghost:hover:not(:disabled) {
-  background: var(--surface-hover);
+:root[data-theme='dark'] .server-btn-ghost {
+  background: rgba(26, 38, 58, 0.56);
+  border-color: var(--line);
 }
 
 .full-width {
   width: 100%;
 }
 
+/* Flat typographic telemetry rows — no nested card boxes or borders */
 .server-telemetry-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
-.telemetry-card {
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+.telemetry-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .telemetry-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
+  color: #3a4859;
+}
+
+:root[data-theme='dark'] .telemetry-head {
   color: var(--text-secondary);
 }
 
 .telemetry-main {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text);
   word-break: break-all;
@@ -1336,83 +1186,37 @@ watch(activeTab, (tab) => {
 
 .telemetry-meta {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  word-break: break-all;
+  font-size: 12.5px;
+  color: #465568;
 }
 
-.status-badge {
+:root[data-theme='dark'] .telemetry-meta {
+  color: var(--text-secondary);
+}
+
+.status-text-tag {
   margin-left: auto;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  width: auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 
-.status-badge.is-green {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.status-badge.is-amber {
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.status-badge.is-blue {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.status-badge.is-muted {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-}
+.status-text-tag.is-green { color: var(--success); }
+.status-text-tag.is-amber { color: var(--warning); }
+.status-text-tag.is-blue { color: var(--accent); }
+.status-text-tag.is-muted { color: var(--text-secondary); }
 
 .status-toggle-btn {
-  border: none;
   cursor: pointer;
-}
-
-.status-toggle-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin-top: 2px;
-}
-
-.mini-chip {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  background: var(--accent-soft);
-  color: var(--accent);
-  width: auto;
-  align-self: flex-start;
-}
-
-.server-hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.52;
-}
-
-.account-card {
-  padding: 14px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
 }
 
 .account-head {
@@ -1422,8 +1226,8 @@ watch(activeTab, (tab) => {
 }
 
 .account-avatar {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: var(--accent);
   color: #ffffff;
@@ -1437,44 +1241,17 @@ watch(activeTab, (tab) => {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--text);
 }
 
 .account-sub {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-secondary);
 }
 
 .account-actions {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
-}
-
-.auth-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  background: var(--surface);
-  border-radius: 12px;
-}
-
-.auth-switch-btn {
-  border: none;
-  border-radius: 9px;
-  padding: 7px;
-  font-size: 13px;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.auth-switch-btn.is-active {
-  background: var(--bg-elevated);
-  color: var(--accent);
-  font-weight: 600;
 }
 
 .server-field {
@@ -1482,33 +1259,34 @@ watch(activeTab, (tab) => {
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
+  color: #3a4859;
+}
+
+:root[data-theme='dark'] .server-field {
   color: var(--text-secondary);
 }
 
+/* Flat typographic stat strip — zero nested stat boxes */
 .twin-banner {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
 }
 
 .twin-stat {
-  padding: 9px 6px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  text-align: center;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .twin-stat strong {
-  font-size: 13px;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--accent);
 }
 
 .twin-stat span {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--text-secondary);
 }
 
@@ -1524,28 +1302,35 @@ watch(activeTab, (tab) => {
   gap: 8px;
 }
 
-.path-toggle-chip {
+.path-toggle-chip,
+.lepis-chip-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: auto;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border: 1px solid var(--line);
+  height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
-  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.30);
+  color: var(--text);
   font-size: 12px;
   font-weight: 500;
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
+  white-space: nowrap;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
 
-.path-toggle-chip.is-selected {
+:root[data-theme='dark'] .path-toggle-chip:not(.is-selected),
+:root[data-theme='dark'] .lepis-chip-btn:not(.is-selected) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text);
+}
+
+.path-toggle-chip.is-selected,
+.lepis-chip-btn.is-selected {
   border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -1555,26 +1340,16 @@ watch(activeTab, (tab) => {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.match-item {
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  text-align: left;
+  gap: 10px;
 }
 
 .match-item-btn {
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-
-.match-item-btn:hover {
-  border-color: var(--accent-border);
-  background: var(--surface-hover);
 }
 
 .match-top {
@@ -1590,22 +1365,16 @@ watch(activeTab, (tab) => {
   color: var(--accent);
 }
 
-.match-cluster,
-.match-reasons {
-  margin: 3px 0 0;
+.match-cluster {
+  margin: 2px 0 0;
   font-size: 12px;
   color: var(--text-secondary);
-  line-height: 1.45;
 }
 
 .lepis-preview {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  gap: 12px;
 }
 
 .lepis-group {
@@ -1615,131 +1384,29 @@ watch(activeTab, (tab) => {
 }
 
 .lepis-group-label {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
-.lepis-chip-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-width: 136px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border: 1px solid var(--accent-border);
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent);
-  cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 140ms ease;
-}
-
-.lepis-chip-btn:hover {
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-
-.lepis-chip-btn.is-selected {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
-
-.lepis-chip-btn.is-teacher {
-  background: rgba(124, 58, 237, 0.12);
-  border-color: rgba(124, 58, 237, 0.28);
-  color: #7c3aed;
-}
-
-:root[data-theme='dark'] .lepis-chip-btn.is-teacher {
-  background: rgba(167, 139, 250, 0.16);
-  border-color: rgba(167, 139, 250, 0.34);
-  color: #c4b5fd;
-}
-
-.lepis-chip-btn.is-teacher.is-selected {
-  background: #7c3aed;
-  border-color: #7c3aed;
-  color: #ffffff;
-}
-
-.lepis-detail-card {
-  margin-top: 4px;
-  padding: 13px 14px;
-  border-radius: 16px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--accent-border);
+.lepis-detail-flat {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  padding-top: 6px;
 }
 
 .lepis-detail-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-.lepis-detail-title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
   font-size: 14.5px;
-  color: var(--text);
-}
-
-.lepis-role-tag {
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent);
-  white-space: nowrap;
-  flex-shrink: 0;
-  min-width: 82px;
-  text-align: center;
-}
-
-.lepis-role-tag.is-teacher {
-  background: rgba(124, 58, 237, 0.14);
-  color: #7c3aed;
-}
-
-:root[data-theme='dark'] .lepis-role-tag.is-teacher {
-  background: rgba(167, 139, 250, 0.18);
-  color: #c4b5fd;
-}
-
-.lepis-detail-cluster {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: var(--text-secondary);
 }
 
 .lepis-detail-close {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-}
-
-.lepis-detail-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.lepis-detail-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
 }
 
 .lepis-detail-list {
@@ -1750,26 +1417,13 @@ watch(activeTab, (tab) => {
   gap: 3px;
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--text);
 }
 
 .lepis-detail-text {
   margin: 0;
   font-size: 12.5px;
-  line-height: 1.52;
-  color: var(--text);
-}
-
-.lepis-trigger-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.lepis-detail-actions {
-  padding-top: 4px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 .server-drawer-fade-enter-active,

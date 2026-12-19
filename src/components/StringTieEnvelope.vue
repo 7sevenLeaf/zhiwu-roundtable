@@ -376,7 +376,11 @@ function draw() {
   shadowRef.value?.setAttribute('d', d)
   bodyRef.value?.setAttribute('d', d)
   twistRef.value?.setAttribute('d', d)
-  hitRef.value?.setAttribute('d', d)
+  const hitStart = Math.min(r.x.length - 2, 14)
+  const hitD = sim.open && hitStart > 0
+    ? smoothPath(r.x.subarray(hitStart), r.y.subarray(hitStart))
+    : ''
+  hitRef.value?.setAttribute('d', hitD)
   const n = r.x.length
   const tip = tipRef.value
   if (tip && n > 2) {
@@ -699,12 +703,6 @@ onUnmounted(() => {
             </h1>
 
             <p v-if="topic" class="stt-topic-pen">{{ topic }}</p>
-
-            <div v-if="note.badges?.length" class="stt-summary-badges">
-              <span v-for="badge in note.badges" :key="badge" class="stt-summary-badge">
-                {{ badge }}
-              </span>
-            </div>
           </div>
 
           <div class="stt-dock">
@@ -842,14 +840,11 @@ onUnmounted(() => {
               </g>
             </svg>
           </button>
-          <span v-if="!open && note.hint" class="stt-seal-hint" aria-hidden="true">
-            {{ note.hint }}
-          </span>
         </div>
       </div>
     </div>
 
-    <svg ref="cordRef" class="stt-cord" :class="{ 'is-loose': loose }" aria-hidden="true" focusable="false">
+    <svg ref="cordRef" class="stt-cord" :class="{ 'is-loose': loose && open }" aria-hidden="true" focusable="false">
       <defs>
         <filter :id="`${uid}s`" x="-10%" y="-10%" width="120%" height="120%">
           <feGaussianBlur stdDeviation="1.6" />

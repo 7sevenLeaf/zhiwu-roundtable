@@ -4,7 +4,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   ArrowLeft,
-  ArrowRight,
+  ArrowUpRight,
   Check,
   DocumentDownload,
   Download,
@@ -18,7 +18,7 @@ import EvidenceLinks from '../../components/EvidenceLinks.vue'
 import FeedbackSurveyCard from '../../components/FeedbackSurveyCard.vue'
 import HighlightText from '../../components/HighlightText.vue'
 import StringTieEnvelope from '../../components/StringTieEnvelope.vue'
-import type { Evidence, Recommendation, RoleSnapshot, SessionResult } from '../../domain/interview'
+import type { Evidence, RoleSnapshot, SessionResult } from '../../domain/interview'
 import { recommendationParts } from '../../domain/speech'
 import { avatarImage } from '../../services/avatars'
 import { ExportFileError, exportInterviewMarkdown, shareInterview } from '../../services/exportInterview'
@@ -55,6 +55,8 @@ const props = defineProps<{
   id: string
 }>()
 
+type ResultTab = 'recs' | 'evidence' | 'feedback'
+
 const router = useRouter()
 const replay = computed(() => (props.mode === 'replay' ? findReplayCase(props.id) : undefined))
 const localSim = computed(() => (props.mode === 'local' ? getLocalSimulation(props.id) : undefined))
@@ -64,8 +66,8 @@ const loading = ref(false)
 const message = ref('')
 const exportingKind = ref<'md' | 'json' | null>(null)
 const exportMessage = ref('')
+const activeTab = ref<ResultTab>('recs')
 const activeTeacher = ref<'all' | string>('all')
-const activeKind = ref<'all' | Recommendation['kind']>('all')
 const checkedQuestions = ref<Record<string, boolean>>({})
 
 const snapshot = computed(() => {
@@ -82,6 +84,13 @@ const result = computed(() => {
 
 const sessionKey = computed(() => `${props.mode}:${props.id}`)
 const sessionFeedback = computed<SessionFeedback | undefined>(() => feedbackState.bySession[sessionKey.value])
+const feedbackScoreBadge = computed(() => {
+  const fb = sessionFeedback.value
+  if (!fb?.submittedAt) return ''
+  const vals = Object.values(fb.ratings)
+  return (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)
+})
+
 const projectTitle = computed(() =>
   findProject(props.mode, props.id)?.title ?? replay.value?.title ?? localSim.value?.title ?? '访谈结果',
 )
@@ -111,9 +120,9 @@ const roleMap = computed(() => new Map(snapshot.value?.roles.map((role) => [role
 
 const totalRoundsText = computed(() => {
   const snap = snapshot.value
-  if (!snap) return '访谈结案'
+  if (!snap) return '结案'
   const rounds = snap.progress.completedRounds ?? snap.turns.length
-  return `${rounds} 轮讨论`
+  return `${rounds} 轮`
 })
 
 const gradeText = computed(() => {
@@ -151,11 +160,22 @@ const displayConstraints = computed<string[]>(() => {
   return combined.filter((item) => !WEEKLY_HOURS_CONSTRAINT_RE.test(item))
 })
 
+const metaSummaryLine = computed(() => {
+  const snap = snapshot.value
+  if (!snap) return ''
+  const parts = [
+    snap.config.major,
+    gradeText.value,
+    `${effectiveWeeklyHours.value}h/周`,
+    ...displayConstraints.value.slice(0, 2),
+  ].filter(Boolean)
+  return parts.join(' · ')
+})
+
 interface TeacherView {
   role: RoleSnapshot
   shortName: string
   stanceTag: string
-  angle: string
   keyClaim: string
   turnsCount: number
   avatarClass: string
@@ -171,12 +191,12 @@ const teachers = computed<TeacherView[]>(() => {
       const recs = result.value?.recommendations.filter((item) => item.roleId === role.id) ?? []
       const roleTurns = snap.turns.filter((turn) => turn.roleId === role.id)
       const fallbackTurnText = roleTurns.at(-1)?.text ?? ''
-      const keyClaim = recs[0]?.text || (fallbackTurnText.length > 84 ? `${fallbackTurnText.slice(0, 84)}…` : fallbackTurnText) || theme.angle
+      const rawClaim = recs[0]?.text || fallbackTurnText || theme.angle
+      const keyClaim = rawClaim.length > 64 ? `${rawClaim.slice(0, 62)}…` : rawClaim
       return {
         role,
         shortName: role.name.split('·')[0]?.trim() || role.name,
         stanceTag: theme.stanceTag,
-        angle: theme.angle,
         keyClaim,
         turnsCount: roleTurns.length,
         avatarClass: index === 1 ? 'avatar-teacher-b' : 'avatar-teacher-a',
@@ -191,61 +211,44 @@ const executiveConsensus = computed(() => {
   const top = recs.find((r) => r.kind === 'model_inference') ?? recs.find((r) => r.kind === 'fact') ?? recs[0]
   if (top) return top.text
   if (result.value?.reportSummary?.coreThesis) return result.value.reportSummary.coreThesis
-  return '各位导师已完成多视角推演，请先从可执行建议中选择最小验证闭环。'
+  return '先锁定最小可行验证步骤，两周后按结果迭代。'
 })
 
 const envelopeTopic = computed(() => {
   const raw = (snapshot.value?.config.goal || '').trim()
-  return raw.length > 34 ? `${raw.slice(0, 32)}…` : raw
+  return raw.length > 18 ? `${raw.slice(0, 17)}…` : raw
 })
 
 const envelopeNote = computed(() => {
   const full = executiveConsensus.value.trim()
-  const text = full.length <= 76 ? full : `${full.slice(0, 74).replace(/[，、；：,;:]+$/, '')}…`
+  const text = full.length <= 54 ? full : `${full.slice(0, 52).replace(/[，、；：,;:]+$/, '')}…`
   return {
-    kicker: '核心结论',
+    kicker: '',
     text,
-    cta: '查看建议',
-    hint: '点击蓝扣拆阅结论',
+    cta: '直达建议',
   }
 })
-
-const KIND_FILTERS: ReadonlyArray<{ value: 'all' | Recommendation['kind']; label: string }> = [
-  { value: 'all', label: '全部类型' },
-  { value: 'fact', label: '客观事实' },
-  { value: 'role_opinion', label: '导师观点' },
-  { value: 'model_inference', label: '综合推演' },
-]
-
-function kindLabel(kind: Recommendation['kind']) {
-  if (kind === 'fact') return '客观事实'
-  if (kind === 'model_inference') return '综合推演'
-  return '导师观点'
-}
 
 const allRecommendations = computed(() =>
   (result.value?.recommendations ?? []).map((item) => {
     const teacher = teacherById.value.get(item.roleId)
     const fallbackRole = roleMap.value.get(item.roleId)
     const roundNum = turnRoundNumbers.value.get(item.turnId)
-    const speakerName = teacher?.role.name ?? fallbackRole?.name ?? '圆桌导师'
+    const speakerName = teacher?.role.name ?? fallbackRole?.name ?? '导师'
     return {
       item,
       teacher,
       roundNum,
       parts: recommendationParts(item.text, item.headline),
-      kindText: kindLabel(item.kind),
-      contextNote: roundNum !== undefined ? `${speakerName} · 第 ${roundNum} 轮建议引证` : `${speakerName} · 结案引证`,
+      contextNote: roundNum !== undefined ? `${speakerName} · 第 ${roundNum} 轮` : speakerName,
     }
   }),
 )
 
 const filteredRecommendations = computed(() =>
-  allRecommendations.value.filter(({ item }) => {
-    if (activeTeacher.value !== 'all' && item.roleId !== activeTeacher.value) return false
-    if (activeKind.value !== 'all' && item.kind !== activeKind.value) return false
-    return true
-  }),
+  allRecommendations.value.filter(({ item }) =>
+    activeTeacher.value === 'all' || item.roleId === activeTeacher.value,
+  ),
 )
 
 const evidenceLibrary = computed(() => {
@@ -263,17 +266,19 @@ const evidenceLibrary = computed(() => {
   return [...map.values()].map((entry, idx) => ({ index: idx + 1, entry }))
 })
 
+const evidenceAndCheckCount = computed(
+  () => evidenceLibrary.value.length + (result.value?.openQuestions.length ?? 0),
+)
+
 const orchestratorMetrics = computed(() => {
   const trace = orchestratorTrace.value
   if (!trace) return null
   const batches = trace.parallelBatches ?? []
   const agVals = batches.map((b) => b.agreement).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-  const distVals = batches.map((b) => b.distinctness).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
   return {
     steps: trace.steps,
     converged: trace.converged,
     agreementPct: agVals.length ? Math.round((agVals.reduce((a, b) => a + b, 0) / agVals.length) * 100) : null,
-    distinctnessPct: distVals.length ? Math.round((distVals.reduce((a, b) => a + b, 0) / distVals.length) * 100) : null,
   }
 })
 
@@ -284,8 +289,8 @@ let disposed = false
 watch(
   () => [props.mode, props.id] as const,
   () => {
+    activeTab.value = 'recs'
     activeTeacher.value = 'all'
-    activeKind.value = 'all'
     orchestratorTrace.value = null
     exportMessage.value = ''
     checkedQuestions.value = {}
@@ -379,8 +384,15 @@ function toggleCheckQuestion(question: string) {
   checkedQuestions.value = { ...checkedQuestions.value, [question]: !checkedQuestions.value[question] }
 }
 
-function scrollToRecommendations() {
-  document.getElementById('recommendations-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+function jumpToTeacherRecs(roleId: string) {
+  activeTeacher.value = roleId
+  activeTab.value = 'recs'
+  document.getElementById('result-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function scrollToWorkspace() {
+  activeTab.value = 'recs'
+  document.getElementById('result-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 async function exportMarkdownReport() {
@@ -398,8 +410,8 @@ async function exportMarkdownReport() {
       feedback: sessionFeedback.value ?? null,
     })
     exportMessage.value = {
-      canceled: '已取消分享报告',
-      downloaded: '已下载阅读版报告（.md）',
+      canceled: '已取消分享',
+      downloaded: '已下载 .md 报告',
       shared: '已调起系统分享',
     }[outcome]
   } catch (error) {
@@ -424,7 +436,7 @@ async function exportJsonArchive() {
     const outcome = await shareInterview(file)
     exportMessage.value = {
       canceled: '已取消分享',
-      downloaded: '已下载数据档案（.json）',
+      downloaded: '已下载 .json 档案',
       shared: '已调起系统分享',
     }[outcome]
   } catch (error) {
@@ -441,20 +453,55 @@ function printReport() {
 </script>
 
 <template>
-  <section class="result-stage" aria-labelledby="result-title">
-    <div class="top-nav">
+  <section class="result-stage res-compact-stage" aria-labelledby="result-title">
+    <!-- Top Signifier Bar -->
+    <div class="res-top-bar">
       <RouterLink v-slot="{ href, navigate }" custom :to="{ name: 'interview', params: { mode, id } }">
         <a class="back-link" :href="href" @click="closeDetail() ? $event.preventDefault() : navigate($event)">
           <AppIcon :icon="ArrowLeft" />
           <span>返回对话</span>
         </a>
       </RouterLink>
+
+      <div v-if="completed && result" class="res-top-actions">
+        <button
+          type="button"
+          class="res-tool-pill liquid-glass-pill"
+          :disabled="Boolean(exportingKind)"
+          aria-label="导出 Markdown 报告"
+          @click="exportMarkdownReport"
+        >
+          <AppIcon :icon="DocumentDownload" />
+          <span>{{ exportingKind === 'md' ? '…' : '导出' }}</span>
+        </button>
+        <button
+          type="button"
+          class="res-tool-pill liquid-glass-pill"
+          :disabled="Boolean(exportingKind) || (mode === 'live' && !online)"
+          aria-label="导出 JSON 数据档案"
+          @click="exportJsonArchive"
+        >
+          <AppIcon :icon="Download" />
+          <span>JSON</span>
+        </button>
+        <button
+          type="button"
+          class="res-tool-pill liquid-glass-pill is-icon"
+          aria-label="打印报告"
+          @click="printReport"
+        >
+          <AppIcon :icon="Printer" />
+        </button>
+      </div>
     </div>
 
+    <p v-if="exportMessage" class="res-toast" role="status">{{ exportMessage }}</p>
+
+    <!-- Tactile String-Tie Envelope Hero -->
     <StringTieEnvelope
       class="result-envelope-hero"
       title-id="result-title"
-      :meta="['智晤圆桌', totalRoundsText, '访谈结案']"
+      :meta="['智晤圆桌', totalRoundsText, '结案']"
       title="访谈"
       title-accent="结果"
       :topic="envelopeTopic"
@@ -463,259 +510,265 @@ function printReport() {
       :ink="isDarkTheme ? '#090e18' : '#0d1115'"
       :accent="isDarkTheme ? '#4da3ff' : '#0071e3'"
       :cord="isDarkTheme ? '#58a8ff' : '#1e6de8'"
-      @action="scrollToRecommendations"
+      @action="scrollToWorkspace"
     />
 
-    <!-- Compact Student Constraint Line (reflects latest followup constraints) -->
-    <div v-if="snapshot" class="res-profile-line liquid-glass">
-      <span>
-        {{ snapshot.config.major }} · {{ gradeText }} · 每周 {{ effectiveWeeklyHours }} 小时<template v-if="effectiveHoursOverridden">（按追问更新）</template>
-      </span>
-      <span v-if="displayConstraints.length" class="res-constraints-inline">
-        {{ displayConstraints.slice(0, 3).join(' · ') }}
-      </span>
-    </div>
+    <!-- Plain Typographic Metadata Line (Zero Boxes / Chips) -->
+    <p v-if="metaSummaryLine" class="res-meta-line">{{ metaSummaryLine }}</p>
 
     <div v-if="message" class="notice-text">
       <p class="field-error" role="alert">{{ message }}</p>
-      <div>
-        <button type="button" class="btn btn-secondary" :disabled="!online" @click="() => loadResult()">重新读取</button>
-      </div>
+      <button type="button" class="btn btn-secondary" :disabled="!online" @click="() => loadResult()">重新读取</button>
     </div>
 
+    <!-- Flat 3-Tab Workspace -->
     <template v-if="completed && result && snapshot">
-      <!-- Filter Tabs (matches 07-interview-result.png) -->
-      <div id="recommendations-section" class="res-filters">
-        <div v-if="teachers.length > 1" class="filter-tabs" role="group" aria-label="按教师筛选">
+      <div id="result-workspace" class="res-workspace">
+        <nav class="res-tabs" role="tablist" aria-label="结果视图">
           <button
             type="button"
-            v-press
-            class="filter-tab"
-            :aria-pressed="activeTeacher === 'all'"
-            @click="activeTeacher = 'all'"
+            role="tab"
+            class="res-tab-btn"
+            :class="{ 'is-active': activeTab === 'recs' }"
+            :aria-selected="activeTab === 'recs'"
+            @click="activeTab = 'recs'"
           >
-            全部教师
+            <span>建议</span>
+            <em class="res-tab-num">{{ allRecommendations.length }}</em>
           </button>
           <button
-            v-for="teacher in teachers"
-            :key="teacher.role.id"
             type="button"
-            v-press
-            class="filter-tab"
-            :aria-pressed="activeTeacher === teacher.role.id"
-            @click="activeTeacher = teacher.role.id"
+            role="tab"
+            class="res-tab-btn"
+            :class="{ 'is-active': activeTab === 'evidence' }"
+            :aria-selected="activeTab === 'evidence'"
+            @click="activeTab = 'evidence'"
           >
-            {{ teacher.shortName }}
+            <span>对比与依据</span>
+            <em v-if="evidenceAndCheckCount" class="res-tab-num">{{ evidenceAndCheckCount }}</em>
           </button>
-        </div>
+          <button
+            type="button"
+            role="tab"
+            class="res-tab-btn"
+            :class="{ 'is-active': activeTab === 'feedback' }"
+            :aria-selected="activeTab === 'feedback'"
+            @click="activeTab = 'feedback'"
+          >
+            <span>{{ feedbackScoreBadge ? `${feedbackScoreBadge}分` : '评价' }}</span>
+          </button>
+        </nav>
 
-        <div class="res-kind-tabs" role="group" aria-label="按依据类型筛选">
-          <button
-            v-for="kf in KIND_FILTERS"
-            :key="kf.value"
-            type="button"
-            class="res-kind-pill"
-            :class="{ 'is-active': activeKind === kf.value }"
-            :aria-pressed="activeKind === kf.value"
-            @click="activeKind = kf.value"
-          >
-            {{ kf.label }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Clean Liquid-Glass Recommendation Cards (exact 07-interview-result.png look) -->
-      <div v-if="filteredRecommendations.length" v-reveal="`${activeTeacher}-${activeKind}`" class="recommendation-list">
-        <article
-          v-for="rec in filteredRecommendations"
-          :key="rec.item.id"
-          class="rec-editorial-card liquid-glass"
-        >
-          <div class="res-card-top-meta">
-            <span class="res-kind-tag">{{ rec.kindText }}</span>
+        <!-- TAB 1: Flat Recommendation Cards -->
+        <div v-if="activeTab === 'recs'" class="res-tab-pane">
+          <div v-if="teachers.length > 1" class="res-teacher-bar" role="group" aria-label="按导师筛选">
             <button
-              v-if="ttsState.supported"
               type="button"
-              class="res-tts-btn"
-              :aria-label="ttsState.speakingKey === `rec:${rec.item.id}` ? '停止播报' : '语音播报'"
-              @click="speakRecommendation(rec)"
+              v-press
+              class="res-teacher-tab"
+              :class="{ 'is-active': activeTeacher === 'all' }"
+              :aria-pressed="activeTeacher === 'all'"
+              @click="activeTeacher = 'all'"
             >
-              <AppIcon :icon="ttsState.speakingKey === `rec:${rec.item.id}` ? Stop : VolumeUp" />
+              全部
+            </button>
+            <button
+              v-for="teacher in teachers"
+              :key="teacher.role.id"
+              type="button"
+              v-press
+              class="res-teacher-tab"
+              :class="{ 'is-active': activeTeacher === teacher.role.id }"
+              :aria-pressed="activeTeacher === teacher.role.id"
+              @click="activeTeacher = teacher.role.id"
+            >
+              {{ teacher.shortName }}
             </button>
           </div>
 
-          <div v-for="(part, index) in rec.parts" :key="index" class="speech-part" :data-kind="part.kind">
-            <span class="speech-label">{{ part.kind }}</span>
-            <component :is="index === 0 ? 'h3' : 'p'">
-              <HighlightText
-                :text="part.text"
-                :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+          <div v-if="filteredRecommendations.length" v-reveal="activeTeacher" class="res-card-stack">
+            <article
+              v-for="rec in filteredRecommendations"
+              :key="rec.item.id"
+              class="rec-editorial-card liquid-glass"
+            >
+              <header class="res-rec-head">
+                <div v-if="rec.teacher" class="res-rec-author">
+                  <img
+                    v-if="avatarImage(rec.teacher.role)"
+                    :src="avatarImage(rec.teacher.role)"
+                    :alt="rec.teacher.role.name"
+                    class="avatar-img avatar-xs"
+                  />
+                  <span v-else class="avatar-circle avatar-xs" :class="rec.teacher.avatarClass" aria-hidden="true">
+                    {{ rec.teacher.shortName.slice(0, 1) }}
+                  </span>
+                  <strong class="res-rec-name">{{ rec.teacher.shortName }}</strong>
+                </div>
+
+                <div class="res-rec-tools">
+                  <button
+                    v-if="ttsState.supported"
+                    type="button"
+                    class="res-icon-action"
+                    :class="{ 'is-active': ttsState.speakingKey === `rec:${rec.item.id}` }"
+                    :aria-label="ttsState.speakingKey === `rec:${rec.item.id}` ? '停止朗读' : '朗读建议'"
+                    @click="speakRecommendation(rec)"
+                  >
+                    <AppIcon :icon="ttsState.speakingKey === `rec:${rec.item.id}` ? Stop : VolumeUp" />
+                  </button>
+                  <RouterLink
+                    v-if="rec.roundNum !== undefined"
+                    class="res-jump-link"
+                    :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${rec.item.turnId}` }"
+                  >
+                    <span>#{{ rec.roundNum }}</span>
+                    <AppIcon :icon="ArrowUpRight" />
+                  </RouterLink>
+                </div>
+              </header>
+
+              <template v-for="(part, index) in rec.parts" :key="index">
+                <h3 v-if="index === 0" class="res-rec-title">
+                  <HighlightText
+                    :text="part.text"
+                    :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+                  />
+                </h3>
+                <p v-else class="res-rec-body">
+                  <HighlightText
+                    :text="part.text"
+                    :highlights="rec.item.highlightSpans?.length ? rec.item.highlightSpans : rec.item.highlights"
+                  />
+                </p>
+              </template>
+
+              <p v-if="rec.item.conditions.length" class="res-rec-detail">
+                <span class="res-rec-k">条件</span>
+                <span><HighlightText :text="rec.item.conditions.join(' · ')" /></span>
+              </p>
+
+              <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-warn">
+                <span class="res-rec-k">待核</span>
+                <span>{{ rec.item.pendingChecks.join('；') }}</span>
+              </p>
+
+              <EvidenceLinks
+                v-if="rec.item.evidenceIds.length"
+                :ids="rec.item.evidenceIds"
+                :evidence="evidencePool"
+                :remote="mode === 'live'"
+                compact
+                @open="(ev, evt) => openEvidence(ev, evt, rec.contextNote)"
               />
-            </component>
+            </article>
           </div>
-
-          <p class="speech-part meta-text" data-kind="讨论">
-            适用条件：<HighlightText :text="rec.item.conditions.join('、') || '暂无记录'" />
-          </p>
-
-          <div v-if="rec.item.pendingChecks.length" class="speech-part detail-block" data-kind="问题">
-            <span class="meta-text">待核实事项</span>
-            <ul class="plain-list">
-              <li v-for="check in rec.item.pendingChecks" :key="check" class="meta-text">{{ check }}</li>
-            </ul>
-          </div>
-
-          <EvidenceLinks
-            v-if="rec.item.evidenceIds.length"
-            :ids="rec.item.evidenceIds"
-            :evidence="evidencePool"
-            :remote="mode === 'live'"
-            compact
-            @open="(ev, evt) => openEvidence(ev, evt, rec.contextNote)"
-          />
-          <p v-else class="meta-text" style="margin: 0; font-size: 13px;">基于角色经验综合判断</p>
-
-          <div class="recommendation-foot">
-            <RouterLink
-              v-if="rec.roundNum !== undefined"
-              class="btn-inline btn-inline-accent"
-              :to="{ name: 'interview', params: { mode, id }, hash: `#turn-${rec.item.turnId}` }"
-            >
-              <span>回到第 {{ rec.roundNum }} 轮</span>
-              <AppIcon :icon="ArrowRight" />
-            </RouterLink>
-          </div>
-
-          <div v-if="rec.teacher" class="rec-signature">
-            <div class="rec-signature-text">
-              <span class="rec-signature-name">{{ rec.teacher.role.name }}</span>
-              <span class="meta-text topic-dot">{{ rec.teacher.role.expertise }}</span>
-            </div>
-            <img
-              v-if="avatarImage(rec.teacher.role)"
-              class="avatar-signature"
-              :src="avatarImage(rec.teacher.role)"
-              :alt="rec.teacher.role.name"
-            />
-            <span v-else class="avatar-circle" :class="rec.teacher.avatarClass" aria-hidden="true">
-              {{ rec.teacher.shortName.slice(0, 1) || '师' }}
-            </span>
-          </div>
-        </article>
-      </div>
-      <p v-else class="meta-text">当前筛选条件下暂无建议，可切换「全部教师」查看完整结论。</p>
-
-      <!-- Multi-Teacher Perspectives & Orchestrator Summary -->
-      <section v-if="teachers.length > 1" class="section-stack" aria-labelledby="perspectives-heading">
-        <div class="top-nav">
-          <h2 id="perspectives-heading">多导师观点对比</h2>
-          <span v-if="orchestratorMetrics" class="meta-text">
-            {{ orchestratorMetrics.converged ? '已收敛' : `共 ${orchestratorMetrics.steps} 步` }}
-            <template v-if="orchestratorMetrics.agreementPct !== null"> · 共识 {{ orchestratorMetrics.agreementPct }}%</template>
-          </span>
+          <p v-else class="res-empty-note">当前筛选暂无建议</p>
         </div>
-        <div class="res-perspectives">
-          <article v-for="t in teachers" :key="t.role.id" class="res-perspective-item liquid-glass">
-            <div class="res-perspective-head">
-              <strong>{{ t.shortName }}</strong>
-              <span class="meta-text">{{ t.stanceTag }} · {{ t.turnsCount }} 轮</span>
-            </div>
-            <p class="res-perspective-claim">“<HighlightText :text="t.keyClaim" />”</p>
-          </article>
-        </div>
-      </section>
 
-      <!-- Actionable Open Questions -->
-      <section class="section-stack" aria-labelledby="open-questions">
-        <div class="top-nav">
-          <h2 id="open-questions">仍待核实的问题</h2>
-          <span class="accent-value" style="font-size: 14px">{{ result.openQuestions.length }} 项</span>
-        </div>
-        <ul v-if="result.openQuestions.length" class="plain-list">
-          <li v-for="question in result.openQuestions" :key="question">
-            <button
-              type="button"
-              class="speech-part body-text res-check-item"
-              :class="{ 'is-checked': checkedQuestions[question] }"
-              data-kind="问题"
-              :aria-pressed="Boolean(checkedQuestions[question])"
-              @click="toggleCheckQuestion(question)"
-            >
-              <span class="res-check-mark" aria-hidden="true">
-                <AppIcon v-if="checkedQuestions[question]" :icon="Check" />
+        <!-- TAB 2: Flat Perspectives, Checklist & Evidence -->
+        <div v-else-if="activeTab === 'evidence'" class="res-tab-pane">
+          <section v-if="teachers.length > 1" class="res-group" aria-label="导师立场">
+            <div class="res-group-head">
+              <h2>导师立场</h2>
+              <span v-if="orchestratorMetrics?.agreementPct !== null && orchestratorMetrics" class="res-group-num">
+                共识 {{ orchestratorMetrics.agreementPct }}%
               </span>
-              <span>{{ question }}</span>
-            </button>
-          </li>
-        </ul>
-        <p v-else class="meta-text">暂无</p>
-      </section>
+            </div>
+            <div class="res-group-card liquid-glass">
+              <button
+                v-for="t in teachers"
+                :key="t.role.id"
+                type="button"
+                class="res-perspective-row"
+                @click="jumpToTeacherRecs(t.role.id)"
+              >
+                <div class="res-perspective-top">
+                  <div class="res-rec-author">
+                    <img
+                      v-if="avatarImage(t.role)"
+                      :src="avatarImage(t.role)"
+                      :alt="t.role.name"
+                      class="avatar-img avatar-xs"
+                    />
+                    <strong>{{ t.shortName }}</strong>
+                    <span class="res-perspective-stance">{{ t.stanceTag }}</span>
+                  </div>
+                  <span class="res-perspective-go">
+                    <span>{{ t.turnsCount }} 轮</span>
+                    <AppIcon :icon="ArrowUpRight" />
+                  </span>
+                </div>
+                <p class="res-perspective-claim"><HighlightText :text="t.keyClaim" /></p>
+              </button>
+            </div>
+          </section>
 
-      <!-- Consolidated RAG Evidence Library -->
-      <section v-if="evidenceLibrary.length" id="evidence-library" class="section-stack" aria-labelledby="rag-library-heading">
-        <div class="top-nav">
-          <h2 id="rag-library-heading">本场参考依据</h2>
-          <span class="accent-value" style="font-size: 14px">{{ evidenceLibrary.length }} 份</span>
-        </div>
-        <div class="res-ev-list">
-          <button
-            v-for="item in evidenceLibrary"
-            :key="item.entry.id"
-            type="button"
-            class="res-ev-row liquid-glass"
-            @click="openEvidence(item.entry, $event)"
-          >
-            <span class="res-ev-idx">[{{ item.index }}]</span>
-            <span class="res-ev-title">{{ item.entry.label || '引用资料' }}</span>
-            <span class="res-ev-status" :class="`is-${item.entry.status}`">
-              {{ item.entry.status === 'available' ? '可溯源' : item.entry.status === 'restricted' ? '复核中' : '待核验' }}
-            </span>
-          </button>
-        </div>
-      </section>
+          <section v-if="result.openQuestions.length" class="res-group" aria-label="待核实清单">
+            <div class="res-group-head">
+              <h2>待核实</h2>
+              <span class="res-group-num">{{ result.openQuestions.length }}</span>
+            </div>
+            <ul class="res-group-card liquid-glass res-check-list">
+              <li v-for="question in result.openQuestions" :key="question">
+                <button
+                  type="button"
+                  class="res-check-row"
+                  :class="{ 'is-checked': checkedQuestions[question] }"
+                  :aria-pressed="Boolean(checkedQuestions[question])"
+                  @click="toggleCheckQuestion(question)"
+                >
+                  <span class="res-check-mark" aria-hidden="true">
+                    <AppIcon v-if="checkedQuestions[question]" :icon="Check" />
+                  </span>
+                  <span>{{ question }}</span>
+                </button>
+              </li>
+            </ul>
+          </section>
 
-      <!-- Interactive User Feedback Survey -->
-      <FeedbackSurveyCard
-        :session-key="sessionKey"
-        :mode="mode"
-        :project-title="projectTitle"
-        :turns="snapshot.turns"
-        :roles="snapshot.roles"
-      />
-
-      <!-- Clean Export Actions -->
-      <section id="export-section" class="section-stack">
-        <div class="res-export-row">
-          <button
-            type="button"
-            class="btn btn-primary res-export-primary"
-            :disabled="Boolean(exportingKind)"
-            @click="exportMarkdownReport"
-          >
-            <AppIcon :icon="DocumentDownload" />
-            <span>{{ exportingKind === 'md' ? '导出中…' : '导出报告' }}</span>
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary res-export-sec"
-            :disabled="Boolean(exportingKind) || (mode === 'live' && !online)"
-            @click="exportJsonArchive"
-          >
-            <AppIcon :icon="Download" />
-            <span>JSON</span>
-          </button>
-          <button type="button" class="btn btn-secondary res-export-icon" aria-label="打印报告" @click="printReport">
-            <AppIcon :icon="Printer" />
-          </button>
+          <section v-if="evidenceLibrary.length" class="res-group" aria-label="参考依据">
+            <div class="res-group-head">
+              <h2>参考依据</h2>
+              <span class="res-group-num">{{ evidenceLibrary.length }}</span>
+            </div>
+            <div class="res-group-card liquid-glass res-ev-list">
+              <button
+                v-for="item in evidenceLibrary"
+                :key="item.entry.id"
+                type="button"
+                class="res-ev-row"
+                @click="openEvidence(item.entry, $event)"
+              >
+                <span class="res-ev-idx">[{{ item.index }}]</span>
+                <span class="res-ev-title">{{ item.entry.label || '引用资料' }}</span>
+                <span class="res-ev-dot" :class="`is-${item.entry.status}`" aria-hidden="true" />
+                <span class="res-ev-status" :class="`is-${item.entry.status}`">
+                  {{ item.entry.status === 'available' ? '可溯源' : item.entry.status === 'restricted' ? '复核中' : '待核验' }}
+                </span>
+                <AppIcon :icon="ArrowUpRight" />
+              </button>
+            </div>
+          </section>
         </div>
-        <p v-if="exportMessage" class="meta-text" role="status">{{ exportMessage }}</p>
-      </section>
+
+        <!-- TAB 3: Flat Feedback Survey -->
+        <div v-else class="res-tab-pane">
+          <FeedbackSurveyCard
+            :session-key="sessionKey"
+            :mode="mode"
+            :project-title="projectTitle"
+            :turns="snapshot.turns"
+            :roles="snapshot.roles"
+          />
+        </div>
+      </div>
 
       <EvidenceDialog ref="evidenceDialog" />
     </template>
 
-    <p v-else-if="!message" class="meta-text" role="status">
-      {{ mode === 'live' ? (!online ? '联网后读取结果' : loading ? '正在读取结果…' : '等待读取结果…') : '完成全部轮次后即可查看结果。' }}
+    <p v-else-if="!message" class="res-empty-note" role="status">
+      {{ mode === 'live' ? (!online ? '联网后读取结果' : loading ? '正在读取…' : '等待结果…') : '完成后可查看结果' }}
     </p>
   </section>
 </template>

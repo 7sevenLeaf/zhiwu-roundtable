@@ -3,7 +3,6 @@ import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import {
   AlertCircle,
   ArrowUpRight,
-  BookOpen,
   Check,
   Clock,
   Copy,
@@ -74,25 +73,29 @@ const sourceDomain = computed(() => {
   }
 })
 
+const metaLine = computed(() =>
+  [sourceDomain.value, activeContextNote.value, activeEvidence.value?.locator].filter(Boolean).join(' · '),
+)
+
 const statusMeta = computed(() => {
   const status = activeEvidence.value?.status
   if (status === 'available') {
     return {
       tone: 'is-available',
-      label: '官方可溯源',
+      label: '可溯源',
       icon: ShieldCheck,
     }
   }
   if (status === 'restricted') {
     return {
       tone: 'is-restricted',
-      label: '授权复核中',
+      label: '复核中',
       icon: ShieldLock,
     }
   }
   return {
     tone: 'is-pending',
-    label: '检索核验中',
+    label: '待核验',
     icon: Clock,
   }
 })
@@ -158,25 +161,25 @@ async function openSource(url: string) {
     await openPublicSource(url)
   } catch {
     if (isImperative.value) {
-      imperativeError.value = '无法打开外部资料链接，请检查浏览器拦截设置后重试。'
+      imperativeError.value = '无法打开外部链接'
     }
   }
 }
 
 function formatCitationText(item: Evidence): string {
   const lines: string[] = []
-  lines.push(`【RAG 引用依据】${item.label || item.id}`)
-  if (activeContextNote.value) lines.push(`引用上下文：${activeContextNote.value}`)
-  if (item.locator) lines.push(`出处定位：${item.locator}`)
+  lines.push(`【引用依据】${item.label || item.id}`)
+  if (activeContextNote.value) lines.push(`出处：${activeContextNote.value}`)
+  if (item.locator) lines.push(`定位：${item.locator}`)
   if (item.status === 'available' && item.excerpt) {
-    lines.push(`原文摘录：${item.excerpt}`)
+    lines.push(`摘录：${item.excerpt}`)
   } else if (item.status === 'restricted') {
-    lines.push('核验状态：授权复核中（受限语料，遵守隐私与版权边界，仅提供编号定位）')
+    lines.push('状态：授权复核中')
   } else {
-    lines.push('核验状态：待核验（请结合目标高校或官方最新通知核实）')
+    lines.push('状态：待核验')
   }
   if (item.status === 'available' && item.sourceUrl) {
-    lines.push(`权威来源：${item.sourceUrl}`)
+    lines.push(`链接：${item.sourceUrl}`)
   }
   return lines.join('\n')
 }
@@ -206,7 +209,7 @@ async function copyCitation() {
     }, 2200)
   } catch {
     if (isImperative.value) {
-      imperativeError.value = '复制失败，请手动选中上方依据内容复制。'
+      imperativeError.value = '复制失败'
     }
   }
 }
@@ -241,118 +244,86 @@ defineExpose({ open, close })
   <Teleport to="body">
     <dialog
       ref="dialog"
-      class="evidence-dialog rag-dialog"
+      class="evidence-dialog rag-dialog liquid-glass-sheet"
       :aria-labelledby="headingId"
       @click.self="close"
       @close="restoreFocus"
     >
-    <div v-if="activeEvidence" class="rag-dialog-inner">
-      <header class="rag-dialog-head">
-        <div class="rag-dialog-badges">
-          <span class="rag-dialog-kicker">RAG 证据溯源</span>
-          <span class="rag-status-pill" :class="statusMeta.tone">
+      <div v-if="activeEvidence" class="rag-dialog-inner">
+        <header class="rag-dialog-head">
+          <span class="rag-status-text" :class="statusMeta.tone">
             <AppIcon :icon="statusMeta.icon" />
             <span>{{ statusMeta.label }}</span>
           </span>
+          <button
+            ref="closeButton"
+            type="button"
+            class="icon-btn"
+            aria-label="关闭"
+            @click="close"
+          >
+            <AppIcon :icon="X" />
+          </button>
+        </header>
+
+        <div class="rag-dialog-title-block">
+          <h2 :id="headingId" class="rag-dialog-title">
+            {{ activeEvidence.label || '引用依据' }}
+          </h2>
+          <p v-if="metaLine" class="rag-dialog-meta">{{ metaLine }}</p>
         </div>
-        <button
-          ref="closeButton"
-          type="button"
-          class="rag-dialog-close"
-          aria-label="关闭资料溯源弹窗"
-          @click="close"
-        >
-          <AppIcon :icon="X" />
-        </button>
-      </header>
 
-      <div class="rag-dialog-title-block">
-        <h2 :id="headingId" class="rag-dialog-title">
-          {{ activeEvidence.label || '引用依据详情' }}
-        </h2>
-        <div v-if="activeContextNote || activeEvidence.locator || sourceDomain" class="rag-dialog-meta-row">
-          <span v-if="activeContextNote" class="rag-context-pill">
-            {{ activeContextNote }}
-          </span>
-          <span v-if="sourceDomain" class="rag-domain-chip is-strong">
-            {{ sourceDomain }}
-          </span>
+        <div v-if="activeLoading" class="rag-dialog-loading" role="status">
+          <span>正在读取原文…</span>
         </div>
-        <p v-if="activeEvidence.locator" class="rag-dialog-locator">
-          <AppIcon :icon="BookOpen" />
-          <span>{{ activeEvidence.locator }}</span>
-        </p>
-      </div>
 
-      <div v-if="activeLoading" class="rag-dialog-loading" role="status">
-        <span class="rag-loading-dot" aria-hidden="true" />
-        <span>正在核验并读取原始引证材料…</span>
-      </div>
+        <div v-else-if="activeError" class="rag-dialog-alert" role="alert">
+          <AppIcon :icon="AlertCircle" />
+          <span>{{ activeError }}</span>
+        </div>
 
-      <div v-else-if="activeError" class="rag-dialog-alert" role="alert">
-        <AppIcon :icon="AlertCircle" />
-        <span>{{ activeError }}</span>
-      </div>
-
-      <template v-else-if="activeEvidence.status === 'available'">
-        <blockquote v-if="activeEvidence.excerpt" class="rag-quote-card">
-          <span class="rag-quote-label">原文摘录</span>
-          <p class="rag-quote-body">
+        <template v-else-if="activeEvidence.status === 'available'">
+          <blockquote v-if="activeEvidence.excerpt" class="rag-quote">
             <HighlightText :text="activeEvidence.excerpt" />
+          </blockquote>
+          <p v-if="activeEvidence.exportStatus === 'restricted'" class="rag-note-line">
+            <AppIcon :icon="ShieldLock" />
+            <span>导出档案时将自动脱敏</span>
           </p>
-        </blockquote>
-        <p v-else class="rag-empty-note">
-          该条权威资料已通过来源核验，可直接前往下方原网页查阅完整条款。
+        </template>
+
+        <p v-else-if="activeEvidence.status === 'restricted'" class="rag-note-line">
+          <AppIcon :icon="ShieldLock" />
+          <span>受限语料，仅保留编号与定位信息</span>
         </p>
 
-        <div v-if="activeEvidence.exportStatus === 'restricted'" class="rag-compliance-inline">
-          <AppIcon :icon="ShieldLock" />
-          <span>本条资料支持页内溯源阅读；导出数据档案时将按合规策略自动脱敏。</span>
-        </div>
-      </template>
-
-      <div v-else-if="activeEvidence.status === 'restricted'" class="rag-compliance-box">
-        <div class="rag-compliance-head">
-          <AppIcon :icon="ShieldLock" />
-          <strong>授权复核中 · 严守数据与版权合规边界</strong>
-        </div>
-        <p>
-          该条目来源于院系内部教学复盘或受限调研语料，当前公开转载与原文导出授权仍在复核中。为避免未授权传播或隐私泄露，系统仅展示资料编号与定位摘要，不直接暴露原始全文及外部链接。
-        </p>
-      </div>
-
-      <div v-else class="rag-compliance-box is-pending">
-        <div class="rag-compliance-head">
+        <p v-else class="rag-note-line">
           <AppIcon :icon="Clock" />
-          <strong>资料待核验 · 建议以官方最新通知为准</strong>
-        </div>
-        <p>
-          该条依据当前尚未完成在线原文校验或需要结合你所在高校最新教务政策核实。执行前请以目标院校官网与教务处当年度公告为准。
+          <span>请以目标院校官方最新公告为准</span>
         </p>
+
+        <footer class="rag-dialog-footer">
+          <button
+            type="button"
+            class="rag-action-btn is-secondary"
+            :class="{ 'is-copied': copyDone }"
+            @click="copyCitation"
+          >
+            <AppIcon :icon="copyDone ? Check : Copy" />
+            <span>{{ copyDone ? '已复制' : '复制引用' }}</span>
+          </button>
+
+          <button
+            v-if="activeEvidence.status === 'available' && activeEvidence.sourceUrl"
+            type="button"
+            class="rag-action-btn is-primary"
+            @click="openSource(activeEvidence.sourceUrl)"
+          >
+            <span>查看原文</span>
+            <AppIcon :icon="ArrowUpRight" />
+          </button>
+        </footer>
       </div>
-
-      <footer class="rag-dialog-footer">
-        <button
-          type="button"
-          class="rag-action-btn is-secondary"
-          :class="{ 'is-copied': copyDone }"
-          @click="copyCitation"
-        >
-          <AppIcon :icon="copyDone ? Check : Copy" />
-          <span>{{ copyDone ? '已复制引用依据' : '复制引用依据' }}</span>
-        </button>
-
-        <button
-          v-if="activeEvidence.status === 'available' && activeEvidence.sourceUrl"
-          type="button"
-          class="rag-action-btn is-primary"
-          @click="openSource(activeEvidence.sourceUrl)"
-        >
-          <span>前往权威原网页</span>
-          <AppIcon :icon="ArrowUpRight" />
-        </button>
-      </footer>
-    </div>
     </dialog>
   </Teleport>
 </template>
