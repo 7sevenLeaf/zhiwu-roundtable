@@ -6293,7 +6293,7 @@ select:focus-visible {
 }
 
 .stt.is-open .stt-frame {
-  --fold: calc(var(--r) * 2.92);
+  --fold: calc(var(--r) * 2.78);
 }
 
 .stt-flapwrap {
@@ -6310,7 +6310,7 @@ select:focus-visible {
   color: var(--stt-ink, #0d1115);
   clip-path: inset(0 0 var(--fold) 0 round 0 0 var(--R) var(--R));
   transition: clip-path 0.85s cubic-bezier(0.22, 1, 0.36, 1);
-  padding: 22px 20px 0;
+  padding: 36px 20px 0;
 }
 
 .stt-flap::before {
@@ -6374,8 +6374,8 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 4px;
-  padding-bottom: 16px;
+  margin-top: 0;
+  padding-bottom: 14px;
 }
 
 .stt-title {
@@ -6452,7 +6452,7 @@ select:focus-visible {
 
 .stt-dock {
   position: relative;
-  height: calc(var(--r) * 2.95);
+  height: calc(var(--r) * 2.75);
   display: flex;
   justify-content: center;
   align-items: flex-end;

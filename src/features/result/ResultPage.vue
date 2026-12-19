@@ -686,13 +686,13 @@ function printReport() {
       @action="scrollToWorkspace"
     />
 
-    <!-- Separate Tinted Blocks for Question & Background -->
+    <!-- Separate Liquid-Glass Tinted Blocks for Question & Background -->
     <div v-if="interviewQuestion || metaSummaryLine" class="res-brief-stack">
-      <p v-if="interviewQuestion" class="res-tint-block is-question">
+      <p v-if="interviewQuestion" class="res-tint-block is-question liquid-glass">
         <span class="res-tint-k">问题</span>
         <span>{{ interviewQuestion }}</span>
       </p>
-      <p v-if="metaSummaryLine" class="res-tint-block is-context">
+      <p v-if="metaSummaryLine" class="res-tint-block is-context liquid-glass">
         <span class="res-tint-k">背景</span>
         <span>{{ metaSummaryLine }}</span>
       </p>
@@ -784,9 +784,9 @@ function printReport() {
           </div>
 
           <template v-if="filteredRecommendations.length">
-            <!-- DEFAULT: Circular Stacked Deck (Left: 3D Avatar Stack, Right: Active Info) -->
-            <div v-if="!isRecsExpanded && activeDeckRec" ref="deckStageRef" class="res-deck-stage liquid-glass">
-              <div class="res-deck-grid">
+            <!-- DEFAULT: Borderless Stacked Deck (Left: 3D Avatar Stack, Right: Conclusion bounded to portrait, Bottom: Horizontal 条件/待核) -->
+            <div v-if="!isRecsExpanded && activeDeckRec" ref="deckStageRef" class="res-deck-stage">
+              <div class="res-deck-hero">
                 <div class="res-deck-visual" aria-label="导师头像卡片堆叠">
                   <button
                     v-for="(rec, idx) in filteredRecommendations"
@@ -813,7 +813,7 @@ function printReport() {
                   </button>
                 </div>
 
-                <div ref="deckInfoRef" class="res-deck-info">
+                <div ref="deckInfoRef" class="res-deck-copy">
                   <header class="res-rec-head">
                     <div v-if="activeDeckRec.teacher" class="res-rec-author">
                       <strong class="res-deck-name">{{ activeDeckRec.teacher.shortName }}</strong>
@@ -841,41 +841,49 @@ function printReport() {
                     </div>
                   </header>
 
-                  <template v-for="(part, index) in activeDeckRec.parts" :key="index">
-                    <h3 v-if="index === 0" class="res-rec-title">
-                      <HighlightText
-                        :text="part.text"
-                        :highlights="activeDeckRec.item.highlightSpans?.length ? activeDeckRec.item.highlightSpans : activeDeckRec.item.highlights"
-                      />
-                    </h3>
-                    <p v-else class="res-rec-body">
-                      <HighlightText
-                        :text="part.text"
-                        :highlights="activeDeckRec.item.highlightSpans?.length ? activeDeckRec.item.highlightSpans : activeDeckRec.item.highlights"
-                      />
-                    </p>
-                  </template>
-
-                  <p v-if="activeDeckRec.item.conditions.length" class="res-rec-detail is-blue">
-                    <span class="res-rec-k">条件</span>
-                    <span><HighlightText :text="activeDeckRec.item.conditions.join(' · ')" /></span>
-                  </p>
-
-                  <p v-if="activeDeckRec.item.pendingChecks.length" class="res-rec-detail is-orange">
-                    <span class="res-rec-k">待核</span>
-                    <span>{{ activeDeckRec.item.pendingChecks.join('；') }}</span>
-                  </p>
-
-                  <EvidenceLinks
-                    v-if="activeDeckRec.item.evidenceIds.length"
-                    :ids="activeDeckRec.item.evidenceIds"
-                    :evidence="evidencePool"
-                    :remote="mode === 'live'"
-                    compact
-                    @open="(ev, evt) => openEvidence(ev, evt, activeDeckRec?.contextNote)"
-                  />
+                  <div class="res-deck-conclusion">
+                    <template v-for="(part, index) in activeDeckRec.parts" :key="index">
+                      <h3 v-if="index === 0" class="res-rec-title">
+                        <HighlightText
+                          :text="part.text"
+                          :highlights="activeDeckRec.item.highlightSpans?.length ? activeDeckRec.item.highlightSpans : activeDeckRec.item.highlights"
+                        />
+                      </h3>
+                      <p v-else class="res-rec-body">
+                        <HighlightText
+                          :text="part.text"
+                          :highlights="activeDeckRec.item.highlightSpans?.length ? activeDeckRec.item.highlightSpans : activeDeckRec.item.highlights"
+                        />
+                      </p>
+                    </template>
+                  </div>
                 </div>
               </div>
+
+              <div
+                v-if="activeDeckRec.item.conditions.length || activeDeckRec.item.pendingChecks.length"
+                class="res-deck-details-row"
+                :class="{ 'is-single': !(activeDeckRec.item.conditions.length && activeDeckRec.item.pendingChecks.length) }"
+              >
+                <p v-if="activeDeckRec.item.conditions.length" class="res-rec-detail is-blue liquid-glass">
+                  <span class="res-rec-k">条件</span>
+                  <span><HighlightText :text="activeDeckRec.item.conditions.join(' · ')" /></span>
+                </p>
+
+                <p v-if="activeDeckRec.item.pendingChecks.length" class="res-rec-detail is-orange liquid-glass">
+                  <span class="res-rec-k">待核</span>
+                  <span>{{ activeDeckRec.item.pendingChecks.join('；') }}</span>
+                </p>
+              </div>
+
+              <EvidenceLinks
+                v-if="activeDeckRec.item.evidenceIds.length"
+                :ids="activeDeckRec.item.evidenceIds"
+                :evidence="evidencePool"
+                :remote="mode === 'live'"
+                compact
+                @open="(ev, evt) => openEvidence(ev, evt, activeDeckRec?.contextNote)"
+              />
 
               <div v-if="filteredRecommendations.length > 1" class="res-deck-footer">
                 <div class="res-deck-arrows">
@@ -968,12 +976,12 @@ function printReport() {
                   </p>
                 </template>
 
-                <p v-if="rec.item.conditions.length" class="res-rec-detail is-blue">
+                <p v-if="rec.item.conditions.length" class="res-rec-detail is-blue liquid-glass">
                   <span class="res-rec-k">条件</span>
                   <span><HighlightText :text="rec.item.conditions.join(' · ')" /></span>
                 </p>
 
-                <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-orange">
+                <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-orange liquid-glass">
                   <span class="res-rec-k">待核</span>
                   <span>{{ rec.item.pendingChecks.join('；') }}</span>
                 </p>
