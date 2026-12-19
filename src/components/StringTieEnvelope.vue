@@ -428,7 +428,7 @@ function measure() {
   const pad = Math.max(10, r * 0.2)
   const box = { left: pad, top: seam + pad, right: sim.w - pad, bottom: Math.max(seam + pad + 36, sim.h - pad) }
   const narrow = sim.w < 640
-  sim.rest = resample(restPath(bottom, L, r * (narrow ? 0.56 : 0.66), box, narrow ? 1.5 : 1.4, 2), SEGMENTS)
+  sim.rest = resample(restPath(bottom, L, r * (narrow ? 0.42 : 0.56), box, narrow ? 0.58 : 1.18, 2), SEGMENTS)
   if (cordRef.value) {
     cordRef.value.setAttribute('viewBox', `0 0 ${sim.w} ${sim.h}`)
     cordRef.value.setAttribute('width', String(sim.w))
@@ -438,7 +438,7 @@ function measure() {
     sim.rope = makeRope(sim.wind > 0.5 ? sim.tied : sim.rest)
   } else {
     sim.rope.seg = L / SEGMENTS
-    const k = Math.floor(sim.wind * Math.floor(SEGMENTS * 0.89))
+    const k = Math.floor(sim.wind * (SEGMENTS + 1))
     for (let i = 0; i < sim.rope.x.length; i++) {
       const q = i < k ? sim.tied[i] : sim.rest[i]
       sim.rope.x[i] = sim.rope.px[i] = q.x
@@ -457,12 +457,11 @@ function tick(now: number) {
 
   const rect = root.getBoundingClientRect()
   const p = scrollProgress(rect.top, rect.height, window.innerHeight)
-  const started = sim.seenAt > 0 && now - sim.seenAt > (sim.reduced ? 0 : 180)
+  const started = sim.seenAt > 0 && now - sim.seenAt > (sim.reduced ? 0 : 260)
   const target = sim.intent === 'sealed' && started && now >= sim.holdUntil ? p : 0
-  sim.wind = sim.reduced ? target : stepWind(sim.wind, target, dt, sim.fast ? 1.4 : 0.72)
+  sim.wind = sim.reduced ? target : stepWind(sim.wind, target, dt, sim.fast ? 1.5 : 0.85)
   if (sim.wind === target) sim.fast = false
-  const maxLocked = Math.floor(SEGMENTS * 0.89)
-  const locked = sim.wind * maxLocked
+  const locked = sim.wind * (SEGMENTS + 1)
 
   if (spinTopRef.value) spinTopRef.value.style.transform = `rotate(${round(sim.wind * 540)}deg)`
   if (spinBotRef.value) spinBotRef.value.style.transform = `rotate(${round(sim.wind * -200)}deg)`
@@ -476,19 +475,18 @@ function tick(now: number) {
     }
   } else {
     sim.acc += dt
-    const tSec = now * 0.001
     while (sim.acc >= 1 / 60) {
       sim.acc -= 1 / 60
       const ptr = sim.ptr
       const freeStart = Math.max(1, Math.floor(locked))
       if (ptr && !sim.drag) {
-        const reach = 48
+        const reach = 46
         for (let i = freeStart; i < sim.rope.x.length; i++) {
           const dx = sim.rope.x[i] - ptr.x
           const dy = sim.rope.y[i] - ptr.y
           const d2 = dx * dx + dy * dy
           if (d2 < reach * reach) {
-            const f = (1 - Math.sqrt(d2) / reach) * 0.24
+            const f = (1 - Math.sqrt(d2) / reach) * 0.22
             sim.rope.x[i] += ptr.vx * f
             sim.rope.y[i] += ptr.vy * f
           }
@@ -496,32 +494,12 @@ function tick(now: number) {
         ptr.vx *= 0.6
         ptr.vy *= 0.6
       }
-      if (!sim.drag && sim.wind > 0.92) {
-        const tailBase = Math.max(1, Math.floor(locked))
-        for (let i = tailBase; i < sim.rope.x.length; i++) {
-          const frac = (i - tailBase + 1) / Math.max(1, sim.rope.x.length - tailBase)
-          const targetPt = sim.tied[i]
-          if (targetPt) {
-            sim.rope.x[i] += (targetPt.x - sim.rope.x[i]) * 0.045
-            sim.rope.y[i] += (targetPt.y - sim.rope.y[i]) * 0.045
-          }
-          sim.rope.x[i] += Math.sin(tSec * 2.1 + i * 0.35) * 0.09 * frac
-          sim.rope.y[i] += Math.cos(tSec * 1.65 + i * 0.28) * 0.06 * frac
-        }
-      }
-      stepRope(
-        sim.rope,
-        sim.tied,
-        sim.wind > 0.92 ? sim.tied : sim.rest,
-        locked,
-        sim.drag ? 0 : (sim.wind > 0.92 ? 0.035 : sim.attract),
-        sim.drag,
-      )
+      stepRope(sim.rope, sim.tied, sim.rest, locked, sim.attract, sim.drag)
     }
   }
   draw()
 
-  const isLoose = true
+  const isLoose = locked < SEGMENTS * 0.98
   if (isLoose !== sim.loose) {
     sim.loose = isLoose
     loose.value = isLoose
@@ -571,7 +549,7 @@ function toLocal(e: PointerEvent) {
 function onCordDown(e: PointerEvent) {
   if (!sim.rope) return
   const p = toLocal(e)
-  const i = nearestFree(sim.rope, p.x, p.y, sim.wind * Math.floor(SEGMENTS * 0.89), 34)
+  const i = nearestFree(sim.rope, p.x, p.y, sim.wind * (SEGMENTS + 1), 30)
   if (i < 0) return
   e.preventDefault()
   ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
@@ -720,11 +698,25 @@ onUnmounted(() => {
               <span ref="spinTopRef" class="stt-spin">
                 <svg viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
                   <defs>
+                    <filter :id="`${uid}tp`" x="-5%" y="-5%" width="110%" height="110%">
+                      <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="3" seed="7" result="n" />
+                      <feDiffuseLighting in="n" surfaceScale="1.4" diffuseConstant="1.05" lighting-color="#fff" result="l">
+                        <feDistantLight azimuth="235" elevation="56" />
+                      </feDiffuseLighting>
+                      <feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="0.62" k2="0" k3="0.44" k4="0" result="m" />
+                      <feComposite in="m" in2="SourceAlpha" operator="in" />
+                    </filter>
                     <linearGradient :id="`${uid}tm`" x1="0" y1="0" x2="1" y2="1">
                       <stop offset="0" stop-color="#d9def5" />
-                      <stop offset=".35" stop-color="#6b75a8" />
-                      <stop offset=".6" stop-color="#1a1f45" />
+                      <stop offset=".3" stop-color="#6b75a8" />
+                      <stop offset=".55" stop-color="#1a1f45" />
+                      <stop offset=".8" stop-color="#8d97c8" />
                       <stop offset="1" stop-color="#262b58" />
+                    </linearGradient>
+                    <linearGradient :id="`${uid}tn`" x1="1" y1="1" x2="0" y2="0">
+                      <stop offset="0" stop-color="#c4cbea" />
+                      <stop offset=".45" stop-color="#3a4274" />
+                      <stop offset="1" stop-color="#11142e" />
                     </linearGradient>
                     <mask :id="`${uid}th`">
                       <rect x="-100" y="-100" width="200" height="200" fill="#fff" />
@@ -732,10 +724,12 @@ onUnmounted(() => {
                     </mask>
                   </defs>
                   <g :mask="`url(#${uid}th)`">
-                    <circle r="95" :fill="accent" />
-                    <circle r="33" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="3.5" />
+                    <circle r="95" :fill="accent" :filter="`url(#${uid}tp)`" />
+                    <circle r="33" fill="none" stroke="rgba(0,0,0,.16)" stroke-width="3.5" />
+                    <circle r="35.5" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.5" />
                     <circle r="26" :fill="`url(#${uid}tm)`" />
-                    <circle r="18.5" fill="#232a52" />
+                    <circle r="26" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1" />
+                    <circle r="18.5" :fill="`url(#${uid}tn)`" />
                     <circle r="13" fill="none" stroke="#0b0d22" stroke-width="2.2" />
                   </g>
                 </svg>
@@ -743,7 +737,7 @@ onUnmounted(() => {
               <svg class="stt-gloss" viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
                 <defs>
                   <radialGradient :id="`${uid}tg`" cx=".32" cy=".26" r=".85">
-                    <stop offset="0" stop-color="#fff" stop-opacity=".28" />
+                    <stop offset="0" stop-color="#fff" stop-opacity=".26" />
                     <stop offset=".5" stop-color="#fff" stop-opacity="0" />
                     <stop offset="1" stop-color="#000" stop-opacity=".24" />
                   </radialGradient>
@@ -754,8 +748,9 @@ onUnmounted(() => {
                 </defs>
                 <g :mask="`url(#${uid}tk)`">
                   <circle r="95" :fill="`url(#${uid}tg)`" />
-                  <circle r="94" fill="none" stroke="rgba(255,255,255,.24)" stroke-width="1.4" />
+                  <circle r="94" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.4" />
                   <path d="M-17 -12A21 21 0 0 1 -3 -21" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2.6" stroke-linecap="round" />
+                  <path d="M14 15A21 21 0 0 1 3 21" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.6" stroke-linecap="round" />
                 </g>
               </svg>
             </button>
@@ -801,11 +796,25 @@ onUnmounted(() => {
             <span ref="spinBotRef" class="stt-spin">
               <svg viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
                 <defs>
+                  <filter :id="`${uid}bp`" x="-5%" y="-5%" width="110%" height="110%">
+                    <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="3" seed="7" result="n" />
+                    <feDiffuseLighting in="n" surfaceScale="1.4" diffuseConstant="1.05" lighting-color="#fff" result="l">
+                      <feDistantLight azimuth="235" elevation="56" />
+                    </feDiffuseLighting>
+                    <feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="0.62" k2="0" k3="0.44" k4="0" result="m" />
+                    <feComposite in="m" in2="SourceAlpha" operator="in" />
+                  </filter>
                   <linearGradient :id="`${uid}bm`" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0" stop-color="#d9def5" />
-                    <stop offset=".35" stop-color="#6b75a8" />
-                    <stop offset=".6" stop-color="#1a1f45" />
+                    <stop offset=".3" stop-color="#6b75a8" />
+                    <stop offset=".55" stop-color="#1a1f45" />
+                    <stop offset=".8" stop-color="#8d97c8" />
                     <stop offset="1" stop-color="#262b58" />
+                  </linearGradient>
+                  <linearGradient :id="`${uid}bn`" x1="1" y1="1" x2="0" y2="0">
+                    <stop offset="0" stop-color="#c4cbea" />
+                    <stop offset=".45" stop-color="#3a4274" />
+                    <stop offset="1" stop-color="#11142e" />
                   </linearGradient>
                   <mask :id="`${uid}bh`">
                     <rect x="-100" y="-100" width="200" height="200" fill="#fff" />
@@ -813,10 +822,12 @@ onUnmounted(() => {
                   </mask>
                 </defs>
                 <g :mask="`url(#${uid}bh)`">
-                  <circle r="95" :fill="accent" />
-                  <circle r="33" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="3.5" />
+                  <circle r="95" :fill="accent" :filter="`url(#${uid}bp)`" />
+                  <circle r="33" fill="none" stroke="rgba(0,0,0,.16)" stroke-width="3.5" />
+                  <circle r="35.5" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.5" />
                   <circle r="26" :fill="`url(#${uid}bm)`" />
-                  <circle r="18.5" fill="#232a52" />
+                  <circle r="26" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1" />
+                  <circle r="18.5" :fill="`url(#${uid}bn)`" />
                   <circle r="13" fill="none" stroke="#0b0d22" stroke-width="2.2" />
                 </g>
               </svg>
@@ -824,7 +835,7 @@ onUnmounted(() => {
             <svg class="stt-gloss" viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
               <defs>
                 <radialGradient :id="`${uid}bg`" cx=".32" cy=".26" r=".85">
-                  <stop offset="0" stop-color="#fff" stop-opacity=".28" />
+                  <stop offset="0" stop-color="#fff" stop-opacity=".26" />
                   <stop offset=".5" stop-color="#fff" stop-opacity="0" />
                   <stop offset="1" stop-color="#000" stop-opacity=".24" />
                 </radialGradient>
@@ -835,8 +846,9 @@ onUnmounted(() => {
               </defs>
               <g :mask="`url(#${uid}bk)`">
                 <circle r="95" :fill="`url(#${uid}bg)`" />
-                <circle r="94" fill="none" stroke="rgba(255,255,255,.24)" stroke-width="1.4" />
+                <circle r="94" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.4" />
                 <path d="M-17 -12A21 21 0 0 1 -3 -21" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2.6" stroke-linecap="round" />
+                <path d="M14 15A21 21 0 0 1 3 21" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.6" stroke-linecap="round" />
               </g>
             </svg>
           </button>
