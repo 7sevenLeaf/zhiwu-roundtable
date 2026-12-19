@@ -118,13 +118,6 @@ const turnRoundNumbers = computed(() =>
 )
 const roleMap = computed(() => new Map(snapshot.value?.roles.map((role) => [role.id, role]) ?? []))
 
-const totalRoundsText = computed(() => {
-  const snap = snapshot.value
-  if (!snap) return '结案'
-  const rounds = snap.progress.completedRounds ?? snap.turns.length
-  return `${rounds} 轮`
-})
-
 const gradeText = computed(() => {
   const g = snapshot.value?.config.grade ?? 2
   return ['大一', '大二', '大三', '大四', '研一'][Math.max(0, Math.min(4, g - 1))] ?? `大${g}`
@@ -160,6 +153,8 @@ const displayConstraints = computed<string[]>(() => {
   return combined.filter((item) => !WEEKLY_HOURS_CONSTRAINT_RE.test(item))
 })
 
+const interviewQuestion = computed(() => (snapshot.value?.config.goal || '').trim())
+
 const metaSummaryLine = computed(() => {
   const snap = snapshot.value
   if (!snap) return ''
@@ -167,7 +162,7 @@ const metaSummaryLine = computed(() => {
     snap.config.major,
     gradeText.value,
     `${effectiveWeeklyHours.value}h/周`,
-    ...displayConstraints.value.slice(0, 2),
+    ...displayConstraints.value,
   ].filter(Boolean)
   return parts.join(' · ')
 })
@@ -212,11 +207,6 @@ const executiveConsensus = computed(() => {
   if (top) return top.text
   if (result.value?.reportSummary?.coreThesis) return result.value.reportSummary.coreThesis
   return '先锁定最小可行验证步骤，两周后按结果迭代。'
-})
-
-const envelopeTopic = computed(() => {
-  const raw = (snapshot.value?.config.goal || '').trim()
-  return raw.length > 18 ? `${raw.slice(0, 17)}…` : raw
 })
 
 const envelopeNote = computed(() => {
@@ -501,10 +491,9 @@ function printReport() {
     <StringTieEnvelope
       class="result-envelope-hero"
       title-id="result-title"
-      :meta="['智晤圆桌', totalRoundsText, '结案']"
+      :meta="[]"
       title="访谈"
       title-accent="结果"
-      :topic="envelopeTopic"
       :note="envelopeNote"
       :paper="isDarkTheme ? '#162033' : '#ffffff'"
       :ink="isDarkTheme ? '#090e18' : '#0d1115'"
@@ -513,8 +502,17 @@ function printReport() {
       @action="scrollToWorkspace"
     />
 
-    <!-- Plain Typographic Metadata Line (Zero Boxes / Chips) -->
-    <p v-if="metaSummaryLine" class="res-meta-line">{{ metaSummaryLine }}</p>
+    <!-- Separate Tinted Blocks for Question & Background -->
+    <div v-if="interviewQuestion || metaSummaryLine" class="res-brief-stack">
+      <p v-if="interviewQuestion" class="res-tint-block is-question">
+        <span class="res-tint-k">问题</span>
+        <span>{{ interviewQuestion }}</span>
+      </p>
+      <p v-if="metaSummaryLine" class="res-tint-block is-context">
+        <span class="res-tint-k">背景</span>
+        <span>{{ metaSummaryLine }}</span>
+      </p>
+    </div>
 
     <div v-if="message" class="notice-text">
       <p class="field-error" role="alert">{{ message }}</p>
@@ -643,12 +641,12 @@ function printReport() {
                 </p>
               </template>
 
-              <p v-if="rec.item.conditions.length" class="res-rec-detail">
+              <p v-if="rec.item.conditions.length" class="res-rec-detail is-blue">
                 <span class="res-rec-k">条件</span>
                 <span><HighlightText :text="rec.item.conditions.join(' · ')" /></span>
               </p>
 
-              <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-warn">
+              <p v-if="rec.item.pendingChecks.length" class="res-rec-detail is-orange">
                 <span class="res-rec-k">待核</span>
                 <span>{{ rec.item.pendingChecks.join('；') }}</span>
               </p>

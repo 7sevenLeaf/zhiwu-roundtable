@@ -260,12 +260,61 @@ dialog.evidence-dialog.rag-dialog::backdrop {
   text-align: center;
 }
 
-.res-meta-line {
+/* Separate Soft Color-Tinted Blocks for Question & Background */
+.res-brief-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.res-tint-block {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  text-align: center;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 15px;
+  border-radius: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.res-tint-k {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.res-tint-block.is-question {
+  background: rgba(255, 241, 214, 0.86);
+}
+
+.res-tint-block.is-question .res-tint-k {
+  color: #b45309;
+}
+
+.res-tint-block.is-context {
+  background: rgba(227, 241, 255, 0.84);
+}
+
+.res-tint-block.is-context .res-tint-k {
+  color: #1a5fa3;
+}
+
+:root[data-theme='dark'] .res-tint-block.is-question {
+  background: rgba(251, 191, 36, 0.14);
+}
+
+:root[data-theme='dark'] .res-tint-block.is-question .res-tint-k {
+  color: #fbbf24;
+}
+
+:root[data-theme='dark'] .res-tint-block.is-context {
+  background: rgba(77, 163, 255, 0.15);
+}
+
+:root[data-theme='dark'] .res-tint-block.is-context .res-tint-k {
+  color: #74b8ff;
 }
 
 /* Flat Typographic Tabs (Zero Nested Container / Zero Divider Line) */
@@ -455,20 +504,49 @@ dialog.evidence-dialog.rag-dialog::backdrop {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
   font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-secondary);
+  line-height: 1.52;
+  color: var(--text);
 }
 
 .res-rec-k {
   flex-shrink: 0;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
+  font-weight: 700;
 }
 
-.res-rec-detail.is-warn .res-rec-k {
-  color: var(--warning);
+.res-rec-detail.is-blue {
+  background: rgba(227, 241, 255, 0.82);
+}
+
+.res-rec-detail.is-blue .res-rec-k {
+  color: #1a5fa3;
+}
+
+.res-rec-detail.is-orange {
+  background: rgba(255, 241, 214, 0.86);
+}
+
+.res-rec-detail.is-orange .res-rec-k {
+  color: #b45309;
+}
+
+:root[data-theme='dark'] .res-rec-detail.is-blue {
+  background: rgba(77, 163, 255, 0.16);
+}
+
+:root[data-theme='dark'] .res-rec-detail.is-blue .res-rec-k {
+  color: #74b8ff;
+}
+
+:root[data-theme='dark'] .res-rec-detail.is-orange {
+  background: rgba(251, 191, 36, 0.15);
+}
+
+:root[data-theme='dark'] .res-rec-detail.is-orange .res-rec-k {
+  color: #fbbf24;
 }
 
 /* Tab 2: Single-Layer Grouped Glass Cards (Zero Nested Boxes / Zero Dividers) */

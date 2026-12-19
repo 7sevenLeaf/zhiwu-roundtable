@@ -6363,7 +6363,8 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 18px;
+  margin-top: 4px;
+  padding-bottom: 16px;
 }
 
 .stt-title {
