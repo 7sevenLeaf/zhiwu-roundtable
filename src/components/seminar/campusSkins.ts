@@ -31,6 +31,10 @@ export function createCampusSkins() {
 
   function release(skin: Skin) {
     skin.geometry.dispose()
+    const { map, normalMap, roughnessMap, metalnessMap } = skin.material
+    for (const texture of new Set([map, normalMap, roughnessMap, metalnessMap])) {
+      texture?.dispose()
+    }
     skin.material.dispose()
     skin.skeleton.dispose()
   }
