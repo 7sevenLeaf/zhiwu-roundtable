@@ -25,6 +25,7 @@ export type CharacterEmotion = 'neutral' | 'curious' | 'inspired' | 'warm' | 'fo
 export interface StageSpeechBubble {
   roleId: string
   roleName: string
+  student?: boolean
   expertise?: string
   text: string
   seq: number

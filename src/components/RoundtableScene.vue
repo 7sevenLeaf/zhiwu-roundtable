@@ -8,7 +8,7 @@ import campusURL from '../assets/seminar/hunnan.png'
 import roomURL from '../assets/seminar/seminar-room.webp'
 import type { RoleSnapshot } from '../domain/interview'
 import { avatarImage } from '../services/avatars'
-import { getActionBadge, getRoleTheme, type RoleThemeProfile } from '../services/roleTheme'
+import { getRoleTheme, type RoleThemeProfile } from '../services/roleTheme'
 import {
   finishCinematicFlyIn,
   type CharacterAction,
@@ -20,7 +20,7 @@ import {
 import { isDarkTheme } from '../services/theme'
 import { toggleSpeak, ttsState } from '../services/tts'
 import AppIcon from './AppIcon.vue'
-import HighlightText from './HighlightText.vue'
+import SpeechBlocks from './SpeechBlocks.vue'
 import { conversationShot, roomView } from './seminar/camera'
 import { createCampusSkins } from './seminar/campusSkins'
 import { perform, type Performer } from './seminar/motion'
@@ -289,27 +289,6 @@ function shortStanceLabel(role: RoleSnapshot): string {
   const theme = themeForRole(role)
   return theme.stanceTag.replace(/派$/, '')
 }
-
-function roleLabelStyle(role: RoleSnapshot) {
-  const theme = themeForRole(role)
-  return {
-    '--role-accent': theme.accent,
-    '--role-soft': isDarkTheme.value ? theme.darkSoftBg : theme.softBg,
-    '--role-border': theme.border,
-  }
-}
-
-const bubbleTheme = computed(() => {
-  const b = props.speechBubble
-  if (!b) return null
-  return getRoleTheme(b.roleId, b.roleName, b.expertise)
-})
-
-const bubbleActionBadge = computed(() => {
-  const b = props.speechBubble
-  if (!b || !b.action) return null
-  return getActionBadge(b.action, Boolean(b.isSupplement))
-})
 
 const isBubbleSpeaking = computed(() => {
   const b = props.speechBubble
@@ -1098,15 +1077,17 @@ function updateLabels() {
   }
 
   placed.sort((a, b) => a.y - b.y)
-  for (let i = 1; i < placed.length; i++) {
-    const curr = placed[i]
-    for (let j = 0; j < i; j++) {
-      const prev = placed[j]
-      if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 6 && Math.abs(curr.y - prev.y) < 42) {
-        if (prev.y - 44 >= 76) {
-          prev.y = Math.round(prev.y - 44)
-        } else {
-          curr.y = Math.round(Math.min(height - 96, prev.y + 44))
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < placed.length; i++) {
+      const curr = placed[i]
+      for (let j = 0; j < i; j++) {
+        const prev = placed[j]
+        if (Math.abs(curr.x - prev.x) < prev.halfW + curr.halfW + 8 && Math.abs(curr.y - prev.y) < 38) {
+          if (prev.y - 38 >= 76) {
+            prev.y = Math.round(prev.y - 38)
+          } else {
+            curr.y = Math.round(Math.min(height - 96, prev.y + 38))
+          }
         }
       }
     }
@@ -1143,7 +1124,7 @@ function updateLabels() {
         ? Math.min(...overlappingPills.map((person) => person.y - 38))
         : speaker.y - 38
       const bubbleHeight = bubbleEl.value.offsetHeight || 124
-      const clampedTop = Math.round(Math.max(70, highestPillTop - bubbleHeight - 16))
+      const clampedTop = Math.round(Math.max(78, highestPillTop - bubbleHeight - 14))
       const tailX = Math.round(Math.max(24, Math.min(bubbleWidth - 24, speaker.x - clampedLeft)))
 
       bubbleEl.value.style.width = `${bubbleWidth}px`
@@ -1804,9 +1785,8 @@ onUnmounted(() => {
             v-for="seat in fallbackSeats"
             :key="`fs-${seat.role.id}`"
             type="button"
-            class="roundtable-person-label rt-role-pill rt-2d-seat-pill"
+            class="roundtable-person-label liquid-glass-pill rt-2d-seat-pill"
             :style="{
-              ...roleLabelStyle(seat.role),
               left: `${seat.xPct}%`,
               top: `${seat.yPct}%`,
             }"
@@ -1818,17 +1798,9 @@ onUnmounted(() => {
             :aria-label="`查看${seat.role.name}画像与发言`"
             @click="emit('select', seat.role)"
           >
-            <span class="rt-role-avatar-ring">
-              <img v-if="avatarImage(seat.role)" class="avatar-img avatar-xs" :src="avatarImage(seat.role)" :alt="seat.role.name" />
-              <span v-else class="avatar-circle avatar-xs rt-role-fallback" aria-hidden="true">{{ seat.shortName.slice(0, 1) }}</span>
-            </span>
-            <span class="rt-role-copy">
-              <span class="roundtable-person-name">{{ seat.shortName }}</span>
-              <span class="rt-role-stance">
-                <i class="rt-stance-dot" aria-hidden="true" />
-                <span>{{ seat.stance }}</span>
-              </span>
-            </span>
+            <img v-if="avatarImage(seat.role)" class="avatar-img avatar-xs" :src="avatarImage(seat.role)" :alt="seat.role.name" />
+            <span v-else class="avatar-circle avatar-xs avatar-teacher-a" aria-hidden="true">{{ seat.shortName.slice(0, 1) }}</span>
+            <span class="roundtable-person-name">{{ seat.shortName }}</span>
             <span
               v-if="(activeRoleId === seat.role.id && speechBubble) || ttsState.speakingRoleId === seat.role.id"
               class="rt-speaking-wave"
@@ -1842,68 +1814,54 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Docked Rich Speech Bubble in 2D Stage (Clean, Zero Overlap, TTS + RAG Clickable) -->
+      <!-- Docked Speech Bubble in 2D Stage -->
       <Transition name="bubble-pop">
         <div
-          v-if="labelsVisible && speechBubble && bubbleTheme"
+          v-if="labelsVisible && speechBubble"
           :key="`fb-${speechBubble.turnId}`"
-          class="roundtable-speech-bubble rt-rich-bubble rt-2d-bubble liquid-glass"
-          :style="{
-            '--role-accent': bubbleTheme.accent,
-            '--role-soft': isDarkTheme ? bubbleTheme.darkSoftBg : bubbleTheme.softBg,
-            '--role-border': bubbleTheme.border,
-          }"
+          class="roundtable-speech-bubble rt-2d-bubble"
           role="region"
           :aria-label="`${shortRoleName(speechBubble.roleName)}的发言`"
         >
-          <span class="rt-bubble-accent-bar" aria-hidden="true" />
-
-          <div class="rt-bubble-head">
-            <div class="rt-bubble-speaker-meta">
-              <span class="rt-bubble-dot" aria-hidden="true" />
-              <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
-              <span
-                v-if="bubbleActionBadge"
-                class="rt-bubble-badge"
-                :style="{
-                  color: bubbleActionBadge.accent,
-                  background: isDarkTheme ? bubbleActionBadge.darkSoftBg : bubbleActionBadge.softBg,
-                }"
-              >
-                {{ bubbleActionBadge.shortLabel }}
-              </span>
-            </div>
-
-            <div class="rt-bubble-head-right">
-              <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
-                第 {{ speechBubble.round ?? speechBubble.seq }} 轮
-              </span>
-              <button
-                v-if="ttsState.supported"
-                type="button"
-                class="rt-bubble-tts-btn"
-                :class="{ 'is-playing': isBubbleSpeaking }"
-                :aria-label="isBubbleSpeaking ? '停止语音播报' : `用${bubbleTheme.voiceProfile.toneLabel}声线朗读`"
-                :title="isBubbleSpeaking ? '停止朗读' : `朗读（${bubbleTheme.voiceProfile.toneLabel}声线）`"
-                @click.stop="toggleBubbleTts"
-              >
-                <AppIcon :icon="isBubbleSpeaking ? Stop : VolumeHigh" />
-              </button>
-            </div>
-          </div>
-
           <button
             type="button"
             class="rt-bubble-body-hit"
             @click="emit('bubbleClick', speechBubble)"
           >
-            <span class="rt-bubble-text"><HighlightText :text="speechBubble.text" /></span>
+            <SpeechBlocks
+              preview="stage"
+              :student="Boolean(speechBubble.student)"
+              :text="speechBubble.text"
+              :highlight-spans="speechBubble.highlightSpans"
+              :highlights="speechBubble.highlights"
+            >
+              <span class="rt-bubble-head">
+                <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
+                <span class="rt-bubble-head-right">
+                  <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
+                    第 {{ speechBubble.round ?? speechBubble.seq }} 轮
+                  </span>
+                  <span
+                    v-if="ttsState.supported"
+                    role="button"
+                    tabindex="0"
+                    class="rt-bubble-tts-btn"
+                    :class="{ 'is-playing': isBubbleSpeaking }"
+                    :aria-label="isBubbleSpeaking ? '停止朗读' : '朗读发言'"
+                    @click.stop="toggleBubbleTts"
+                    @keydown.enter.stop.prevent="toggleBubbleTts"
+                  >
+                    <AppIcon :icon="isBubbleSpeaking ? Stop : VolumeHigh" />
+                  </span>
+                </span>
+              </span>
+            </SpeechBlocks>
           </button>
 
           <button
             v-if="(speechBubble.evidenceCount ?? 0) > 0"
             type="button"
-            class="rt-bubble-evidence-btn"
+            class="rt-bubble-evidence-btn liquid-glass-pill"
             @click.stop="emit('bubbleEvidenceClick', speechBubble, $event)"
           >
             <AppIcon :icon="FileText" />
@@ -1925,12 +1883,10 @@ onUnmounted(() => {
           v-for="role in roles"
           :key="role.id"
           :ref="(element) => setLineElement(role.id, element)"
-          :stroke="themeForRole(role).accent"
         />
         <line
           ref="bubbleConnectorEl"
           class="rt-bubble-connector"
-          :stroke="bubbleTheme?.accent || 'var(--accent)'"
         />
       </svg>
       <div v-show="labelsVisible" class="roundtable-labels" :class="{ 'is-settled': introSettled }" :inert="!labelsVisible">
@@ -1939,8 +1895,7 @@ onUnmounted(() => {
           :key="role.id"
           :ref="(element) => setLabelElement(role.id, element)"
           type="button"
-          class="roundtable-person-label rt-role-pill"
-          :style="roleLabelStyle(role)"
+          class="roundtable-person-label liquid-glass-pill"
           :class="{
             'is-speaking': activeRoleId === role.id || ttsState.speakingRoleId === role.id,
             'is-thinking': thinkingRoleId === role.id && activeRoleId !== role.id,
@@ -1949,17 +1904,9 @@ onUnmounted(() => {
           :aria-label="`查看${role.name}画像与发言`"
           @click="emit('select', role)"
         >
-          <span class="rt-role-avatar-ring">
-            <img v-if="avatarImage(role)" class="avatar-img avatar-xs" :src="avatarImage(role)" :alt="role.name" />
-            <span v-else class="avatar-circle avatar-xs rt-role-fallback" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
-          </span>
-          <span class="rt-role-copy">
-            <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
-            <span class="rt-role-stance">
-              <i class="rt-stance-dot" aria-hidden="true" />
-              <span>{{ shortStanceLabel(role) }}</span>
-            </span>
-          </span>
+          <img v-if="avatarImage(role)" class="avatar-img avatar-xs" :src="avatarImage(role)" :alt="role.name" />
+          <span v-else class="avatar-circle avatar-xs avatar-teacher-a" aria-hidden="true">{{ role.name.slice(0, 1) }}</span>
+          <span class="roundtable-person-name">{{ shortRoleName(role.name) }}</span>
           <span
             v-if="(activeRoleId === role.id && speechBubble) || ttsState.speakingRoleId === role.id"
             class="rt-speaking-wave"
@@ -1982,73 +1929,54 @@ onUnmounted(() => {
           <span class="thought-bubble thought-bubble-3" />
         </div>
 
-        <Transition name="bubble-pop">
+        <Transition name="bubble-pop" mode="out-in" appear>
           <div
-            v-if="speechBubble && bubbleTheme"
+            v-if="speechBubble"
             :key="speechBubble.turnId"
             ref="bubbleEl"
-            class="roundtable-speech-bubble rt-rich-bubble liquid-glass"
-            :style="{
-              '--role-accent': bubbleTheme.accent,
-              '--role-soft': isDarkTheme ? bubbleTheme.darkSoftBg : bubbleTheme.softBg,
-              '--role-border': bubbleTheme.border,
-            }"
+            class="roundtable-speech-bubble"
             role="region"
             :aria-label="`${shortRoleName(speechBubble.roleName)}的发言`"
           >
-            <span class="rt-bubble-accent-bar" aria-hidden="true" />
-
-            <div class="rt-bubble-head">
-              <div class="rt-bubble-speaker-meta">
-                <span class="rt-bubble-dot" aria-hidden="true" />
-                <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
-                <span
-                  v-if="bubbleActionBadge"
-                  class="rt-bubble-badge"
-                  :style="{
-                    color: bubbleActionBadge.accent,
-                    background: isDarkTheme ? bubbleActionBadge.darkSoftBg : bubbleActionBadge.softBg,
-                  }"
-                >
-                  {{ bubbleActionBadge.shortLabel }}
-                </span>
-              </div>
-
-              <div class="rt-bubble-head-right">
-                <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
-                  第 {{ speechBubble.round ?? speechBubble.seq }} 轮
-                </span>
-                <button
-                  v-if="ttsState.supported"
-                  type="button"
-                  class="rt-bubble-tts-btn"
-                  :class="{ 'is-playing': isBubbleSpeaking }"
-                  :aria-label="isBubbleSpeaking ? '停止语音播报' : `用${bubbleTheme.voiceProfile.toneLabel}声线朗读`"
-                  :title="isBubbleSpeaking ? '停止朗读' : `朗读（${bubbleTheme.voiceProfile.toneLabel}声线）`"
-                  @click.stop="toggleBubbleTts"
-                >
-                  <AppIcon :icon="isBubbleSpeaking ? Stop : VolumeHigh" />
-                </button>
-              </div>
-            </div>
-
             <button
               type="button"
               class="rt-bubble-body-hit"
               @click="emit('bubbleClick', speechBubble)"
             >
-              <span class="rt-bubble-text">
-                <HighlightText
-                  :text="speechBubble.text"
-                  :highlights="speechBubble.highlightSpans?.length ? speechBubble.highlightSpans : speechBubble.highlights"
-                />
-              </span>
+              <SpeechBlocks
+                preview="stage"
+                :student="Boolean(speechBubble.student)"
+                :text="speechBubble.text"
+                :highlight-spans="speechBubble.highlightSpans"
+                :highlights="speechBubble.highlights"
+              >
+                <span class="rt-bubble-head">
+                  <span class="rt-bubble-name">{{ shortRoleName(speechBubble.roleName) }}</span>
+                  <span class="rt-bubble-head-right">
+                    <span class="rt-bubble-seq" :class="{ 'is-supplement': speechBubble.isSupplement }">
+                      第 {{ speechBubble.round ?? speechBubble.seq }} 轮
+                    </span>
+                    <span
+                      v-if="ttsState.supported"
+                      role="button"
+                      tabindex="0"
+                      class="rt-bubble-tts-btn"
+                      :class="{ 'is-playing': isBubbleSpeaking }"
+                      :aria-label="isBubbleSpeaking ? '停止朗读' : '朗读发言'"
+                      @click.stop="toggleBubbleTts"
+                      @keydown.enter.stop.prevent="toggleBubbleTts"
+                    >
+                      <AppIcon :icon="isBubbleSpeaking ? Stop : VolumeHigh" />
+                    </span>
+                  </span>
+                </span>
+              </SpeechBlocks>
             </button>
 
             <button
               v-if="(speechBubble.evidenceCount ?? 0) > 0"
               type="button"
-              class="rt-bubble-evidence-btn"
+              class="rt-bubble-evidence-btn liquid-glass-pill"
               @click.stop="emit('bubbleEvidenceClick', speechBubble, $event)"
             >
               <AppIcon :icon="FileText" />
@@ -2057,8 +1985,6 @@ onUnmounted(() => {
               </span>
               <AppIcon :icon="ArrowRight" />
             </button>
-
-            <span class="rt-bubble-tail" aria-hidden="true" />
           </div>
         </Transition>
       </div>

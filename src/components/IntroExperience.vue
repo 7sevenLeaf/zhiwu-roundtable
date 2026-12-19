@@ -3,11 +3,11 @@ import { reducedMotion } from '../services/motion'
 import { stageState } from '../services/stageState'
 import { onUnmounted, ref, watch } from 'vue'
 import gsap from 'gsap'
-import { ArrowRight, Moon, Sun } from 'reicon-vue'
+import { ArrowRight } from 'reicon-vue'
 import introAnswerImg from '../assets/intro/intro-answer.jpg'
 import introConfusionImg from '../assets/intro/intro-confusion.jpg'
 import introRoundtableImg from '../assets/intro/intro-roundtable.jpg'
-import { isDarkTheme, toggleTheme } from '../services/theme'
+import { isDarkTheme } from '../services/theme'
 import AppIcon from './AppIcon.vue'
 import GlassLogoReveal from './GlassLogoReveal.vue'
 
@@ -246,19 +246,6 @@ onUnmounted(() => {
         aria-label="智晤圆桌开场引导"
       >
         <div class="intro-showcase-glow" aria-hidden="true" />
-
-        <div class="intro-top-utility">
-          <span class="intro-brand-pill">智晤圆桌</span>
-          <button
-            type="button"
-            class="intro-theme-toggle"
-            :aria-label="isDarkTheme ? '切换到浅色主题' : '切换到深色主题'"
-            @click="toggleTheme"
-          >
-            <AppIcon :icon="isDarkTheme ? Sun : Moon" />
-            <span>{{ isDarkTheme ? '浅色' : '深色' }}</span>
-          </button>
-        </div>
 
         <!-- Hidden SVG Gooey Threshold Filter tuned cleanly for Chinese typography -->
         <svg class="intro-gooey-defs" aria-hidden="true" focusable="false">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, useId } from 'vue'
-import { AngleUp, ArrowRight, Sparkles, Stop, VolumeUp } from 'reicon-vue'
+import { reducedMotion } from '../services/motion'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { Stop, VolumeUp } from 'reicon-vue'
 import { studentPersonaAvatar } from '../services/avatars'
 import type { StudentPersona } from '../services/personas'
 import { stopSpeech, toggleSpeak, ttsState } from '../services/tts'
@@ -18,184 +19,145 @@ const emit = defineEmits<{
   confirm: [persona: StudentPersona]
 }>()
 
-const listId = useId()
-
-// Keep a pair together when one of the two profiles opens across both columns.
+// Pair into 2-column rows so each row expands horizontally when a card is clicked
 const rows = computed(() => {
-  const result: { items: StudentPersona[]; hasActive: boolean }[] = []
+  const result: { items: { persona: StudentPersona; index: number }[]; hasActive: boolean }[] = []
   for (let i = 0; i < props.personas.length; i += 2) {
-    const slice = props.personas.slice(i, i + 2)
+    const slice = props.personas.slice(i, i + 2).map((persona, offset) => ({
+      persona,
+      index: i + offset,
+    }))
     result.push({
       items: slice,
-      hasActive: slice.some((persona) => persona.id === props.activeId),
+      hasActive: slice.some((entry) => entry.persona.id === props.activeId),
     })
   }
   return result
 })
 
-async function togglePersona(persona: StudentPersona) {
-  emit('select', persona)
-  await nextTick()
-  // Opening a profile also collapses the previously open row, which may sit above it.
-  const header = document.getElementById(`${listId}-${persona.id}`)
-  header?.focus({ preventScroll: true })
-  header?.scrollIntoView({ block: 'nearest' })
-}
+const list = ref<HTMLElement>()
+watch(() => props.activeId, (id) => {
+  if (!id || !list.value || !window.matchMedia('(max-width: 480px)').matches) return
+  const row = list.value.querySelector<HTMLElement>('.cc-row.has-active')
+  if (row) {
+    list.value.scrollBy({
+      top: row.getBoundingClientRect().top - list.value.getBoundingClientRect().top,
+      behavior: reducedMotion.matches ? 'instant' : 'smooth',
+    })
+  }
+}, { flush: 'post' })
 
 function gradeChar(grade: number) {
   return ['一', '二', '三', '四', '五'][Math.max(0, Math.min(4, grade - 1))] ?? String(grade)
 }
 
-function reasonsFor(persona: StudentPersona): string[] {
+function topReason(persona: StudentPersona): string {
   const custom = props.matchReasonsMap?.[persona.id]
-  if (custom?.length) return custom.slice(0, 3)
-  return [
-    `阶段特征：${persona.shortTag} · 每周 ${persona.weeklyHours} 小时`,
-    `核心诉求：${persona.coreNeeds.slice(0, 2).join('、')}`,
-  ]
+  if (custom?.length) return custom[0]
+  return persona.selfIntro || persona.background
 }
 
-function speakKeyFor(persona: StudentPersona): string {
+function speakKeyFor(persona: StudentPersona) {
   return `stu-intro:${persona.id}`
 }
 
-function isSpeakingPersona(persona: StudentPersona): boolean {
+function isSpeaking(persona: StudentPersona) {
   return ttsState.speakingKey === speakKeyFor(persona)
 }
 
-function handleSpeakIntro(persona: StudentPersona) {
-  toggleSpeak(speakKeyFor(persona), persona.selfIntro, 'stu-default', persona.name)
+function handleSpeak(persona: StudentPersona) {
+  toggleSpeak(speakKeyFor(persona), persona.selfIntro || persona.background, 'stu-default', persona.name)
 }
 
 onUnmounted(() => {
-  if (ttsState.speakingKey?.startsWith('stu-intro:')) {
-    stopSpeech()
-  }
+  if (ttsState.speakingKey?.startsWith('stu-intro:')) stopSpeech()
 })
 </script>
 
 <template>
-  <div class="cc-rows-2col sp-student-accordion" role="group" aria-label="学生画像推荐列表">
+  <div ref="list" class="cc-rows-2col" role="listbox" aria-label="学生画像两列展开列表">
     <div
       v-for="(row, rowIdx) in rows"
       :key="rowIdx"
-      class="cc-row sp-student-row"
+      class="cc-row"
       :class="{ 'has-active': row.hasActive }"
     >
       <div
-        v-for="persona in row.items"
+        v-for="{ persona, index } in row.items"
         :key="persona.id"
-        class="cc-row-card sp-student-card"
+        role="option"
+        :aria-selected="activeId === persona.id"
+        class="cc-row-card"
         :class="{
           active: activeId === persona.id,
           collapsed: row.hasActive && activeId !== persona.id,
         }"
+        tabindex="0"
+        @click="emit('select', persona)"
+        @keydown.enter.prevent="emit('select', persona)"
       >
-        <button
-          :id="`${listId}-${persona.id}`"
-          type="button"
-          class="student-summary"
-          :aria-expanded="activeId === persona.id"
-          @click="togglePersona(persona)"
-        >
-          <img
-            :src="studentPersonaAvatar(personas.findIndex(item => item.id === persona.id))"
-            alt=""
-            class="student-portrait"
-            draggable="false"
-          />
-          <span class="student-caption">
-            <span class="sp-hero-name-line">
-              <strong class="sp-hero-name">{{ persona.name }}</strong>
-              <span v-if="similarityMap?.[persona.id] !== undefined" class="sp-hero-sim">
-                匹配 {{ similarityMap[persona.id] }}%
-              </span>
+        <div
+          class="cc-img"
+          :style="{ backgroundImage: `url('${studentPersonaAvatar(index)}')` }"
+        />
+
+        <!-- Collapsed sibling vertical wordmark -->
+        <div class="cc-v-title">{{ persona.name }}</div>
+
+        <!-- Compact 2-col preview (when row has no active card) -->
+        <div class="cc-compact-overlay">
+          <div class="cc-compact-top">
+            <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span v-if="similarityMap?.[persona.id] !== undefined" class="cc-sim-badge">
+              {{ similarityMap[persona.id] }}%
             </span>
-            <span class="sp-hero-sub">
-              {{ activeId === persona.id ? `${persona.major} · 大${gradeChar(persona.grade)}` : persona.shortTag }}
-              · <span>{{ persona.weeklyHours }} 小时/周</span>
+          </div>
+          <div class="cc-compact-foot">
+            <span class="cc-compact-name">{{ persona.name }}</span>
+            <span class="cc-compact-tag">{{ persona.shortTag }}</span>
+          </div>
+        </div>
+
+        <!-- Full horizontal expanded details -->
+        <div class="cc-content">
+          <div class="cc-head-row">
+            <span class="cc-idx">{{ String(index + 1).padStart(2, '0') }} / {{ String(personas.length).padStart(2, '0') }}</span>
+            <span v-if="similarityMap?.[persona.id] !== undefined" class="cc-sim-badge">
+              匹配 {{ similarityMap[persona.id] }}% · {{ persona.major }}
             </span>
-            <span class="student-brief">{{ persona.brief }}</span>
-          </span>
-          <AppIcon v-if="row.hasActive" :icon="activeId === persona.id ? AngleUp : ArrowRight" />
-        </button>
+            <span v-else class="cc-badge">{{ persona.major }} · 大{{ gradeChar(persona.grade) }}</span>
+          </div>
 
-        <div v-if="activeId === persona.id" class="sp-expanded-shell">
-          <div class="sp-expanded-body">
-            <blockquote class="sp-self-intro-bubble">
-              <div class="student-intro-head">
-                <span class="sp-intro-kicker">画像自述</span>
-                <button
-                  v-if="ttsState.supported"
-                  type="button"
-                  class="sp-tts-btn"
-                  :class="{ 'is-speaking': isSpeakingPersona(persona) }"
-                  :aria-label="isSpeakingPersona(persona) ? `停止播放${persona.name}的自述` : `试听${persona.name}的画像自述`"
-                  @click="handleSpeakIntro(persona)"
-                >
-                  <AppIcon :icon="isSpeakingPersona(persona) ? Stop : VolumeUp" />
-                  <span>{{ isSpeakingPersona(persona) ? '停止' : '试听自述' }}</span>
-                  <span v-if="isSpeakingPersona(persona)" class="sp-voice-wave" aria-hidden="true">
-                    <i /><i /><i />
-                  </span>
-                </button>
-              </div>
-              <p class="sp-intro-text">「{{ persona.selfIntro }}」</p>
-            </blockquote>
+          <div class="cc-detail-body">
+            <div class="cc-title">{{ persona.name }}</div>
+            <p class="cc-desc">{{ topReason(persona) }}</p>
+            <p class="cc-confusion">{{ persona.confusion }}</p>
+          </div>
 
-            <!-- Why it matches you (local + LEPIS fused reasons) -->
-            <div class="sp-match-reason-box">
-              <div class="sp-match-reason-head">
-                <AppIcon :icon="Sparkles" />
-                <span>为什么像你</span>
-              </div>
-              <ul class="sp-match-reason-list">
-                <li v-for="(reason, rIdx) in reasonsFor(persona)" :key="rIdx">
-                  {{ reason }}
-                </li>
-              </ul>
-            </div>
-
-            <!-- Core Needs & Courses Badges -->
-            <div class="sp-meta-chip-groups">
-              <div class="sp-chip-line">
-                <span class="sp-chip-label">核心诉求</span>
-                <div class="sp-chip-wrap">
-                  <span v-for="need in persona.coreNeeds" :key="need" class="sp-need-chip">
-                    {{ need }}
-                  </span>
-                </div>
-              </div>
-              <div class="sp-chip-line">
-                <span class="sp-chip-label">已修与约束</span>
-                <div class="sp-chip-wrap">
-                  <span v-for="course in persona.courses" :key="course" class="sp-course-chip">
-                    {{ course }}
-                  </span>
-                  <span class="sp-hours-chip">每周 {{ persona.weeklyHours }}h</span>
-                </div>
-              </div>
-            </div>
-
-            <p v-if="persona.riskFocus" class="sp-risk-note">
-              主要顾虑：{{ persona.riskFocus }}
-            </p>
-
-            <div class="sp-expanded-actions">
+          <div class="cc-meta">
+            <span class="cc-hours">每周 {{ persona.weeklyHours }}h</span>
+            <div class="cc-meta-actions">
               <button
+                v-if="ttsState.supported"
                 type="button"
-                class="sp-collapse-btn"
-                @click="togglePersona(persona)"
+                class="cc-tts-btn"
+                :class="{ 'is-speaking': isSpeaking(persona) }"
+                :tabindex="activeId === persona.id ? 0 : -1"
+                :aria-label="isSpeaking(persona) ? '停止朗读自述' : `试听${persona.name}自述`"
+                @click.stop="handleSpeak(persona)"
               >
-                收起
+                <AppIcon :icon="isSpeaking(persona) ? Stop : VolumeUp" />
               </button>
               <button
                 type="button"
-                class="sp-confirm-btn"
-                @click="emit('confirm', persona)"
+                class="cc-cta"
+                :tabindex="activeId === persona.id ? 0 : -1"
+                @click.stop="emit('confirm', persona)"
               >
-                <span>用此画像去选导师</span>
-                <AppIcon :icon="ArrowRight" />
+                <span>确认画像</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7M8 7h9v9" />
+                </svg>
               </button>
             </div>
           </div>

@@ -1,21 +1,19 @@
 <script setup lang="ts">
+import { contextMotion, expandMotion, reducedMotion, sheetMotion, vPress, vReveal } from '../../services/motion'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
-  AlertTriangle,
   AngleUp,
-  ArrowLeft,
   ArrowRight,
-  Cpu,
   FileText,
   Lightbulb,
-  List,
   Pause,
   Play,
   Refresh,
   SearchPlus,
   Sidebar,
   SkipNext,
+  Sliders,
   Sparkles,
   Stop,
   ThumbsUp,
@@ -31,10 +29,11 @@ import HighlightText from '../../components/HighlightText.vue'
 import LiquidComposer from '../../components/LiquidComposer.vue'
 import MetaballLoader from '../../components/MetaballLoader.vue'
 import ProgressDetails from '../../components/ProgressDetails.vue'
+import SelectMenu from '../../components/SelectMenu.vue'
 import SpeechBlocks from '../../components/SpeechBlocks.vue'
-import { rolesForStage } from '../../services/campusAppearance'
 import type { Evidence, RoleSnapshot, Turn } from '../../domain/interview'
 import { avatarImage } from '../../services/avatars'
+import { rolesForStage } from '../../services/campusAppearance'
 import { getTurnReaction, toggleTurnReaction } from '../../services/feedback'
 import { headerState, setHeaderContextToggle } from '../../services/headerState'
 import {
@@ -66,19 +65,13 @@ import {
   replayFrameIndex,
   resetReplay,
 } from '../../services/replay'
-import {
-  getActionBadge,
-  getRoleTheme,
-  parseSpeakerGateReason,
-  type RoleThemeProfile,
-} from '../../services/roleTheme'
+import { getRoleTheme, parseSpeakerGateReason } from '../../services/roleTheme'
 import {
   configureStage,
   type CharacterAction,
   type CharacterEmotion,
   type StageSpeechBubble,
 } from '../../services/stageState'
-import { isDarkTheme } from '../../services/theme'
 import {
   previewRoleVoice,
   setAutoSpeak,
@@ -96,7 +89,7 @@ const props = defineProps<{
   id: string
 }>()
 
-type WorkbenchTab = 'stream' | 'control' | 'compare'
+type OverlayView = 'stream' | 'compare' | 'swimlane'
 type ControlDirective = 'risk_check' | 'weekly_plan' | 'compare'
 
 const route = useRoute()
@@ -163,9 +156,8 @@ const sceneRoles = computed<RoleSnapshot[]>(() => {
     }
   })
 })
-const roles = computed(
-  () => new Map(sceneRoles.value.map((role) => [role.id, role])),
-)
+
+const roles = computed(() => new Map(sceneRoles.value.map((role) => [role.id, role])))
 const teacherRoles = computed(() => sceneRoles.value.filter((r) => r.type === 'teacher'))
 const turnNumbers = computed(() => new Map(snapshot.value?.turns.map((turn) => [turn.id, turn.seq])))
 const latestTurn = computed(() => snapshot.value?.turns.at(-1))
@@ -174,12 +166,11 @@ const previousTurn = computed(() => {
   return turns.length >= 2 ? turns[turns.length - 2] : undefined
 })
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const isDesktop = ref(typeof window !== 'undefined' ? window.innerWidth >= 960 : false)
-
-const activeTab = ref<WorkbenchTab>('stream')
-const mobileSheetOpen = ref(false)
-const swimlaneOpen = ref(false)
+const showContext = ref(false)
+const fullLogOpen = ref(false)
+const overlayView = ref<OverlayView>('stream')
+const followOpen = ref(false)
 const selectedTurn = ref<string>()
 const followUpInput = ref('')
 const supplementInput = ref('')
@@ -191,17 +182,10 @@ const playbackSpeed = ref<0.8 | 1 | 1.5>(1)
 const inspectedRoleId = ref<string | null>(null)
 const focusedRoleTurnId = ref<string | null>(null)
 const transcriptFilterRoleId = ref<string | null>(null)
-const targetMentionRoleId = ref<string | null>(null)
+const targetMentionRoleId = ref<string>('')
 const showThinkingSummary = ref<boolean>(getThinkingSummaryPref(props.id))
 
-function toggleThinkingDisplay() {
-  showThinkingSummary.value = !showThinkingSummary.value
-  setThinkingSummaryPref(showThinkingSummary.value)
-  setThinkingSummaryPref(showThinkingSummary.value, props.id)
-}
-
 const evidenceDialog = ref<InstanceType<typeof EvidenceDialog>>()
-const streamScrollEl = ref<HTMLElement>()
 
 let timer: number | undefined
 let supplementNoticeTimer: number | undefined
@@ -222,7 +206,7 @@ const QUICK_DIRECTIVES: ReadonlyArray<{
   },
   {
     key: 'weekly_plan',
-    label: '给本周落地清单',
+    label: '本周落地清单',
     prompt: '请把建议收敛成未来 7 天内可直接执行、兼顾零散时段与周末整块时间的本周落地清单。',
   },
   {
@@ -232,6 +216,15 @@ const QUICK_DIRECTIVES: ReadonlyArray<{
   },
 ]
 
+const followRoleOptions = computed(() => [
+  { value: '', label: props.mode === 'live' ? '自动安排导师' : '全体导师评估', shortLabel: '自动安排' },
+  ...teacherRoles.value.map((r) => ({
+    value: r.id,
+    label: shortRoleName(r.name),
+    shortLabel: `@${shortRoleName(r.name)}`,
+  })),
+])
+
 function turnRoundNum(turn: Pick<Turn, 'round' | 'seq'>) {
   return turn.round ?? turn.seq
 }
@@ -240,22 +233,19 @@ function shortRoleName(name: string) {
   return name.split('·')[0]?.trim() || name
 }
 
-function roleTheme(role?: RoleSnapshot): RoleThemeProfile {
-  if (!role) return getRoleTheme('stu')
-  return getRoleTheme(role.id, role.name, role.expertise)
+function avatarTone(role?: RoleSnapshot) {
+  if (!role) return 'avatar-teacher-a'
+  return role.type === 'student' ? 'avatar-student' : 'avatar-teacher-a'
 }
 
-function roleThemeById(roleId: string): RoleThemeProfile {
-  return roleTheme(roles.value.get(roleId))
+function avatarChar(role?: RoleSnapshot) {
+  return (role ? shortRoleName(role.name) : '角').slice(0, 1)
 }
 
-function roleCardStyle(role?: RoleSnapshot) {
-  const theme = roleTheme(role)
-  return {
-    '--role-accent': theme.accent,
-    '--role-soft': isDarkTheme.value ? theme.darkSoftBg : theme.softBg,
-    '--role-border': theme.border,
-  }
+function toggleThinkingDisplay() {
+  showThinkingSummary.value = !showThinkingSummary.value
+  setThinkingSummaryPref(showThinkingSummary.value)
+  setThinkingSummaryPref(showThinkingSummary.value, props.id)
 }
 
 function clearSupplementNoticeTimer() {
@@ -276,9 +266,9 @@ const waitingForLive = computed(() =>
 
 const liveStatus = computed(() => {
   const snap = snapshot.value
-  if (followingUp.value) return '正在发送追问并生成导师回应…'
+  if (followingUp.value) return '正在发送追问并生成回应…'
   if (pausing.value) return '正在暂停会议…'
-  if (isPaused.value) return '会议已暂停 · 可指定导师追问或继续会议'
+  if (isPaused.value) return '已暂停 · 可指定导师追问或继续会议'
   if (snap?.status === 'queued') return '正在排队启动圆桌…'
   if (snap?.status === 'running') {
     if (snap.progress.completedRounds !== undefined) {
@@ -288,7 +278,7 @@ const liveStatus = computed(() => {
     return `第 ${snap.turns.length} / ${snap.config.maxTurns} 轮推演中…`
   }
   if (snap?.status === 'failed') return snap.failure?.message || '本次生成中途中断'
-  if (snap?.status === 'completed') return '圆桌已完成 · 仍可继续追问或查看结案报告'
+  if (snap?.status === 'completed') return '圆桌已完成 · 仍可追问或查看结果'
   return ''
 })
 
@@ -307,7 +297,6 @@ const selectedTurnObj = computed(() =>
   selectedTurn.value ? snapshot.value?.turns.find((t) => t.id === selectedTurn.value) : undefined,
 )
 
-// Pick which teacher shows floating thought bubbles above their head
 const thinkingRoleId = computed<string | undefined>(() => {
   if (completed.value || failed.value) return undefined
   if (!waitingForLive.value && !playing.value) return undefined
@@ -320,8 +309,7 @@ const thinkingRoleId = computed<string | undefined>(() => {
 })
 
 const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
-  if (swimlaneOpen.value) return null
-  if (!isDesktop.value && (mobileSheetOpen.value || inspectedRoleId.value)) return null
+  if (fullLogOpen.value || inspectedRoleId.value || showContext.value || followOpen.value) return null
   const turn = latestTurn.value
   if (!turn) return null
   const speaker = roles.value.get(turn.roleId)
@@ -330,6 +318,7 @@ const activeSpeechBubble = computed<StageSpeechBubble | null>(() => {
   return {
     roleId: turn.roleId,
     roleName: speaker?.name ?? '参与者',
+    student: speaker?.type === 'student',
     expertise: speaker?.expertise,
     text: turn.text,
     seq: turn.seq,
@@ -352,7 +341,7 @@ const inspectedRole = computed(() =>
 )
 
 const inspectedRoleTheme = computed(() =>
-  inspectedRole.value ? roleTheme(inspectedRole.value) : null,
+  inspectedRole.value ? getRoleTheme(inspectedRole.value.id, inspectedRole.value.name, inspectedRole.value.expertise) : null,
 )
 
 const inspectedRoleTurns = computed(() => {
@@ -362,17 +351,14 @@ const inspectedRoleTurns = computed(() => {
 
 const inspectedRoleChanges = computed(() => {
   if (!inspectedRoleId.value) return []
-  const changes: { round: number; isSupplement: boolean; field: string; after: string; confidencePct: number | null }[] = []
+  const changes: { seq: number; field: string; after: string }[] = []
   for (const turn of snapshot.value?.turns ?? []) {
     for (const sc of turn.stateChanges ?? []) {
       if (sc.roleId === inspectedRoleId.value) {
-        const afterText = typeof sc.after === 'string' ? sc.after : JSON.stringify(sc.after)
         changes.push({
-          round: turnRoundNum(turn),
-          isSupplement: Boolean(turn.isSupplement),
+          seq: turnRoundNum(turn),
           field: sc.field,
-          after: afterText,
-          confidencePct: typeof sc.confidence === 'number' ? Math.round(sc.confidence * 100) : null,
+          after: typeof sc.after === 'string' ? sc.after : JSON.stringify(sc.after),
         })
       }
     }
@@ -386,31 +372,20 @@ const filteredTranscriptTurns = computed(() => {
   return all.filter((t) => t.roleId === transcriptFilterRoleId.value)
 })
 
-// Multi-teacher viewpoint comparison data
 const viewpointComparisonGroups = computed(() => {
   const all = snapshot.value?.turns ?? []
   return teacherRoles.value.map((teacher) => {
-    const theme = roleTheme(teacher)
+    const theme = getRoleTheme(teacher.id, teacher.name, teacher.expertise)
     const turns = all.filter((t) => t.roleId === teacher.id)
     const evidenceIds = Array.from(new Set(turns.flatMap((t) => t.decision.evidenceIds)))
-    const hasSwitchOrGuard = turns.some(
-      (t) => t.decision.action === 'switch_topic' || parseSpeakerGateReason(t.decision.reason).emotionEscalated,
-    )
     return {
       role: teacher,
       shortName: shortRoleName(teacher.name),
       theme,
       turns,
       evidenceIds,
-      hasSwitchOrGuard,
     }
   })
-})
-
-const activeSpeakingRoleName = computed(() => {
-  if (!ttsState.speakingRoleId) return ''
-  const role = roles.value.get(ttsState.speakingRoleId)
-  return role ? shortRoleName(role.name) : ''
 })
 
 interface TurnClue {
@@ -440,83 +415,54 @@ function relatedCluesForTurn(turnId: string): TurnClue[] {
       const next = all[i]
       const r = roles.value.get(next.roleId)
       if (r?.type === 'student') break
-      if (r) {
-        clues.push({
-          label: '回应',
-          roleId: r.id,
-          roleName: shortRoleName(r.name),
-          turnId: next.id,
-          seq: next.seq,
-        })
-      }
+      if (r) clues.push({ label: '回应', roleId: r.id, roleName: shortRoleName(r.name), turnId: next.id, seq: next.seq })
       if (clues.length >= 2) break
     }
   } else {
     const prev = idx > 0 ? all[idx - 1] : undefined
     if (prev && prev.roleId !== current.roleId) {
       const pr = roles.value.get(prev.roleId)
-      if (pr) {
-        clues.push({
-          label: pr.type === 'teacher' ? '交锋/接续' : '回应提问',
-          roleId: pr.id,
-          roleName: shortRoleName(pr.name),
-          turnId: prev.id,
-          seq: prev.seq,
-        })
-      }
+      if (pr) clues.push({ label: pr.type === 'teacher' ? '接续' : '回应提问', roleId: pr.id, roleName: shortRoleName(pr.name), turnId: prev.id, seq: prev.seq })
     }
     const next = all[idx + 1]
     if (next && next.roleId !== current.roleId) {
       const nr = roles.value.get(next.roleId)
       if (nr && nr.type === 'teacher') {
-        clues.push({
-          label: '后续回应',
-          roleId: nr.id,
-          roleName: shortRoleName(nr.name),
-          turnId: next.id,
-          seq: next.seq,
-        })
+        clues.push({ label: '后续回应', roleId: nr.id, roleName: shortRoleName(nr.name), turnId: next.id, seq: next.seq })
       }
     }
   }
   return clues
 }
 
-function openWorkbenchTab(tab: WorkbenchTab) {
-  inspectedRoleId.value = null
-  activeTab.value = tab
-  if (!isDesktop.value) {
-    mobileSheetOpen.value = true
+function toggleContext() {
+  showContext.value = !showContext.value
+  if (showContext.value) {
+    inspectedRoleId.value = null
+    followOpen.value = false
   }
-  setHeaderContextToggle(toggleControlPanel, isDesktop.value ? activeTab.value === 'control' : (mobileSheetOpen.value && activeTab.value === 'control'))
+  setHeaderContextToggle(toggleContext, showContext.value)
 }
 
-function closeMobileSheet() {
-  mobileSheetOpen.value = false
-  setHeaderContextToggle(toggleControlPanel, false)
+function openFullLog(view: OverlayView = 'stream') {
+  inspectedRoleId.value = null
+  showContext.value = false
+  followOpen.value = false
+  overlayView.value = view
+  fullLogOpen.value = true
+  setHeaderContextToggle(toggleContext, false)
 }
 
-function toggleControlPanel() {
-  inspectedRoleId.value = null
-  if (isDesktop.value) {
-    activeTab.value = activeTab.value === 'control' ? 'stream' : 'control'
-    setHeaderContextToggle(toggleControlPanel, activeTab.value === 'control')
-  } else if (mobileSheetOpen.value && activeTab.value === 'control') {
-    mobileSheetOpen.value = false
-    setHeaderContextToggle(toggleControlPanel, false)
-  } else {
-    activeTab.value = 'control'
-    mobileSheetOpen.value = true
-    setHeaderContextToggle(toggleControlPanel, true)
-  }
+function closeFullLog() {
+  fullLogOpen.value = false
 }
 
 async function jumpToTurn(turnId: string) {
   inspectedRoleId.value = null
-  swimlaneOpen.value = false
+  showContext.value = false
   transcriptFilterRoleId.value = null
-  activeTab.value = 'stream'
-  if (!isDesktop.value) mobileSheetOpen.value = true
+  overlayView.value = 'stream'
+  fullLogOpen.value = true
   selectedTurn.value = turnId
   await nextTick()
   focusTurn(turnId)
@@ -535,37 +481,31 @@ async function jumpToRoleClue(clue: TurnClue) {
 }
 
 function selectMentionTeacher(role: RoleSnapshot | null) {
-  if (!role || targetMentionRoleId.value === role.id) {
-    targetMentionRoleId.value = null
-  } else {
-    targetMentionRoleId.value = role.id
-  }
-  if (role && inspectedRoleId.value) {
+  targetMentionRoleId.value = role && targetMentionRoleId.value !== role.id ? role.id : ''
+  if (role) {
     inspectedRoleId.value = null
-    activeTab.value = 'stream'
-    if (!isDesktop.value) mobileSheetOpen.value = false
+    fullLogOpen.value = false
+    showContext.value = false
   }
 }
 
 function handleFilterRoleFromControl(roleId: string | null) {
   transcriptFilterRoleId.value = roleId
-  if (roleId) {
-    activeTab.value = 'stream'
-  }
+  if (roleId) openFullLog('stream')
 }
 
 function handleMentionFromControl(role: RoleSnapshot) {
-  targetMentionRoleId.value = targetMentionRoleId.value === role.id ? null : role.id
-  activeTab.value = 'stream'
+  targetMentionRoleId.value = targetMentionRoleId.value === role.id ? '' : role.id
+  showContext.value = false
+  setHeaderContextToggle(toggleContext, false)
+  followOpen.value = true
 }
 
 function openEvidence(item: Evidence, event: MouseEvent, turn?: Turn) {
   const sessionId = props.id
   const load = props.mode === 'live' ? () => getLiveEvidence(sessionId, item.id) : undefined
   const speaker = turn ? roles.value.get(turn.roleId) : undefined
-  const contextNote = turn && speaker
-    ? `${shortRoleName(speaker.name)} · 第 ${turnRoundNum(turn)} 轮引用`
-    : undefined
+  const contextNote = turn && speaker ? `${shortRoleName(speaker.name)} · 第 ${turnRoundNum(turn)} 轮引用` : undefined
   void evidenceDialog.value?.open(item, event, load, contextNote)
 }
 
@@ -611,10 +551,6 @@ function cyclePlaybackSpeed() {
   }
 }
 
-function playbackIntervalMs() {
-  return Math.round(2400 / playbackSpeed.value)
-}
-
 function pause() {
   if (timer !== undefined) window.clearInterval(timer)
   timer = undefined
@@ -635,7 +571,7 @@ async function play() {
   advance()
   if (completed.value) return
   playing.value = true
-  timer = window.setInterval(advance, playbackIntervalMs())
+  timer = window.setInterval(advance, Math.round(2400 / playbackSpeed.value))
 }
 
 async function step() {
@@ -666,8 +602,8 @@ function switchReplayCase(caseId: string) {
   stopSpeech()
   inspectedRoleId.value = null
   transcriptFilterRoleId.value = null
-  const target = `/interviews/replay/${caseId}`
-  recordLastRoundtable(target)
+  showContext.value = false
+  recordLastRoundtable(`/interviews/replay/${caseId}`)
   void router.replace({ name: 'interview', params: { mode: 'replay', id: caseId } })
 }
 
@@ -685,8 +621,8 @@ function sendFollowUp(explicitText?: string, directive?: ControlDirective) {
     directive,
   })
   if (!explicitText) followUpInput.value = ''
-  targetMentionRoleId.value = null
-  activeTab.value = 'stream'
+  targetMentionRoleId.value = ''
+  followOpen.value = false
 }
 
 async function handleLivePause() {
@@ -695,7 +631,7 @@ async function handleLivePause() {
   supplementError.value = false
   const ok = await live.pauseSession('用户暂停并准备追问')
   if (ok) {
-    supplementNotice.value = '会议已暂停：可选择「自动安排」或指定任意导师发起追问，也可以随时点击「继续会议」。'
+    supplementNotice.value = '会议已暂停，可指定导师追问或随时继续。'
   }
 }
 
@@ -723,31 +659,26 @@ async function sendLiveSupplement(explicitText?: string) {
   try {
     await live.sendFollowup(raw, targetRole?.id)
     if (!explicitText) supplementInput.value = ''
-    targetMentionRoleId.value = null
-    activeTab.value = 'stream'
+    targetMentionRoleId.value = ''
+    followOpen.value = false
     supplementNotice.value = targetRole
       ? `已定向 @${shortRoleName(targetRole.name)} 追问并收到最新回应。`
-      : '已发送追问，系统已自动安排最匹配导师完成回应。'
+      : '已发送追问，系统已安排最匹配导师完成回应。'
     supplementNoticeTimer = window.setTimeout(() => {
       supplementNotice.value = ''
-    }, 6000)
+    }, 5000)
   } catch (error) {
     supplementError.value = true
     supplementNotice.value = liveMessage(error)
-    if (error instanceof LiveError && error.status === 409) {
-      live.refresh()
-    }
+    if (error instanceof LiveError && error.status === 409) live.refresh()
   } finally {
     supplementSubmitting.value = false
   }
 }
 
 function triggerQuickDirective(item: { key: ControlDirective; prompt: string }) {
-  if (props.mode === 'local') {
-    sendFollowUp(item.prompt, item.key)
-  } else if (props.mode === 'live' && canSubmitLiveSupplement.value) {
-    void sendLiveSupplement(item.prompt)
-  }
+  if (props.mode === 'local') sendFollowUp(item.prompt, item.key)
+  else if (props.mode === 'live' && canSubmitLiveSupplement.value) void sendLiveSupplement(item.prompt)
 }
 
 function finalizeLocalAndGoResult() {
@@ -774,9 +705,7 @@ function onDockTouchStart(e: TouchEvent) {
 
 function onDockTouchEnd(e: TouchEvent) {
   const endY = e.changedTouches[0]?.clientY ?? swipeStartY
-  if (swipeStartY - endY > 36) {
-    openWorkbenchTab('stream')
-  }
+  if (swipeStartY - endY > 36) openFullLog('stream')
 }
 
 function handleWindowResize() {
@@ -793,24 +722,16 @@ function syncHeaderAndStage() {
   if (snap && snap.config.maxTurns > 0) {
     headerState.showProgress = true
     if (snap.progress.completedRounds !== undefined) {
-      headerState.progressPercent = Math.min(
-        100,
-        Math.round((snap.progress.completedRounds / snap.config.maxTurns) * 100),
-      )
-      if (snap.status === 'completed') {
-        headerState.progressText = `${snap.progress.completedRounds} / ${snap.config.maxTurns} 轮`
-      } else {
-        const currentRound = Math.min(snap.config.maxTurns, Math.max(1, snap.progress.currentRound || 1))
-        headerState.progressText = `第 ${currentRound} / ${snap.config.maxTurns} 轮`
-      }
+      headerState.progressPercent = Math.min(100, Math.round((snap.progress.completedRounds / snap.config.maxTurns) * 100))
+      const displayRound = snap.status === 'completed'
+        ? snap.progress.completedRounds
+        : Math.min(snap.config.maxTurns, Math.max(1, snap.progress.currentRound || 1))
+      headerState.progressText = `${displayRound} / ${snap.config.maxTurns} 轮`
     } else {
       headerState.progressPercent = Math.min(100, Math.round((snap.turns.length / snap.config.maxTurns) * 100))
       headerState.progressText = `${snap.turns.length} / ${snap.config.maxTurns} 轮`
     }
-    const controlActive = isDesktop.value
-      ? activeTab.value === 'control'
-      : mobileSheetOpen.value && activeTab.value === 'control'
-    setHeaderContextToggle(toggleControlPanel, controlActive)
+    setHeaderContextToggle(toggleContext, showContext.value)
   } else {
     headerState.showProgress = false
     headerState.progressText = ''
@@ -844,10 +765,9 @@ function syncHeaderAndStage() {
     })
   }
 
-  const shouldCondenseStage = swimlaneOpen.value || (!isDesktop.value && mobileSheetOpen.value)
-  const cameraMode = inspectedRoleId.value && !shouldCondenseStage
+  const cameraMode = inspectedRoleId.value && !fullLogOpen.value
     ? 'role-inspect'
-    : !shouldCondenseStage && !completed.value && (latestTurn.value || thinkingRoleId.value)
+    : !fullLogOpen.value && !completed.value && (latestTurn.value || thinkingRoleId.value)
       ? 'meeting-focus'
       : 'overview'
 
@@ -867,11 +787,12 @@ function syncHeaderAndStage() {
       roleEmotions,
       speechBubble: activeSpeechBubble.value,
       editable: false,
-      condensedProgress: shouldCondenseStage ? 0.72 : 0,
+      condensedProgress: fullLogOpen.value ? 0.72 : 0,
     },
     {
       onSelectRole: (role) => {
-        swimlaneOpen.value = false
+        showContext.value = false
+        followOpen.value = false
         inspectedRoleId.value = inspectedRoleId.value === role.id ? null : role.id
         return true
       },
@@ -887,19 +808,13 @@ function syncHeaderAndStage() {
 
 const composerPlaceholder = computed(() => {
   if (targetMentionRole.value) {
-    const name = shortRoleName(targetMentionRole.value.name)
-    return props.mode === 'live'
-      ? `定向追问 @${name}（回车发送，后端将由该导师优先回应）…`
-      : `定向追问 @${name}（回车发送，支持多轮持续探讨）…`
+    return `追问 @${shortRoleName(targetMentionRole.value.name)}…`
   }
   return props.mode === 'live'
-    ? (isPaused.value
-        ? '会议已暂停，输入追问并点选「自动安排」或指定导师回应…'
-        : '输入追问或补充新约束（如每周时长/资源限制），支持指定导师回应…')
-    : '输入追问继续圆桌讨论，或点上方控场胶囊…'
+    ? '输入追问或补充新条件…'
+    : '输入追问继续圆桌讨论…'
 })
 
-// Auto-scroll stream to latest turn + optional auto-speak TTS on new turn
 watch(
   () => latestTurn.value?.id,
   (nextId, prevId) => {
@@ -908,16 +823,6 @@ watch(
     if (turn && ttsState.autoSpeak && prevId !== undefined) {
       const speaker = roles.value.get(turn.roleId)
       speakRoleText(`turn:${turn.id}`, turn.text, turn.roleId, speaker?.name)
-    }
-    if (activeTab.value === 'stream' && !transcriptFilterRoleId.value) {
-      void nextTick(() => {
-        if (streamScrollEl.value) {
-          streamScrollEl.value.scrollTo({
-            top: streamScrollEl.value.scrollHeight,
-            behavior: reducedMotion.matches ? 'auto' : 'smooth',
-          })
-        }
-      })
     }
   },
 )
@@ -929,10 +834,9 @@ watch(
     sceneRoles,
     latestTurn,
     previousTurn,
-    mobileSheetOpen,
-    swimlaneOpen,
-    activeTab,
-    isDesktop,
+    showContext,
+    fullLogOpen,
+    followOpen,
     inspectedRoleId,
     thinkingRoleId,
     evidencePool,
@@ -949,9 +853,7 @@ watch(
     if (hash && hash.startsWith('#turn-')) {
       pause()
       const turnId = hash.slice(6)
-      if (turnNumbers.value.has(turnId)) {
-        await jumpToTurn(turnId)
-      }
+      if (turnNumbers.value.has(turnId)) await jumpToTurn(turnId)
     }
   },
   { immediate: true, flush: 'post' },
@@ -962,9 +864,10 @@ watch([() => props.id, () => props.mode], () => {
   supplementInput.value = ''
   supplementNotice.value = ''
   supplementError.value = false
-  targetMentionRoleId.value = null
+  targetMentionRoleId.value = ''
   transcriptFilterRoleId.value = null
   inspectedRoleId.value = null
+  followOpen.value = false
   showThinkingSummary.value = getThinkingSummaryPref(props.id)
   clearSupplementNoticeTimer()
 })
@@ -991,669 +894,54 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="meeting-stage iv-stage" aria-label="圆桌会议">
-    <!-- Top Stage HUD over Left 3D Roundtable (Replay Case Switcher + TTS Global Bar) -->
-    <Teleport to="#stage-top-slot">
-      <div v-if="snapshot" class="iv-stage-hud liquid-glass-bar" aria-label="圆桌快捷控制栏">
-        <div v-if="mode === 'replay' && replayCases.length > 1" class="iv-case-switcher" role="tablist" aria-label="精选演示案例切换">
-          <button
-            v-for="(item, idx) in replayCases"
-            :key="item.snapshots[0].id"
-            type="button"
-            role="tab"
-            class="iv-case-pill"
-            :class="{ 'is-active': item.snapshots[0].id === id }"
-            :aria-selected="item.snapshots[0].id === id"
-            :title="item.subtitle || item.title"
-            @click="switchReplayCase(item.snapshots[0].id)"
-          >
-            <span class="iv-case-idx">0{{ idx + 1 }}</span>
-            <span class="iv-case-title">{{ item.tags?.[0] || item.title.slice(0, 8) }}</span>
-          </button>
-        </div>
-
-        <div v-else class="iv-stage-topic-pill">
-          <span class="iv-live-dot" :class="{ 'is-active': waitingForLive || playing, 'is-failed': failed }" aria-hidden="true" />
-          <span class="iv-stage-topic-text">
-            {{ snapshot.progress.currentTopic || projectTitle }}
-          </span>
-        </div>
-
-        <div v-if="ttsState.supported" class="iv-tts-controls">
-          <button
-            type="button"
-            class="iv-hud-btn"
-            :class="{ 'is-active': ttsState.autoSpeak }"
-            :aria-pressed="ttsState.autoSpeak"
-            title="开启后，新话轮到达时自动使用对应导师差异化声线朗读"
-            @click="setAutoSpeak(!ttsState.autoSpeak)"
-          >
-            <AppIcon :icon="ttsState.autoSpeak ? VolumeHigh : VolumeMute" />
-            <span>{{ ttsState.autoSpeak ? '声线连播开' : '声线播报' }}</span>
-          </button>
-
-          <button
-            type="button"
-            class="iv-hud-btn is-compact"
-            title="切换语音播报倍速"
-            @click="cycleTtsRate"
-          >
-            <span>{{ ttsState.rateMultiplier }}x</span>
-          </button>
-
-          <button
-            v-if="ttsState.speakingKey"
-            type="button"
-            class="iv-hud-btn is-speaking-now"
-            aria-label="停止当前语音播报"
-            @click="stopSpeech"
-          >
-            <AppIcon :icon="Stop" />
-            <span>{{ activeSpeakingRoleName || '停止' }}</span>
-          </button>
-        </div>
-      </div>
-    </Teleport>
-
+  <section class="meeting-stage" aria-label="圆桌会议">
     <template v-if="snapshot">
-      <!-- Warning Toast (network/poll warnings that are distinct from failed status) -->
-      <div v-if="warning && !failed" class="meeting-warning liquid-glass-bar" role="status">
-        <span>{{ warning }}</span>
-        <button type="button" class="ppc-glass-chip" @click="live.refresh()">刷新</button>
-      </div>
-
-      <!-- Mobile Half-Height Role Inspector Drawer (when tapping 3D character on mobile) -->
-      <Teleport to="body">
-        <Transition name="sheet-up">
-          <aside
-            v-if="!isDesktop && inspectedRole && !mobileSheetOpen"
-            class="role-inspector-drawer iv-role-drawer liquid-glass-sheet"
-            :style="roleCardStyle(inspectedRole)"
-            aria-label="角色画像与发言详情"
-          >
-          <div class="role-drawer-head">
-            <div class="role-drawer-identity">
-              <span class="iv-avatar-ring">
-                <img
-                  v-if="avatarImage(inspectedRole)"
-                  :src="avatarImage(inspectedRole)"
-                  :alt="inspectedRole.name"
-                  class="avatar-img avatar-md"
-                />
-                <span v-else class="avatar-circle avatar-md iv-avatar-fallback">
-                  {{ shortRoleName(inspectedRole.name).slice(0, 1) }}
-                </span>
-              </span>
-              <div class="role-drawer-meta">
-                <div class="iv-role-title-row">
-                  <strong class="role-drawer-name">{{ inspectedRole.name }}</strong>
-                  <span v-if="inspectedRoleTheme" class="iv-stance-badge">{{ inspectedRoleTheme.stanceTag }}</span>
-                </div>
-                <span class="role-drawer-exp">{{ inspectedRole.expertise }}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              class="icon-btn"
-              data-role-drawer-close
-              aria-label="关闭角色详情"
-              @click="inspectedRoleId = null"
-            >
-              <AppIcon :icon="X" />
-            </button>
-          </div>
-
-          <div class="role-drawer-scroll">
-            <div v-if="inspectedRoleTheme" class="iv-role-persona-box">
-              <div class="iv-role-intro-head">
-                <span class="role-section-kicker">角色自述与思考立场</span>
-                <button
-                  v-if="ttsState.supported"
-                  type="button"
-                  class="iv-mini-action"
-                  :class="{ 'is-playing': ttsState.speakingKey === `preview:${inspectedRole.id}` }"
-                  @click="toggleRolePreviewTts(inspectedRole)"
-                >
-                  <AppIcon :icon="ttsState.speakingKey === `preview:${inspectedRole.id}` ? Stop : VolumeHigh" />
-                  <span>{{ ttsState.speakingKey === `preview:${inspectedRole.id}` ? '停止试听' : `听声线 · ${inspectedRoleTheme.voiceProfile.toneLabel}` }}</span>
-                </button>
-              </div>
-              <p class="iv-role-self-intro">“{{ inspectedRoleTheme.selfIntro }}”</p>
-              <div class="iv-role-bounds">
-                <p><strong>切入视角：</strong>{{ inspectedRoleTheme.angle }}</p>
-                <p><strong>专业边界：</strong>{{ inspectedRole.knowledgeBoundary || inspectedRoleTheme.avoid }}</p>
-              </div>
+      <!-- Context & Progress Popover (toggled from topbar Sliders button, matches 06-interview-progress.png) -->
+      <Transition v-bind="contextMotion">
+        <div v-if="showContext" class="meeting-context-popover liquid-glass-sheet">
+          <div class="meeting-context-head">
+            <span>访谈背景与进度</span>
+            <div class="iv-ctx-head-tools">
               <button
-                v-if="inspectedRole.type === 'teacher' && mode !== 'replay'"
+                v-if="ttsState.supported"
                 type="button"
-                class="iv-mention-cta"
-                @click="selectMentionTeacher(inspectedRole)"
+                class="iv-mini-pill liquid-glass-pill"
+                :class="{ 'is-active': ttsState.autoSpeak }"
+                @click="setAutoSpeak(!ttsState.autoSpeak)"
               >
-                <span>@点名 {{ shortRoleName(inspectedRole.name) }} 回应当前问题</span>
-                <AppIcon :icon="ArrowRight" />
+                <AppIcon :icon="ttsState.autoSpeak ? VolumeHigh : VolumeMute" />
+                <span>{{ ttsState.autoSpeak ? '连播开' : '连播' }}</span>
+              </button>
+              <button
+                v-if="ttsState.supported"
+                type="button"
+                class="iv-mini-pill liquid-glass-pill"
+                @click="cycleTtsRate"
+              >
+                <span>{{ ttsState.rateMultiplier }}x</span>
+              </button>
+              <button type="button" class="icon-btn" aria-label="关闭背景" @click="toggleContext">
+                <AppIcon :icon="X" />
               </button>
             </div>
-
-            <div v-if="inspectedRoleChanges.length" class="role-state-box">
-              <span class="role-section-kicker">本场认知演变 ({{ inspectedRoleChanges.length }})</span>
-              <ul class="role-change-list">
-                <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item">
-                  <span class="role-change-seq">
-                    第 {{ sc.round }} 轮<template v-if="sc.isSupplement"> · 补充</template>
-                  </span>
-                  <span>{{ sc.field }}：{{ sc.after }}</span>
-                  <span v-if="sc.confidencePct !== null" class="iv-conf-tag">{{ sc.confidencePct }}%</span>
-                </li>
-              </ul>
-            </div>
-
-            <div class="role-turns-box">
-              <span class="role-section-kicker">TA 的全部发言 ({{ inspectedRoleTurns.length }})</span>
-              <ul v-if="inspectedRoleTurns.length" class="role-turn-list">
-                <li
-                  v-for="turn in inspectedRoleTurns"
-                  :id="`role-turn-${turn.id}`"
-                  :key="turn.id"
-                  class="role-turn-card"
-                  :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
-                >
-                  <div class="role-turn-head">
-                    <span class="role-turn-topic">{{ turn.topic }}</span>
-                    <div class="iv-turn-head-actions">
-                      <span class="role-turn-seq" :class="{ 'is-supplement': turn.isSupplement }">
-                        第 {{ turnRoundNum(turn) }} 轮
-                      </span>
-                      <button
-                        v-if="ttsState.supported"
-                        type="button"
-                        class="iv-icon-chip"
-                        :class="{ 'is-playing': ttsState.speakingKey === `turn:${turn.id}` }"
-                        aria-label="朗读此条发言"
-                        @click="toggleTurnTts(turn)"
-                      >
-                        <AppIcon :icon="ttsState.speakingKey === `turn:${turn.id}` ? Stop : VolumeHigh" />
-                      </button>
-                    </div>
-                  </div>
-                  <p class="role-turn-text"><HighlightText :text="turn.text" :highlights="turn.highlightSpans?.length ? turn.highlightSpans : turn.highlights" /></p>
-                  <EvidenceLinks
-                    v-if="turn.decision.evidenceIds.length"
-                    :ids="turn.decision.evidenceIds"
-                    :evidence="evidencePool"
-                    :remote="mode === 'live'"
-                    :accent="inspectedRoleTheme?.accent"
-                    @open="(ev, evt) => openEvidence(ev, evt, turn)"
-                  />
-                  <div v-if="relatedCluesForTurn(turn.id).length" class="role-clue-row">
-                    <button
-                      v-for="clue in relatedCluesForTurn(turn.id)"
-                      :key="`${turn.id}-${clue.turnId}`"
-                      type="button"
-                      class="role-clue-chip"
-                      @click="jumpToRoleClue(clue)"
-                    >
-                      <img
-                        v-if="avatarImage(roles.get(clue.roleId))"
-                        :src="avatarImage(roles.get(clue.roleId))"
-                        :alt="clue.roleName"
-                        class="avatar-img avatar-xxs"
-                      />
-                      <span>{{ clue.label }} · {{ clue.roleName }} #{{ clue.seq }}</span>
-                      <AppIcon :icon="ArrowRight" />
-                    </button>
-                  </div>
-                </li>
-              </ul>
-              <p v-else class="meta-text">该角色尚未发言。</p>
-            </div>
           </div>
-        </aside>
-      </Transition>
-      </Teleport>
 
-      <!-- Desktop Permanent Right Workbench / Mobile Fullscreen Interactive Sheet -->
-      <Teleport to="body" :disabled="isDesktop">
-        <aside
-          v-if="isDesktop || mobileSheetOpen"
-          class="desktop-right-panel iv-workbench liquid-glass-sheet"
-          :class="{ 'is-mobile-sheet': !isDesktop }"
-          aria-label="圆桌实时工作区"
-        >
-        <!-- Workbench Top Tab Header -->
-        <header class="iv-wb-header">
-          <div class="iv-wb-tabs" role="tablist" aria-label="圆桌视角切换">
+          <div v-if="mode === 'replay' && replayCases.length > 1" class="iv-case-row" role="tablist" aria-label="切换精选案例">
             <button
+              v-for="(item, idx) in replayCases"
+              :key="item.snapshots[0].id"
               type="button"
               role="tab"
-              class="iv-wb-tab"
-              :class="{ 'is-active': !inspectedRole && activeTab === 'stream' }"
-              :aria-selected="!inspectedRole && activeTab === 'stream'"
-              @click="openWorkbenchTab('stream')"
+              class="iv-mini-pill liquid-glass-pill"
+              :class="{ 'is-active': item.snapshots[0].id === id }"
+              :aria-selected="item.snapshots[0].id === id"
+              @click="switchReplayCase(item.snapshots[0].id)"
             >
-              <AppIcon :icon="List" />
-              <span>实时对话流</span>
-              <span class="iv-tab-badge">{{ snapshot.turns.length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="iv-wb-tab"
-              :class="{ 'is-active': !inspectedRole && activeTab === 'control' }"
-              :aria-selected="!inspectedRole && activeTab === 'control'"
-              @click="openWorkbenchTab('control')"
-            >
-              <AppIcon :icon="Cpu" />
-              <span>画像控场台</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="iv-wb-tab"
-              :class="{ 'is-active': !inspectedRole && activeTab === 'compare' }"
-              :aria-selected="!inspectedRole && activeTab === 'compare'"
-              @click="openWorkbenchTab('compare')"
-            >
-              <AppIcon :icon="Users" />
-              <span>观点对比</span>
+              <span>0{{ idx + 1 }} · {{ item.tags?.[0] || item.title.slice(0, 6) }}</span>
             </button>
           </div>
 
-          <div class="iv-wb-header-actions">
-            <button
-              type="button"
-              class="iv-thinking-toggle-pill"
-              :class="{ 'is-active': showThinkingSummary }"
-              :aria-pressed="showThinkingSummary"
-              title="切换是否展开导师思考摘要与调度依据"
-              @click="toggleThinkingDisplay"
-            >
-              <AppIcon :icon="Lightbulb" />
-              <span>思考摘要</span>
-            </button>
-            <button
-              type="button"
-              class="iv-wb-icon-btn"
-              title="打开宽屏多角色发言泳道视图"
-              aria-label="打开多角色发言泳道视图"
-              @click="swimlaneOpen = true"
-            >
-              <AppIcon :icon="Sidebar" />
-            </button>
-            <button
-              v-if="!isDesktop"
-              type="button"
-              class="iv-wb-icon-btn"
-              data-transcript-close
-              aria-label="收起对话工作区"
-              @click="closeMobileSheet"
-            >
-              <AppIcon :icon="X" />
-            </button>
-          </div>
-        </header>
-
-        <!-- Desktop Inline Role Inspector View (when a 3D character is clicked on desktop) -->
-        <div v-if="isDesktop && inspectedRole && inspectedRoleTheme" class="iv-wb-body iv-inline-inspector" :style="roleCardStyle(inspectedRole)">
-          <div class="iv-inline-inspector-bar">
-            <button type="button" class="iv-back-chip" @click="inspectedRoleId = null">
-              <AppIcon :icon="ArrowLeft" />
-              <span>返回圆桌流</span>
-            </button>
-            <span class="iv-stance-badge">{{ inspectedRoleTheme.stanceTag }}</span>
-          </div>
-
-          <div class="iv-inspector-hero">
-            <span class="iv-avatar-ring">
-              <img
-                v-if="avatarImage(inspectedRole)"
-                :src="avatarImage(inspectedRole)"
-                :alt="inspectedRole.name"
-                class="avatar-img avatar-md"
-              />
-              <span v-else class="avatar-circle avatar-md iv-avatar-fallback">
-                {{ shortRoleName(inspectedRole.name).slice(0, 1) }}
-              </span>
-            </span>
-            <div class="iv-inspector-hero-meta">
-              <h3>{{ inspectedRole.name }}</h3>
-              <p>{{ inspectedRole.expertise }}</p>
-            </div>
-            <button
-              v-if="ttsState.supported"
-              type="button"
-              class="iv-mini-action"
-              :class="{ 'is-playing': ttsState.speakingKey === `preview:${inspectedRole.id}` }"
-              @click="toggleRolePreviewTts(inspectedRole)"
-            >
-              <AppIcon :icon="ttsState.speakingKey === `preview:${inspectedRole.id}` ? Stop : VolumeHigh" />
-              <span>{{ ttsState.speakingKey === `preview:${inspectedRole.id}` ? '停止' : inspectedRoleTheme.voiceProfile.toneLabel }}</span>
-            </button>
-          </div>
-
-          <div class="iv-role-persona-box">
-            <p class="iv-role-self-intro">“{{ inspectedRoleTheme.selfIntro }}”</p>
-            <div class="iv-role-bounds">
-              <p><strong>切入视角：</strong>{{ inspectedRoleTheme.angle }}</p>
-              <p><strong>专业边界：</strong>{{ inspectedRole.knowledgeBoundary || inspectedRoleTheme.avoid }}</p>
-            </div>
-            <button
-              v-if="inspectedRole.type === 'teacher' && mode !== 'replay'"
-              type="button"
-              class="iv-mention-cta"
-              @click="selectMentionTeacher(inspectedRole)"
-            >
-              <span>@点名 {{ shortRoleName(inspectedRole.name) }} 回应问题</span>
-              <AppIcon :icon="ArrowRight" />
-            </button>
-          </div>
-
-          <div v-if="inspectedRoleChanges.length" class="role-state-box">
-            <span class="role-section-kicker">本场认知演变 ({{ inspectedRoleChanges.length }})</span>
-            <ul class="role-change-list">
-              <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item">
-                <span class="role-change-seq">第 {{ sc.round }} 轮</span>
-                <span>{{ sc.field }}：{{ sc.after }}</span>
-                <span v-if="sc.confidencePct !== null" class="iv-conf-tag">{{ sc.confidencePct }}%</span>
-              </li>
-            </ul>
-          </div>
-
-          <div class="role-turns-box">
-            <span class="role-section-kicker">TA 的全部发言 ({{ inspectedRoleTurns.length }})</span>
-            <ul v-if="inspectedRoleTurns.length" class="role-turn-list">
-              <li
-                v-for="turn in inspectedRoleTurns"
-                :id="`role-turn-${turn.id}`"
-                :key="turn.id"
-                class="role-turn-card"
-                :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
-              >
-                <div class="role-turn-head">
-                  <span class="role-turn-topic">{{ turn.topic }}</span>
-                  <div class="iv-turn-head-actions">
-                    <span class="role-turn-seq">第 {{ turnRoundNum(turn) }} 轮</span>
-                    <button
-                      v-if="ttsState.supported"
-                      type="button"
-                      class="iv-icon-chip"
-                      :class="{ 'is-playing': ttsState.speakingKey === `turn:${turn.id}` }"
-                      aria-label="朗读此条发言"
-                      @click="toggleTurnTts(turn)"
-                    >
-                      <AppIcon :icon="ttsState.speakingKey === `turn:${turn.id}` ? Stop : VolumeHigh" />
-                    </button>
-                  </div>
-                </div>
-                <p class="role-turn-text"><HighlightText :text="turn.text" :highlights="turn.highlightSpans?.length ? turn.highlightSpans : turn.highlights" /></p>
-                <EvidenceLinks
-                  v-if="turn.decision.evidenceIds.length"
-                  :ids="turn.decision.evidenceIds"
-                  :evidence="evidencePool"
-                  :remote="mode === 'live'"
-                  :accent="inspectedRoleTheme.accent"
-                  @open="(ev, evt) => openEvidence(ev, evt, turn)"
-                />
-                <div v-if="relatedCluesForTurn(turn.id).length" class="role-clue-row">
-                  <button
-                    v-for="clue in relatedCluesForTurn(turn.id)"
-                    :key="`${turn.id}-${clue.turnId}`"
-                    type="button"
-                    class="role-clue-chip"
-                    @click="jumpToRoleClue(clue)"
-                  >
-                    <span>{{ clue.label }} · {{ clue.roleName }} #{{ clue.seq }}</span>
-                    <AppIcon :icon="ArrowRight" />
-                  </button>
-                </div>
-              </li>
-            </ul>
-            <p v-else class="meta-text">该角色尚未发言。</p>
-          </div>
-        </div>
-
-        <!-- TAB 1: Real-Time Differentiated Multi-Persona Stream -->
-        <template v-else-if="activeTab === 'stream'">
-          <div class="iv-filter-bar" role="tablist" aria-label="按角色筛选发言">
-            <button
-              type="button"
-              role="tab"
-              class="iv-filter-all"
-              :class="{ 'is-active': transcriptFilterRoleId === null }"
-              :aria-selected="transcriptFilterRoleId === null"
-              @click="transcriptFilterRoleId = null"
-            >
-              全部 ({{ snapshot.turns.length }})
-            </button>
-            <button
-              v-for="role in sceneRoles"
-              :key="role.id"
-              type="button"
-              role="tab"
-              class="iv-filter-role"
-              :class="{ 'is-active': transcriptFilterRoleId === role.id }"
-              :style="roleCardStyle(role)"
-              :aria-selected="transcriptFilterRoleId === role.id"
-              @click="transcriptFilterRoleId = transcriptFilterRoleId === role.id ? null : role.id"
-            >
-              <span class="iv-filter-dot" aria-hidden="true" />
-              <span>{{ shortRoleName(role.name) }}</span>
-            </button>
-          </div>
-
-          <div ref="streamScrollEl" class="iv-wb-body iv-stream-list">
-            <article
-              v-for="turn in filteredTranscriptTurns"
-              :id="`turn-${turn.id}`"
-              :key="turn.id"
-              class="iv-turn-card"
-              :class="{
-                'is-student': roles.get(turn.roleId)?.type === 'student',
-                'is-latest': latestTurn?.id === turn.id,
-                'is-speaking-tts': ttsState.speakingKey === `turn:${turn.id}`,
-              }"
-              :style="roleCardStyle(roles.get(turn.roleId))"
-            >
-              <div :id="`heading-${turn.id}`" class="iv-turn-head" tabindex="-1">
-                <button
-                  type="button"
-                  class="iv-turn-author"
-                  @click="inspectedRoleId = turn.roleId"
-                >
-                  <span class="iv-avatar-ring">
-                    <img
-                      v-if="avatarImage(roles.get(turn.roleId))"
-                      :src="avatarImage(roles.get(turn.roleId))"
-                      :alt="roles.get(turn.roleId)?.name ?? '参与者'"
-                      class="avatar-img avatar-xs"
-                    />
-                    <span v-else class="avatar-circle avatar-xs iv-avatar-fallback">
-                      {{ shortRoleName(roles.get(turn.roleId)?.name ?? '角').slice(0, 1) }}
-                    </span>
-                  </span>
-                  <span class="iv-author-meta">
-                    <strong class="iv-author-name">{{ shortRoleName(roles.get(turn.roleId)?.name ?? '参与者') }}</strong>
-                    <span class="iv-stance-mini">{{ roleThemeById(turn.roleId).stanceTag }}</span>
-                  </span>
-                </button>
-
-                <div class="iv-turn-badges">
-                  <span
-                    class="iv-action-badge"
-                    :style="{
-                      color: getActionBadge(turn.decision.action, Boolean(turn.isSupplement)).accent,
-                      background: isDarkTheme
-                        ? getActionBadge(turn.decision.action, Boolean(turn.isSupplement)).darkSoftBg
-                        : getActionBadge(turn.decision.action, Boolean(turn.isSupplement)).softBg,
-                    }"
-                  >
-                    {{ getActionBadge(turn.decision.action, Boolean(turn.isSupplement)).label }}
-                  </span>
-                  <span class="iv-round-tag" :class="{ 'is-supplement': turn.isSupplement }">
-                    第 {{ turnRoundNum(turn) }} 轮
-                  </span>
-                </div>
-              </div>
-
-              <!-- Cross-Role Interaction Clues & Topic -->
-              <div class="iv-turn-submeta">
-                <span class="iv-topic-pill">{{ turn.topic }}</span>
-                <button
-                  v-for="clue in relatedCluesForTurn(turn.id).slice(0, 1)"
-                  :key="`${turn.id}-${clue.turnId}`"
-                  type="button"
-                  class="iv-clue-inline"
-                  @click="jumpToTurn(clue.turnId)"
-                >
-                  <span>{{ clue.label }} · @{{ clue.roleName }}</span>
-                </button>
-              </div>
-
-              <!-- Full Readable Statement with Semantic Layering (问题 / 讨论 / 结论) -->
-              <div class="iv-turn-text iv-turn-blocks">
-                <SpeechBlocks
-                  :text="turn.text"
-                  :student="roles.get(turn.roleId)?.type === 'student'"
-                  :highlight-spans="turn.highlightSpans"
-                  :highlights="turn.highlights"
-                />
-              </div>
-
-              <!-- Inline Persona State Evolution Capsules -->
-              <div v-if="turn.stateChanges?.length" class="iv-state-changes">
-                <div v-for="(sc, scIdx) in turn.stateChanges" :key="scIdx" class="iv-state-pill">
-                  <AppIcon :icon="Sparkles" />
-                  <span>
-                    <strong>画像更新 · {{ sc.field }}：</strong>{{ typeof sc.after === 'string' ? sc.after : JSON.stringify(sc.after) }}
-                  </span>
-                  <span v-if="typeof sc.confidence === 'number'" class="iv-conf-tag">
-                    {{ Math.round(sc.confidence * 100) }}%
-                  </span>
-                </div>
-              </div>
-
-              <!-- RAG Evidence Links (upgraded component with role accent & live remote flag) -->
-              <EvidenceLinks
-                v-if="turn.decision.evidenceIds.length"
-                :ids="turn.decision.evidenceIds"
-                :evidence="evidencePool"
-                :remote="mode === 'live'"
-                :accent="roleThemeById(turn.roleId).accent"
-                @open="(ev, evt) => openEvidence(ev, evt, turn)"
-              />
-
-              <!-- Compact Persona-Gate Scheduling & Thinking Summary Trace Bar -->
-              <div
-                v-if="turn.thinkingSummary || turn.decision.reason"
-                class="iv-gate-mini"
-                :class="{
-                  'is-emotion': parseSpeakerGateReason(turn.decision.reason).emotionEscalated,
-                  'is-thinking-open': showThinkingSummary,
-                }"
-              >
-                <button
-                  type="button"
-                  class="iv-gate-mini-toggle"
-                  data-turn-detail
-                  :aria-expanded="showThinkingSummary || selectedTurn === turn.id"
-                  @click="toggleDetails(turn.id)"
-                >
-                  <AppIcon :icon="Lightbulb" />
-                  <span class="iv-gate-mini-summary">
-                    {{ turn.thinkingSummary || parseSpeakerGateReason(turn.decision.reason).triggerSummary }}
-                  </span>
-                  <span class="iv-gate-more">{{ (showThinkingSummary || selectedTurn === turn.id) ? '收起' : '调度详情' }}</span>
-                </button>
-
-                <Transition name="fade-slide">
-                  <div v-if="showThinkingSummary || selectedTurn === turn.id" class="iv-gate-expanded">
-                    <p v-if="turn.thinkingSummary" class="iv-thinking-summary-line">
-                      <strong>思考摘要：</strong>{{ turn.thinkingSummary }}
-                    </p>
-                    <p v-if="turn.decision.reason" class="iv-gate-raw">{{ turn.decision.reason }}</p>
-                    <div
-                      v-if="parseSpeakerGateReason(turn.decision.reason).skippedRoles.length"
-                      class="iv-gate-skip-row"
-                    >
-                      <span class="iv-gate-skip-kicker">本轮旁听：</span>
-                      <span
-                        v-for="sk in parseSpeakerGateReason(turn.decision.reason).skippedRoles"
-                        :key="sk.name"
-                        class="iv-gate-skip-chip"
-                      >
-                        {{ sk.name }}（{{ sk.reason }}）
-                      </span>
-                    </div>
-                  </div>
-                </Transition>
-              </div>
-
-              <!-- Turn Footer Actions: TTS Voice + Micro-Feedback + Quick @Mention -->
-              <div class="iv-turn-actions">
-                <button
-                  v-if="ttsState.supported"
-                  type="button"
-                  class="iv-turn-act-btn"
-                  :class="{ 'is-playing': ttsState.speakingKey === `turn:${turn.id}` }"
-                  @click="toggleTurnTts(turn)"
-                >
-                  <AppIcon :icon="ttsState.speakingKey === `turn:${turn.id}` ? Stop : VolumeHigh" />
-                  <span>
-                    {{ ttsState.speakingKey === `turn:${turn.id}` ? '停止朗读' : roleThemeById(turn.roleId).voiceProfile.toneLabel }}
-                  </span>
-                </button>
-
-                <template v-if="roles.get(turn.roleId)?.type === 'teacher'">
-                  <button
-                    type="button"
-                    class="iv-turn-act-btn"
-                    :class="{ 'is-active': turnReaction(turn.id).helpful }"
-                    :aria-pressed="turnReaction(turn.id).helpful"
-                    @click="handleToggleTurnReaction(turn.id, 'helpful')"
-                  >
-                    <AppIcon :icon="ThumbsUp" />
-                    <span>有启发</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    class="iv-turn-act-btn"
-                    :class="{ 'is-active-dig': turnReaction(turn.id).digDeeper }"
-                    :aria-pressed="turnReaction(turn.id).digDeeper"
-                    @click="handleToggleTurnReaction(turn.id, 'dig_deeper')"
-                  >
-                    <AppIcon :icon="SearchPlus" />
-                    <span>想深挖</span>
-                  </button>
-
-                  <button
-                    v-if="mode !== 'replay'"
-                    type="button"
-                    class="iv-turn-act-btn is-mention-btn"
-                    :class="{ 'is-active': targetMentionRoleId === turn.roleId }"
-                    @click="selectMentionTeacher(roles.get(turn.roleId) ?? null)"
-                  >
-                    <span>@追问 TA</span>
-                  </button>
-                </template>
-              </div>
-            </article>
-
-            <div v-if="snapshot.convergenceNote" class="iv-convergence-banner" role="status">
-              <AppIcon :icon="Sparkles" />
-              <span>{{ snapshot.convergenceNote }}</span>
-            </div>
-
-            <div v-if="!filteredTranscriptTurns.length" class="iv-empty-list">
-              <p>当前筛选角色尚未发言，可点击「全部」或推进下一轮。</p>
-            </div>
-          </div>
-        </template>
-
-        <!-- TAB 2: Persona-Driven Roundtable Control Console -->
-        <div v-else-if="activeTab === 'control'" class="iv-wb-body">
           <ProgressDetails
-            :progress="snapshot.progress"
-            :config="snapshot.config"
             :snapshot="snapshot"
             :roles="sceneRoles"
             :mode="mode"
@@ -1661,396 +949,229 @@ onUnmounted(() => {
             :configured-topology="configuredTopology"
             :active-turn="selectedTurnObj ?? latestTurn"
             :selected-filter-role-id="transcriptFilterRoleId"
-            :target-mention-role-id="targetMentionRoleId"
+            :target-mention-role-id="targetMentionRoleId || null"
             @filter-role="handleFilterRoleFromControl"
             @mention-role="handleMentionFromControl"
             @select-turn="jumpToTurn"
           />
         </div>
+      </Transition>
 
-        <!-- TAB 3: Multi-Mentor Viewpoint Comparison -->
-        <div v-else class="iv-wb-body iv-compare-view">
-          <div class="iv-compare-intro">
-            <strong>多导师立场与观点交锋对比</strong>
-            <p>同一份学生画像下，每位导师基于不同评价标准与专业边界给出差异化判断。</p>
+      <!-- Network / Poll Warning Toast -->
+      <div v-if="warning && !failed" class="meeting-warning liquid-glass-bar" role="status">
+        <span>{{ warning }}</span>
+        <button type="button" class="ppc-glass-chip" @click="live.refresh()">刷新</button>
+      </div>
+
+      <!-- Focused Follow-up & Quick Directive Panel (uses liquid-glass-sheet + SelectMenu) -->
+      <Transition v-bind="contextMotion">
+        <div v-if="followOpen && (mode === 'local' || canSubmitLiveSupplement)" class="follow-panel liquid-glass-sheet">
+          <div class="meeting-context-head" style="margin-bottom: 10px;">
+            <span>指定导师追问与引导</span>
+            <button type="button" class="icon-btn" aria-label="关闭追问面板" @click="followOpen = false">
+              <AppIcon :icon="X" />
+            </button>
           </div>
 
-          <div class="iv-compare-grid">
-            <article
-              v-for="group in viewpointComparisonGroups"
-              :key="group.role.id"
-              class="iv-compare-card"
-              :style="roleCardStyle(group.role)"
-            >
-              <div class="iv-compare-card-head">
-                <div class="iv-compare-author">
-                  <span class="iv-avatar-ring">
-                    <img
-                      v-if="avatarImage(group.role)"
-                      :src="avatarImage(group.role)"
-                      :alt="group.role.name"
-                      class="avatar-img avatar-xs"
-                    />
-                    <span v-else class="avatar-circle avatar-xs iv-avatar-fallback">
-                      {{ group.shortName.slice(0, 1) }}
-                    </span>
-                  </span>
-                  <div>
-                    <strong>{{ group.role.name }}</strong>
-                    <div class="iv-compare-tags">
-                      <span class="iv-stance-mini">{{ group.theme.stanceTag }}</span>
-                      <span v-if="group.hasSwitchOrGuard" class="iv-guard-mini">切题 / 护航</span>
-                    </div>
-                  </div>
-                </div>
+          <div class="iv-follow-row">
+            <SelectMenu id="follow-role" v-model="targetMentionRoleId" label="回应导师" :options="followRoleOptions" />
+          </div>
 
+          <div class="iv-directive-pills">
+            <button
+              v-for="item in QUICK_DIRECTIVES"
+              :key="item.key"
+              type="button"
+              class="iv-mini-pill liquid-glass-pill"
+              :disabled="mode === 'live' && (supplementSubmitting || !online)"
+              @click="triggerQuickDirective(item)"
+            >
+              <AppIcon :icon="Sparkles" />
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
+        </div>
+      </Transition>
+
+      <!-- Half-Height Role Inspector Drawer (opened by tapping any 3D character) -->
+      <Teleport to="body">
+        <Transition v-bind="sheetMotion">
+          <aside
+            v-if="inspectedRole && !fullLogOpen"
+            class="role-inspector-drawer liquid-glass-sheet"
+            aria-label="角色详情与发言"
+          >
+            <div class="role-drawer-head">
+              <div class="role-drawer-identity">
+                <img
+                  v-if="avatarImage(inspectedRole)"
+                  :src="avatarImage(inspectedRole)"
+                  :alt="inspectedRole.name"
+                  class="avatar-img avatar-md"
+                />
+                <span v-else class="avatar-circle avatar-md" :class="avatarTone(inspectedRole)">
+                  {{ avatarChar(inspectedRole) }}
+                </span>
+                <div class="role-drawer-meta">
+                  <strong class="role-drawer-name">{{ inspectedRole.name }}</strong>
+                  <span class="role-drawer-exp">{{ inspectedRole.expertise }}</span>
+                </div>
+              </div>
+              <div class="iv-ctx-head-tools">
                 <button
                   v-if="ttsState.supported"
                   type="button"
-                  class="iv-icon-chip"
-                  :class="{ 'is-playing': ttsState.speakingKey === `preview:${group.role.id}` }"
-                  :title="`试听${group.shortName}的${group.theme.voiceProfile.toneLabel}声线`"
-                  @click="toggleRolePreviewTts(group.role)"
+                  class="icon-btn"
+                  :aria-label="ttsState.speakingKey === `preview:${inspectedRole.id}` ? '停止试听' : '试听声线'"
+                  @click="toggleRolePreviewTts(inspectedRole)"
                 >
-                  <AppIcon :icon="ttsState.speakingKey === `preview:${group.role.id}` ? Stop : VolumeHigh" />
+                  <AppIcon :icon="ttsState.speakingKey === `preview:${inspectedRole.id}` ? Stop : VolumeHigh" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  data-role-drawer-close
+                  aria-label="关闭角色详情"
+                  @click="inspectedRoleId = null"
+                >
+                  <AppIcon :icon="X" />
                 </button>
               </div>
+            </div>
 
-              <div class="iv-compare-angle">
-                <p><strong>核心视角：</strong>{{ group.theme.angle }}</p>
-                <p><strong>严守边界：</strong>{{ group.theme.avoid }}</p>
+            <div class="role-drawer-scroll">
+              <div class="role-state-box liquid-glass">
+                <span class="role-section-kicker">角色画像与关注边界</span>
+                <p v-if="inspectedRoleTheme?.selfIntro" class="role-boundary-text">「{{ inspectedRoleTheme.selfIntro }}」</p>
+                <p class="role-boundary-text">{{ inspectedRole.knowledgeBoundary }}</p>
+                <button
+                  v-if="inspectedRole.type === 'teacher' && mode !== 'replay'"
+                  type="button"
+                  class="iv-mini-pill liquid-glass-pill"
+                  style="margin-top: 8px;"
+                  @click="selectMentionTeacher(inspectedRole)"
+                >
+                  <span>@点名 {{ shortRoleName(inspectedRole.name) }} 回应</span>
+                  <AppIcon :icon="ArrowRight" />
+                </button>
+                <ul v-if="inspectedRoleChanges.length" class="role-change-list">
+                  <li v-for="(sc, idx) in inspectedRoleChanges" :key="idx" class="role-change-item liquid-glass">
+                    <span class="role-change-seq">第 {{ sc.seq }} 轮</span>
+                    <span>{{ sc.field }}：{{ sc.after }}</span>
+                  </li>
+                </ul>
               </div>
 
-              <div v-if="group.turns.length" class="iv-compare-turns">
-                <div
-                  v-for="t in group.turns"
-                  :key="t.id"
-                  class="iv-compare-point"
-                >
-                  <div class="iv-compare-point-head">
-                    <span>第 {{ turnRoundNum(t) }} 轮 · {{ t.topic }}</span>
-                    <button type="button" class="iv-link-mini" @click="jumpToTurn(t.id)">定位原话</button>
-                  </div>
-                  <p class="iv-compare-point-text">
-                    <HighlightText
-                      :text="t.text"
-                      :highlights="t.highlightSpans?.length ? t.highlightSpans : t.highlights"
+              <div class="role-turns-box">
+                <span class="role-section-kicker">TA 的全部发言 ({{ inspectedRoleTurns.length }})</span>
+                <ul v-if="inspectedRoleTurns.length" class="role-turn-list">
+                  <li
+                    v-for="turn in inspectedRoleTurns"
+                    :id="`role-turn-${turn.id}`"
+                    :key="turn.id"
+                    class="role-turn-card liquid-glass"
+                    :class="{ 'is-focused': focusedRoleTurnId === turn.id }"
+                  >
+                    <div class="role-turn-head">
+                      <span class="role-turn-topic">{{ turn.topic }}</span>
+                      <div class="iv-ctx-head-tools">
+                        <span class="role-turn-seq" :class="{ 'is-supplement': turn.isSupplement }">
+                          第 {{ turnRoundNum(turn) }} 轮
+                        </span>
+                        <button
+                          v-if="ttsState.supported"
+                          type="button"
+                          class="transcript-detail-btn"
+                          aria-label="朗读发言"
+                          @click="toggleTurnTts(turn)"
+                        >
+                          <AppIcon :icon="ttsState.speakingKey === `turn:${turn.id}` ? Stop : VolumeHigh" />
+                        </button>
+                      </div>
+                    </div>
+                    <div class="iv-turn-blocks">
+                      <SpeechBlocks
+                        class="role-turn-text"
+                        :student="inspectedRole.type === 'student'"
+                        :highlight-spans="turn.highlightSpans"
+                        :highlights="turn.highlights"
+                        :text="turn.text"
+                      />
+                    </div>
+                    <EvidenceLinks
+                      v-if="turn.decision.evidenceIds.length"
+                      :ids="turn.decision.evidenceIds"
+                      :evidence="evidencePool"
+                      :remote="mode === 'live'"
+                      compact
+                      @open="(ev, evt) => openEvidence(ev, evt, turn)"
                     />
-                  </p>
-                </div>
-              </div>
-              <p v-else class="iv-compare-empty">本轮暂处于旁听状态，待触发相关画像议题或由你 @点名 切入。</p>
-
-              <div class="iv-compare-foot">
-                <span class="iv-compare-stat">发言 {{ group.turns.length }} 次 · 引用依据 {{ group.evidenceIds.length }} 份</span>
-                <button
-                  v-if="mode !== 'replay'"
-                  type="button"
-                  class="iv-mini-action"
-                  @click="selectMentionTeacher(group.role)"
-                >
-                  <span>@点名追问</span>
-                </button>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        <!-- Sticky Workbench Control & Composer Footer (Desktop Permanent + Mobile Sheet Footer) -->
-        <footer class="iv-wb-footer">
-          <!-- Failed Live Session Recovery (ALWAYS rendered when status === 'failed') -->
-          <div v-if="mode === 'live' && failed" class="iv-failed-box" role="alert">
-            <div class="iv-failed-head">
-              <AppIcon :icon="AlertTriangle" />
-              <div>
-                <strong>实时生成中断</strong>
-                <p>{{ snapshot.failure?.message || warning || '服务连接或推理中途中断，已完成的轮次已保留。' }}</p>
+                    <div v-if="relatedCluesForTurn(turn.id).length" class="role-clue-row">
+                      <button
+                        v-for="clue in relatedCluesForTurn(turn.id)"
+                        :key="`${turn.id}-${clue.turnId}`"
+                        type="button"
+                        class="role-clue-chip"
+                        @click="jumpToRoleClue(clue)"
+                      >
+                        <img
+                          v-if="avatarImage(roles.get(clue.roleId))"
+                          :src="avatarImage(roles.get(clue.roleId))"
+                          :alt="clue.roleName"
+                          class="avatar-img avatar-xxs"
+                        />
+                        <span>{{ clue.label }} · {{ clue.roleName }} #{{ clue.seq }}</span>
+                        <AppIcon :icon="ArrowRight" />
+                      </button>
+                    </div>
+                  </li>
+                </ul>
+                <p v-else class="meta-text">该角色尚未发言。</p>
               </div>
             </div>
-            <div class="iv-failed-actions">
-              <button
-                v-if="live.canResume.value"
-                type="button"
-                class="btn btn-primary iv-btn-sm"
-                :disabled="resuming || !online"
-                @click="live.resume()"
-              >
-                <AppIcon :icon="Play" />
-                <span>{{ resuming ? '正在继续生成…' : '继续生成' }}</span>
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary iv-btn-sm"
-                :disabled="loading || !online"
-                @click="live.refresh()"
-              >
-                <AppIcon :icon="Refresh" />
-                <span>重新拉取状态</span>
-              </button>
-              <RouterLink class="btn btn-secondary iv-btn-sm" :to="{ name: 'setup' }">
-                <span>重开一场圆桌</span>
-              </RouterLink>
-            </div>
-          </div>
-
-          <!-- Persona-Driven Moderation Bar (@Mention + 3 High-Value Quick Directives) -->
-          <div
-            v-if="mode === 'local' || canSubmitLiveSupplement"
-            class="iv-control-strip"
-          >
-            <div class="iv-mention-row" role="group" aria-label="点名定向导师回应">
-              <span class="iv-strip-label">@点名</span>
-              <button
-                type="button"
-                class="iv-mention-chip"
-                :class="{ 'is-active': targetMentionRoleId === null }"
-                @click="targetMentionRoleId = null"
-              >
-                {{ mode === 'live' ? '自动安排' : '全体评估' }}
-              </button>
-              <button
-                v-for="teacher in teacherRoles"
-                :key="teacher.id"
-                type="button"
-                class="iv-mention-chip"
-                :class="{ 'is-active': targetMentionRoleId === teacher.id }"
-                :style="roleCardStyle(teacher)"
-                @click="selectMentionTeacher(teacher)"
-              >
-                <i class="iv-chip-dot" aria-hidden="true" />
-                <span>@{{ shortRoleName(teacher.name) }}</span>
-              </button>
-            </div>
-
-            <div class="iv-directive-row" aria-label="快捷深度引导">
-              <button
-                v-for="item in QUICK_DIRECTIVES"
-                :key="item.key"
-                type="button"
-                class="iv-directive-chip"
-                :disabled="mode === 'live' && (supplementSubmitting || !online)"
-                @click="triggerQuickDirective(item)"
-              >
-                <AppIcon :icon="Sparkles" />
-                <span>{{ item.label }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Local Mode Composer & Controls (Never locks after follow-up + explicit Finalize button) -->
-          <template v-if="mode === 'local'">
-            <LiquidComposer
-              v-model="followUpInput"
-              :placeholder="composerPlaceholder"
-              submit-aria-label="发送追问"
-              :rows="1"
-              @submit="() => sendFollowUp()"
-            >
-              <template #left>
-                <template v-if="!completed">
-                  <button type="button" class="ppc-glass-chip" @click="playing ? pause() : play()">
-                    <AppIcon :icon="playing ? Pause : Play" />
-                    <span>{{ playing ? '暂停' : '播放' }}</span>
-                  </button>
-                  <button type="button" class="ppc-glass-chip" @click="step">
-                    <AppIcon :icon="SkipNext" />
-                    <span>下一轮</span>
-                  </button>
-                  <button type="button" class="ppc-glass-chip iv-finalize-chip" @click="finalizeLocalAndGoResult">
-                    <span>生成结案报告</span>
-                    <AppIcon :icon="ArrowRight" />
-                  </button>
-                </template>
-                <RouterLink v-else class="ppc-glass-chip iv-finalize-chip" :to="{ name: 'result', params: { mode, id } }">
-                  <span>查看结案报告</span>
-                  <AppIcon :icon="ArrowRight" />
-                </RouterLink>
-                <button type="button" class="ppc-glass-chip" aria-label="重新开始" title="重新开始" @click="restart">
-                  <AppIcon :icon="Refresh" />
-                </button>
-              </template>
-            </LiquidComposer>
-          </template>
-
-          <!-- Replay Mode Full Showcase Controls (Play/Pause, Speed, Restart, Frame Jump, Report) -->
-          <div v-else-if="mode === 'replay'" class="iv-replay-footer">
-            <div v-if="replayTotalFrames > 2" class="iv-frame-scrubber" aria-label="按话轮进度跳转">
-              <button
-                v-for="idx in replayTotalFrames - 1"
-                :key="idx"
-                type="button"
-                class="iv-frame-dot"
-                :class="{
-                  'is-passed': idx <= replayCurrentFrame,
-                  'is-current': idx === replayCurrentFrame,
-                }"
-                :aria-label="`跳到第 ${idx} 条发言`"
-                :title="`跳到第 ${idx} 条发言`"
-                @click="jumpReplayFrame(idx)"
-              />
-            </div>
-
-            <div class="meeting-dock-actions">
-              <template v-if="completed">
-                <RouterLink class="btn btn-primary meeting-primary-btn" :to="{ name: 'result', params: { mode, id } }">
-                  <span>查看结案报告</span>
-                  <AppIcon :icon="ArrowRight" />
-                </RouterLink>
-                <button type="button" class="ppc-glass-chip meeting-step-chip" @click="restart">
-                  <AppIcon :icon="Refresh" />
-                  <span>重播</span>
-                </button>
-              </template>
-              <template v-else>
-                <button type="button" class="btn btn-primary meeting-primary-btn" @click="playing ? pause() : play()">
-                  <AppIcon :icon="playing ? Pause : Play" />
-                  <span>{{ playing ? '暂停演示' : '自动演示' }}</span>
-                </button>
-                <button type="button" class="ppc-glass-chip meeting-step-chip" @click="step">
-                  <AppIcon :icon="SkipNext" />
-                  <span>下一条</span>
-                </button>
-                <button
-                  type="button"
-                  class="ppc-glass-chip meeting-icon-chip"
-                  title="切换演示倍速"
-                  @click="cyclePlaybackSpeed"
-                >
-                  <span>{{ playbackSpeed }}x</span>
-                </button>
-                <button
-                  type="button"
-                  class="ppc-glass-chip meeting-icon-chip"
-                  aria-label="重新开始"
-                  title="重新开始"
-                  @click="restart"
-                >
-                  <AppIcon :icon="Refresh" />
-                </button>
-              </template>
-            </div>
-          </div>
-
-          <!-- Live Mode Pause / Follow-up / Resume & Completed Composer -->
-          <div v-else-if="canSubmitLiveSupplement" class="meeting-live-dock">
-            <div class="iv-live-control-row">
-              <span
-                class="ppc-glass-chip meeting-live-chip"
-                :class="{ 'is-paused': isPaused }"
-                role="status"
-              >
-                <MetaballLoader v-if="waitingForLive || followingUp" :size="16" :speed="1.2" />
-                <span>{{ (waitingForLive || isPaused || completed || followingUp || pausing) ? liveStatus : '联网后继续同步' }}</span>
-              </span>
-
-              <div class="iv-live-control-btns">
-                <button
-                  v-if="snapshot.status === 'running' && !isPaused"
-                  type="button"
-                  class="ppc-glass-chip iv-pause-btn"
-                  :disabled="pausing || followingUp || !online"
-                  @click="handleLivePause"
-                >
-                  <AppIcon :icon="Pause" />
-                  <span>{{ pausing ? '暂停中…' : '暂停并追问' }}</span>
-                </button>
-
-                <button
-                  v-if="isPaused"
-                  type="button"
-                  class="btn btn-primary iv-btn-sm"
-                  :disabled="resuming || followingUp || !online"
-                  @click="handleLiveResume"
-                >
-                  <AppIcon :icon="Play" />
-                  <span>{{ resuming ? '继续中…' : '继续会议' }}</span>
-                </button>
-
-                <RouterLink
-                  v-if="completed"
-                  class="btn btn-primary iv-btn-sm"
-                  :to="{ name: 'result', params: { mode, id } }"
-                >
-                  <span>查看结案报告</span>
-                  <AppIcon :icon="ArrowRight" />
-                </RouterLink>
-              </div>
-            </div>
-
-            <LiquidComposer
-              v-model="supplementInput"
-              :placeholder="composerPlaceholder"
-              submit-aria-label="发送追问"
-              :disabled="supplementSubmitting || followingUp || !online"
-              :rows="1"
-              @submit="() => sendLiveSupplement()"
-            />
-            <p
-              v-if="supplementNotice"
-              class="meeting-supplement-notice"
-              :class="{ 'is-error': supplementError }"
-              role="status"
-            >
-              {{ supplementNotice }}
-            </p>
-          </div>
-
-          <!-- Live Mode Fallback Completed -->
-          <div v-else-if="completed" class="meeting-dock-actions">
-            <RouterLink class="btn btn-primary meeting-primary-btn" :to="{ name: 'result', params: { mode, id } }">
-              <span>查看结案报告</span>
-              <AppIcon :icon="ArrowRight" />
-            </RouterLink>
-          </div>
-        </footer>
-      </aside>
+          </aside>
+        </Transition>
       </Teleport>
 
-      <!-- Mobile Compact Floating Bottom Dock (when mobileSheetOpen is false) -->
+      <!-- Floating Bottom Dock (matches 05-interview-dialogue.png) -->
       <div
-        v-if="!isDesktop && !mobileSheetOpen && !inspectedRole"
-        class="meeting-bottom-dock iv-mobile-dock liquid-glass-sheet"
+        v-if="!fullLogOpen && !inspectedRole"
+        class="meeting-bottom-dock liquid-glass-sheet"
         @touchstart.passive="onDockTouchStart"
         @touchend="onDockTouchEnd"
       >
-        <div class="iv-mobile-quick-tabs">
-          <button type="button" class="iv-mobile-qtab" @click="openWorkbenchTab('stream')">
+        <button
+          type="button"
+          class="transcript-pull-handle"
+          aria-label="展开全部对话记录"
+          @click="openFullLog('stream')"
+        >
+          <span class="pull-pill-bar" aria-hidden="true" />
+          <span class="pull-handle-label">
             <AppIcon :icon="AngleUp" />
-            <span>对话流 ({{ snapshot.turns.length }})</span>
+            <span>全部记录 ({{ snapshot.turns.length }})</span>
+          </span>
+        </button>
+
+        <!-- Failed Live Session Recovery -->
+        <div v-if="mode === 'live' && failed" class="meeting-dock-actions" role="alert">
+          <button
+            v-if="live.canResume.value"
+            type="button"
+            class="btn btn-primary meeting-primary-btn"
+            :disabled="resuming || !online"
+            @click="live.resume()"
+          >
+            <AppIcon :icon="Play" />
+            <span>{{ resuming ? '继续生成中…' : '继续生成' }}</span>
           </button>
-          <button type="button" class="iv-mobile-qtab" @click="openWorkbenchTab('control')">
-            <AppIcon :icon="Cpu" />
-            <span>画像控场</span>
-          </button>
-          <button type="button" class="iv-mobile-qtab" @click="openWorkbenchTab('compare')">
-            <AppIcon :icon="Users" />
-            <span>观点对比</span>
+          <button type="button" class="ppc-glass-chip meeting-step-chip" :disabled="loading || !online" @click="live.refresh()">
+            <AppIcon :icon="Refresh" />
+            <span>重试</span>
           </button>
         </div>
 
-        <!-- Mobile Failed Recovery -->
-        <div v-if="mode === 'live' && failed" class="iv-failed-box is-compact" role="alert">
-          <p class="iv-failed-compact-msg">{{ snapshot.failure?.message || warning || '本次生成中断' }}</p>
-          <div class="iv-failed-actions">
-            <button
-              v-if="live.canResume.value"
-              type="button"
-              class="btn btn-primary iv-btn-sm"
-              :disabled="resuming || !online"
-              @click="live.resume()"
-            >
-              <span>{{ resuming ? '重试中…' : '继续生成' }}</span>
-            </button>
-            <button type="button" class="btn btn-secondary iv-btn-sm" :disabled="loading || !online" @click="live.refresh()">
-              <span>重新拉取</span>
-            </button>
-            <RouterLink class="btn btn-secondary iv-btn-sm" :to="{ name: 'setup' }">
-              <span>重开圆桌</span>
-            </RouterLink>
-          </div>
-        </div>
-
-        <!-- Mobile Local Composer -->
+        <!-- Local Mode Dock -->
         <LiquidComposer
           v-else-if="mode === 'local'"
           v-model="followUpInput"
@@ -2069,86 +1190,89 @@ onUnmounted(() => {
                 <AppIcon :icon="SkipNext" />
                 <span>下一轮</span>
               </button>
-              <button type="button" class="ppc-glass-chip iv-finalize-chip" @click="finalizeLocalAndGoResult">
-                <span>结案报告</span>
+              <button type="button" class="ppc-glass-chip" @click="finalizeLocalAndGoResult">
+                <span>结案</span>
               </button>
             </template>
-            <RouterLink v-else class="ppc-glass-chip iv-finalize-chip" :to="{ name: 'result', params: { mode, id } }">
-              <span>查看报告</span>
+            <RouterLink v-else class="ppc-glass-chip" :to="{ name: 'result', params: { mode, id } }">
+              <span>查看结果</span>
               <AppIcon :icon="ArrowRight" />
             </RouterLink>
-            <button type="button" class="ppc-glass-chip" aria-label="重新开始" @click="restart">
-              <AppIcon :icon="Refresh" />
+            <button
+              type="button"
+              class="ppc-glass-chip"
+              :aria-expanded="followOpen"
+              aria-label="指定导师与快捷引导"
+              @click="followOpen = !followOpen"
+            >
+              <AppIcon :icon="Sliders" />
+              <span v-if="targetMentionRole">@{{ shortRoleName(targetMentionRole.name) }}</span>
             </button>
           </template>
         </LiquidComposer>
 
-        <!-- Mobile Replay Actions -->
+        <!-- Replay Mode Dock (exact 05-interview-dialogue.png layout) -->
         <div v-else-if="mode === 'replay'" class="meeting-dock-actions">
           <template v-if="completed">
             <RouterLink class="btn btn-primary meeting-primary-btn" :to="{ name: 'result', params: { mode, id } }">
-              <span>查看结案报告</span>
+              <span>查看结果</span>
               <AppIcon :icon="ArrowRight" />
             </RouterLink>
-            <button type="button" class="ppc-glass-chip meeting-icon-chip" aria-label="重新播放" @click="restart">
+            <button type="button" v-press class="ppc-glass-chip meeting-step-chip" @click="restart">
               <AppIcon :icon="Refresh" />
+              <span>重播</span>
             </button>
           </template>
           <template v-else>
-            <button type="button" class="btn btn-primary meeting-primary-btn" @click="playing ? pause() : play()">
+            <button type="button" v-press class="btn btn-primary meeting-primary-btn" @click="playing ? pause() : play()">
               <AppIcon :icon="playing ? Pause : Play" />
-              <span>{{ playing ? '暂停' : '自动演示' }}</span>
+              <span>{{ playing ? '暂停播放' : '继续播放' }}</span>
             </button>
-            <button type="button" class="ppc-glass-chip meeting-step-chip" @click="step">
+            <button type="button" v-press class="ppc-glass-chip meeting-step-chip" @click="step">
               <AppIcon :icon="SkipNext" />
-              <span>下一条</span>
+              <span>下一轮</span>
             </button>
-            <button type="button" class="ppc-glass-chip meeting-icon-chip" @click="cyclePlaybackSpeed">
+            <button type="button" class="ppc-glass-chip meeting-icon-chip" title="切换倍速" @click="cyclePlaybackSpeed">
               <span>{{ playbackSpeed }}x</span>
-            </button>
-            <button type="button" class="ppc-glass-chip meeting-icon-chip" aria-label="重新开始" @click="restart">
-              <AppIcon :icon="Refresh" />
             </button>
           </template>
         </div>
 
-        <!-- Mobile Live Pause / Follow-up / Resume -->
+        <!-- Live Mode Dock (Pause / Resume / Follow-up) -->
         <div v-else-if="canSubmitLiveSupplement" class="meeting-live-dock">
-          <div class="iv-live-control-row">
-            <span class="ppc-glass-chip meeting-live-chip" :class="{ 'is-paused': isPaused }" role="status">
-              <MetaballLoader v-if="waitingForLive || followingUp" :size="16" :speed="1.2" />
+          <div class="iv-live-mini-row">
+            <span class="ppc-glass-chip meeting-live-chip" role="status">
+              <MetaballLoader v-if="waitingForLive || followingUp" :size="14" :speed="1.2" />
               <span>{{ (waitingForLive || isPaused || completed || followingUp || pausing) ? liveStatus : '联网后继续同步' }}</span>
             </span>
 
-            <div class="iv-live-control-btns">
+            <div class="iv-live-mini-btns">
               <button
                 v-if="snapshot.status === 'running' && !isPaused"
                 type="button"
-                class="ppc-glass-chip iv-pause-btn"
+                class="ppc-glass-chip"
                 :disabled="pausing || followingUp || !online"
                 @click="handleLivePause"
               >
                 <AppIcon :icon="Pause" />
-                <span>{{ pausing ? '暂停中…' : '暂停并追问' }}</span>
+                <span>{{ pausing ? '暂停中' : '暂停' }}</span>
               </button>
-
               <button
                 v-if="isPaused"
                 type="button"
-                class="btn btn-primary iv-btn-sm"
+                class="btn btn-primary iv-compact-btn"
                 :disabled="resuming || followingUp || !online"
                 @click="handleLiveResume"
               >
                 <AppIcon :icon="Play" />
-                <span>{{ resuming ? '继续中…' : '继续会议' }}</span>
+                <span>{{ resuming ? '继续中' : '继续' }}</span>
               </button>
-
               <RouterLink
                 v-if="completed"
-                class="btn btn-primary iv-btn-sm"
+                class="btn btn-primary iv-compact-btn"
                 :to="{ name: 'result', params: { mode, id } }"
               >
-                <span>结案报告</span>
+                <span>查看结果</span>
                 <AppIcon :icon="ArrowRight" />
               </RouterLink>
             </div>
@@ -2161,34 +1285,48 @@ onUnmounted(() => {
             :disabled="supplementSubmitting || followingUp || !online"
             :rows="1"
             @submit="() => sendLiveSupplement()"
-          />
+          >
+            <template #left>
+              <button
+                type="button"
+                class="ppc-glass-chip"
+                :aria-expanded="followOpen"
+                aria-label="指定导师与快捷引导"
+                @click="followOpen = !followOpen"
+              >
+                <AppIcon :icon="Sliders" />
+                <span>{{ targetMentionRole ? `@${shortRoleName(targetMentionRole.name)}` : '指定导师' }}</span>
+              </button>
+            </template>
+          </LiquidComposer>
+
           <p v-if="supplementNotice" class="meeting-supplement-notice" :class="{ 'is-error': supplementError }" role="status">
             {{ supplementNotice }}
           </p>
         </div>
 
-        <!-- Mobile Live Completed -->
         <div v-else class="meeting-dock-actions">
           <RouterLink v-if="completed" class="btn btn-primary meeting-primary-btn" :to="{ name: 'result', params: { mode, id } }">
-            <span>查看结案报告</span>
+            <span>查看结果</span>
             <AppIcon :icon="ArrowRight" />
           </RouterLink>
           <span v-else class="accent-value" role="status">{{ liveStatus }}</span>
         </div>
       </div>
 
-      <!-- Wide Fullscreen Swimlane Timeline Overlay -->
-      <Teleport to="body">
-        <Transition name="sheet-up">
+      <!-- Fullscreen Liquid-Glass Transcript / Viewpoint Compare / Swimlane Overlay -->
+      <Teleport to="body" :disabled="isDesktop">
+        <Transition v-bind="sheetMotion">
           <div
-            v-if="swimlaneOpen"
-            class="meeting-transcript-overlay iv-swimlane-modal"
+            v-if="fullLogOpen"
+            class="meeting-transcript-overlay iv-workbench"
+            :class="{ 'is-mobile-sheet': !isDesktop }"
             role="dialog"
             aria-modal="true"
-            aria-label="多角色发言泳道视图"
+            aria-label="全部对话记录"
           >
             <div class="transcript-top-bar">
-              <div class="transcript-filter-avatars" role="tablist" aria-label="按角色高亮泳道">
+              <div class="transcript-filter-avatars" role="tablist" aria-label="按角色筛选">
                 <button
                   type="button"
                   role="tab"
@@ -2197,7 +1335,7 @@ onUnmounted(() => {
                   :aria-selected="transcriptFilterRoleId === null"
                   @click="transcriptFilterRoleId = null"
                 >
-                  全部角色
+                  全部
                 </button>
                 <button
                   v-for="role in sceneRoles"
@@ -2206,9 +1344,8 @@ onUnmounted(() => {
                   role="tab"
                   class="transcript-avatar-btn"
                   :class="{ 'is-active': transcriptFilterRoleId === role.id }"
-                  :style="{ borderColor: transcriptFilterRoleId === role.id ? roleTheme(role).accent : undefined }"
                   :aria-selected="transcriptFilterRoleId === role.id"
-                  :aria-label="`高亮${role.name}`"
+                  :aria-label="`筛选${role.name}`"
                   @click="transcriptFilterRoleId = transcriptFilterRoleId === role.id ? null : role.id"
                 >
                   <img
@@ -2217,8 +1354,8 @@ onUnmounted(() => {
                     :alt="role.name"
                     class="avatar-img avatar-xs"
                   />
-                  <span v-else class="avatar-circle avatar-xs iv-avatar-fallback" :style="{ background: roleTheme(role).accent }">
-                    {{ shortRoleName(role.name).slice(0, 1) }}
+                  <span v-else class="avatar-circle avatar-xs" :class="avatarTone(role)">
+                    {{ avatarChar(role) }}
                   </span>
                 </button>
               </div>
@@ -2226,76 +1363,95 @@ onUnmounted(() => {
               <div class="transcript-top-actions">
                 <button
                   type="button"
+                  class="transcript-mode-btn liquid-glass-pill"
+                  :class="{ 'is-active': overlayView === 'compare' }"
+                  aria-label="多导师观点对比"
+                  title="多导师观点对比"
+                  @click="overlayView = overlayView === 'compare' ? 'stream' : 'compare'"
+                >
+                  <AppIcon :icon="Users" />
+                </button>
+                <button
+                  type="button"
+                  class="transcript-mode-btn liquid-glass-pill"
+                  :class="{ 'is-active': overlayView === 'swimlane' }"
+                  aria-label="泳道视图"
+                  title="泳道视图"
+                  @click="overlayView = overlayView === 'swimlane' ? 'stream' : 'swimlane'"
+                >
+                  <AppIcon :icon="Sidebar" />
+                </button>
+                <button
+                  type="button"
+                  class="transcript-mode-btn liquid-glass-pill"
+                  :class="{ 'is-active': showThinkingSummary }"
+                  aria-label="切换思考摘要"
+                  title="切换思考摘要"
+                  @click="toggleThinkingDisplay"
+                >
+                  <AppIcon :icon="Lightbulb" />
+                </button>
+                <button
+                  type="button"
                   class="transcript-close-btn liquid-glass-pill"
                   data-transcript-close
-                  aria-label="关闭泳道视图"
-                  @click="swimlaneOpen = false"
+                  aria-label="关闭记录"
+                  @click="closeFullLog"
                 >
                   <AppIcon :icon="X" />
                 </button>
               </div>
             </div>
 
-            <div class="swimlane-scroll-wrap" aria-label="竖向发言泳道视图">
-              <div
-                class="swimlane-vgrid"
-                :style="{ '--lane-roles': Math.max(1, sceneRoles.length) }"
-              >
+            <!-- Replay Scrubber inside Overlay -->
+            <div v-if="mode === 'replay' && replayTotalFrames > 2" class="iv-scrubber-bar">
+              <button
+                v-for="idx in replayTotalFrames - 1"
+                :key="idx"
+                type="button"
+                class="iv-frame-dot"
+                :class="{ 'is-passed': idx <= replayCurrentFrame, 'is-current': idx === replayCurrentFrame }"
+                :aria-label="`跳到第 ${idx} 条发言`"
+                @click="jumpReplayFrame(idx)"
+              />
+            </div>
+
+            <!-- VIEW 1: Swimlane -->
+            <div v-if="overlayView === 'swimlane'" class="swimlane-scroll-wrap" aria-label="竖向发言泳道视图">
+              <div class="swimlane-vgrid" :style="{ '--lane-roles': Math.max(1, sceneRoles.length) }">
                 <div class="swimlane-vheader">
                   <div class="swimlane-vcorner">轮次</div>
                   <div
                     v-for="role in sceneRoles"
                     :key="`vh-${role.id}`"
-                    class="swimlane-vrole-head iv-swim-head"
-                    :style="roleCardStyle(role)"
+                    class="swimlane-vrole-head"
                     :class="{ 'is-dimmed': transcriptFilterRoleId !== null && transcriptFilterRoleId !== role.id }"
                   >
-                    <img
-                      v-if="avatarImage(role)"
-                      :src="avatarImage(role)"
-                      :alt="role.name"
-                      class="avatar-img avatar-xs"
-                    />
-                    <span v-else class="avatar-circle avatar-xs iv-avatar-fallback">
-                      {{ shortRoleName(role.name).slice(0, 1) }}
-                    </span>
+                    <img v-if="avatarImage(role)" :src="avatarImage(role)" :alt="role.name" class="avatar-img avatar-xs" />
+                    <span v-else class="avatar-circle avatar-xs" :class="avatarTone(role)">{{ avatarChar(role) }}</span>
                     <span class="swimlane-role-name">{{ shortRoleName(role.name) }}</span>
-                    <span class="iv-swim-stance">{{ roleTheme(role).stanceTag }}</span>
                   </div>
                 </div>
 
-                <div
-                  v-for="turn in snapshot.turns"
-                  :key="`vrow-${turn.id}`"
-                  class="swimlane-vrow"
-                >
-                  <div class="swimlane-vseq" :class="{ 'is-supplement': turn.isSupplement }">
-                    <span>第{{ turnRoundNum(turn) }}轮</span>
-                    <span v-if="turn.isSupplement" class="swimlane-vsupp">补充</span>
-                  </div>
+                <div v-for="turn in snapshot.turns" :key="`vrow-${turn.id}`" class="swimlane-vrow">
+                  <div class="swimlane-vseq" :class="{ 'is-supplement': turn.isSupplement }">#{{ turnRoundNum(turn) }}</div>
                   <div
                     v-for="role in sceneRoles"
                     :key="`vcell-${turn.id}-${role.id}`"
                     class="swimlane-vcell"
                     :class="{ 'is-dimmed': transcriptFilterRoleId !== null && transcriptFilterRoleId !== role.id }"
                   >
-                    <div
-                      v-if="turn.roleId === role.id"
-                      class="swimlane-card iv-swim-card liquid-glass"
-                      :style="roleCardStyle(role)"
-                    >
-                      <button
-                        type="button"
-                        class="swimlane-card-main"
-                        @click="jumpToTurn(turn.id)"
-                      >
+                    <div v-if="turn.roleId === role.id" class="swimlane-card liquid-glass">
+                      <button type="button" class="swimlane-card-main" @click="jumpToTurn(turn.id)">
                         <span class="swimlane-card-topic">{{ turn.topic }}</span>
-                        <span class="swimlane-card-text">
-                          <HighlightText
-                            :text="turn.text"
-                            :highlights="turn.highlightSpans?.length ? turn.highlightSpans : turn.highlights"
-                          />
-                        </span>
+                        <SpeechBlocks
+                          class="swimlane-card-text"
+                          preview="lane"
+                          :student="role.type === 'student'"
+                          :highlight-spans="turn.highlightSpans"
+                          :highlights="turn.highlights"
+                          :text="turn.text"
+                        />
                       </button>
                       <div v-if="turn.decision.evidenceIds.length" class="swimlane-ev-list">
                         <button
@@ -2306,7 +1462,7 @@ onUnmounted(() => {
                           @click.stop="openEvidence(ev, $event, turn)"
                         >
                           <AppIcon :icon="FileText" />
-                          <span>{{ ev.label || '引用依据' }}</span>
+                          <span>{{ ev.label || '引用清单' }}</span>
                         </button>
                       </div>
                     </div>
@@ -2315,6 +1471,165 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
+
+            <!-- VIEW 2: Multi-Teacher Viewpoint Compare -->
+            <div v-else-if="overlayView === 'compare'" class="transcript-scroll-body">
+              <div class="iv-compare-list">
+                <article
+                  v-for="group in viewpointComparisonGroups"
+                  :key="group.role.id"
+                  class="iv-compare-card liquid-glass"
+                >
+                  <div class="transcript-bubble-head">
+                    <span class="transcript-speaker">{{ group.role.name }}</span>
+                    <div class="transcript-head-right">
+                      <span class="transcript-seq">{{ group.theme.stanceTag }}</span>
+                      <button
+                        v-if="ttsState.supported"
+                        type="button"
+                        class="transcript-detail-btn"
+                        aria-label="试听声线"
+                        @click="toggleRolePreviewTts(group.role)"
+                      >
+                        <AppIcon :icon="ttsState.speakingKey === `preview:${group.role.id}` ? Stop : VolumeHigh" />
+                      </button>
+                    </div>
+                  </div>
+                  <p class="meta-text" style="margin: 4px 0 8px;">{{ group.theme.angle }}</p>
+                  <div v-if="group.turns.length" class="iv-compare-turns">
+                    <div v-for="t in group.turns" :key="t.id" class="iv-compare-turn">
+                      <div class="iv-compare-turn-head">
+                        <span>第 {{ turnRoundNum(t) }} 轮 · {{ t.topic }}</span>
+                        <button type="button" class="text-action-btn" @click="jumpToTurn(t.id)">定位原话</button>
+                      </div>
+                      <p class="iv-compare-turn-text">
+                        <HighlightText :text="t.text" :highlights="t.highlightSpans?.length ? t.highlightSpans : t.highlights" />
+                      </p>
+                    </div>
+                  </div>
+                  <p v-else class="meta-text">本轮暂处于旁听状态。</p>
+                </article>
+              </div>
+            </div>
+
+            <!-- VIEW 3: Dialogue Stream (exact 48b7404 glass bubbles) -->
+            <div v-else v-reveal="transcriptFilterRoleId" class="transcript-scroll-body">
+              <article
+                v-for="turn in filteredTranscriptTurns"
+                :id="`turn-${turn.id}`"
+                :key="turn.id"
+                class="transcript-msg-row"
+                :class="{ 'is-student': roles.get(turn.roleId)?.type === 'student' }"
+              >
+                <img
+                  v-if="avatarImage(roles.get(turn.roleId))"
+                  :src="avatarImage(roles.get(turn.roleId))"
+                  :alt="roles.get(turn.roleId)?.name ?? '参与者'"
+                  class="avatar-img avatar-sm transcript-avatar"
+                />
+                <span v-else class="avatar-circle avatar-sm" :class="avatarTone(roles.get(turn.roleId))">
+                  {{ avatarChar(roles.get(turn.roleId)) }}
+                </span>
+
+                <div class="transcript-bubble liquid-glass">
+                  <div :id="`heading-${turn.id}`" class="transcript-bubble-head" tabindex="-1">
+                    <span class="transcript-speaker">{{ roles.get(turn.roleId)?.name ?? '参与者' }}</span>
+                    <div class="transcript-head-right">
+                      <span class="transcript-seq" :class="{ 'is-supplement': turn.isSupplement }">
+                        第 {{ turnRoundNum(turn) }} 轮
+                      </span>
+                      <button
+                        v-if="ttsState.supported"
+                        type="button"
+                        class="transcript-detail-btn"
+                        aria-label="朗读此条发言"
+                        @click="toggleTurnTts(turn)"
+                      >
+                        <AppIcon :icon="ttsState.speakingKey === `turn:${turn.id}` ? Stop : VolumeHigh" />
+                      </button>
+                      <button
+                        type="button"
+                        class="transcript-detail-btn"
+                        data-turn-detail
+                        :aria-expanded="showThinkingSummary || selectedTurn === turn.id"
+                        aria-label="查看调度依据"
+                        @click="toggleDetails(turn.id)"
+                      >
+                        <AppIcon :icon="Lightbulb" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="iv-turn-blocks">
+                    <SpeechBlocks
+                      class="transcript-text"
+                      :student="roles.get(turn.roleId)?.type === 'student'"
+                      :highlight-spans="turn.highlightSpans"
+                      :highlights="turn.highlights"
+                      :text="turn.text"
+                    />
+                  </div>
+
+                  <EvidenceLinks
+                    v-if="turn.decision.evidenceIds.length"
+                    :ids="turn.decision.evidenceIds"
+                    :evidence="evidencePool"
+                    :remote="mode === 'live'"
+                    compact
+                    @open="(ev, evt) => openEvidence(ev, evt, turn)"
+                  />
+
+                  <div v-if="roles.get(turn.roleId)?.type === 'teacher'" class="iv-turn-foot-bar">
+                    <button
+                      type="button"
+                      class="iv-foot-chip"
+                      :class="{ 'is-active': turnReaction(turn.id).helpful }"
+                      @click="handleToggleTurnReaction(turn.id, 'helpful')"
+                    >
+                      <AppIcon :icon="ThumbsUp" />
+                      <span>有启发</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="iv-foot-chip"
+                      :class="{ 'is-active': turnReaction(turn.id).digDeeper }"
+                      @click="handleToggleTurnReaction(turn.id, 'dig_deeper')"
+                    >
+                      <AppIcon :icon="SearchPlus" />
+                      <span>想深挖</span>
+                    </button>
+                    <button
+                      v-if="mode !== 'replay'"
+                      type="button"
+                      class="iv-foot-chip"
+                      @click="selectMentionTeacher(roles.get(turn.roleId) ?? null)"
+                    >
+                      <span>@追问</span>
+                    </button>
+                  </div>
+
+                  <Transition v-bind="expandMotion">
+                    <div v-if="showThinkingSummary || selectedTurn === turn.id" class="transcript-decision">
+                      <p v-if="turn.thinkingSummary" class="transcript-reason">
+                        <strong>思考摘要：</strong>{{ turn.thinkingSummary }}
+                      </p>
+                      <p v-if="turn.decision.reason" class="transcript-reason">{{ turn.decision.reason }}</p>
+                      <p
+                        v-if="parseSpeakerGateReason(turn.decision.reason).skippedRoles.length"
+                        class="transcript-reason"
+                      >
+                        本轮旁听：{{ parseSpeakerGateReason(turn.decision.reason).skippedRoles.map((s) => `${s.name}（${s.reason}）`).join('；') }}
+                      </p>
+                    </div>
+                  </Transition>
+                </div>
+              </article>
+
+              <p v-if="snapshot.convergenceNote" class="meta-text" style="text-align: center; padding: 8px 0;">
+                {{ snapshot.convergenceNote }}
+              </p>
+              <p v-if="!filteredTranscriptTurns.length" class="transcript-empty">暂无相关发言记录</p>
+            </div>
           </div>
         </Transition>
       </Teleport>
@@ -2322,30 +1637,13 @@ onUnmounted(() => {
       <EvidenceDialog ref="evidenceDialog" />
     </template>
 
-    <!-- Empty / Loading / Error State when Snapshot Unavailable -->
     <div v-else class="meeting-empty-state liquid-glass-sheet">
       <p class="meta-text" role="status">
-        {{
-          mode === 'live'
-            ? (warning || (loading ? '正在连接圆桌场次…' : '等待同步圆桌场次…'))
-            : '找不到此圆桌项目，请新建圆桌或从「我的记录」打开。'
-        }}
+        {{ mode === 'live' ? (loading ? '正在查询场次…' : '等待查询场次…') : '找不到此圆桌项目，请从底部项目列表打开。' }}
       </p>
-      <div class="iv-empty-actions">
-        <button
-          v-if="mode === 'live' && online"
-          type="button"
-          class="btn btn-primary iv-btn-sm"
-          :disabled="loading"
-          @click="live.refresh()"
-        >
-          <AppIcon :icon="Refresh" />
-          <span>重新拉取状态</span>
-        </button>
-        <RouterLink class="btn btn-secondary iv-btn-sm" :to="{ name: 'setup' }">
-          <span>重开一场圆桌</span>
-        </RouterLink>
-      </div>
+      <RouterLink v-if="mode === 'live' && !online" class="btn btn-secondary" :to="{ name: 'setup' }">
+        返回新建页
+      </RouterLink>
     </div>
   </section>
 </template>

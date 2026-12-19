@@ -10,13 +10,16 @@ import {
   Layers,
   Login,
   Logout,
+  Moon,
   Refresh,
   Server,
   ShieldCheck,
   Sparkles,
+  Sun,
   User,
   X,
 } from 'reicon-vue'
+import { isDarkTheme, toggleTheme } from '../services/theme'
 import AppIcon from './AppIcon.vue'
 import { clearSyncedServerProjects, syncProjectsWithServer } from '../services/projects'
 import {
@@ -420,14 +423,25 @@ watch(activeTab, (tab) => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label="关闭设置抽屉"
-              @click="closeServerModeDrawer"
-            >
-              <AppIcon :icon="X" />
-            </button>
+            <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+              <button
+                type="button"
+                class="icon-btn"
+                :aria-label="isDarkTheme ? '切换到浅色外观' : '切换到深色外观'"
+                :title="isDarkTheme ? '切换到浅色外观' : '切换到深色外观'"
+                @click="toggleTheme"
+              >
+                <AppIcon :icon="isDarkTheme ? Sun : Moon" />
+              </button>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="关闭设置抽屉"
+                @click="closeServerModeDrawer"
+              >
+                <AppIcon :icon="X" />
+              </button>
+            </div>
           </header>
 
           <nav class="server-drawer-tabs" role="tablist" aria-label="设置分区">
