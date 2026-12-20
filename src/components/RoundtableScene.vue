@@ -334,6 +334,7 @@ function setLineElement(id: string, element: unknown) {
 
 function applySceneTheme(dark: boolean) {
   if (!scene || !renderer) return
+  campusSkins.setDark(dark)
   if (architecture?.partition) {
     architecture.partition.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial && obj.material.map === roomPanorama) {
@@ -888,6 +889,9 @@ function currentAzimuth() {
 }
 
 function cameraPresetForMode(mode: StageCameraMode): CameraPreset {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('portraitPair')) {
+    return { azimuth: 1.25, radius: 2.7, y: 1.39, targetX: -.77, targetY: .93, targetZ: .32, fov: 37 }
+  }
   const aspect = camera?.aspect || 0.5
   const baseFov = 46
   const halfWidth = mode === 'student-third-person' ? 0.78 : 1.10
@@ -1327,7 +1331,8 @@ function animate(time: number) {
     }
 
     const motionTurn = props.speechBubble?.turnId ?? props.sceneKey
-    perform(rig, action, emotion, motionTurn, targetYaw, time, delta, reducedMotion.matches)
+    perform(rig, action, emotion, motionTurn, targetYaw, time, delta, reducedMotion.matches,
+      props.speechBubble?.roleId === roleId ? props.speechBubble.text : '')
   }
 
   // Update tabletop speaker focus halo (colored dynamically per speaking persona!)
