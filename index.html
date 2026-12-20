@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f1">
+  <title data-i18n>Development Map · RoundTable</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand"><span class="brand-mark" data-icon="brand"></span> RoundTable</span>
+      <div class="topbar-actions">
+        <span class="prototype" data-i18n>Interactive prototype</span>
+        <div id="language-toggle" class="language-toggle" role="group" aria-label="Language" data-i18n-aria>
+          <button type="button" data-language="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-language="zh-CN" lang="zh-CN" aria-pressed="false">中文</button>
+        </div>
+        <button id="new-session" class="button primary new-session" type="button" hidden>
+          <span data-icon="plus"></span> <span data-i18n>New Session</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="maps-page" class="workspace maps-page" hidden>
+    <header class="page-intro"><h1 data-i18n>My Development Maps</h1></header>
+    <ul id="maps-list" class="maps-list"></ul>
+  </main>
+
+  <main id="map-page" class="workspace" hidden>
+    <header class="page-intro">
+      <a class="maps-back" href="./"><span data-icon="back"></span> <span data-i18n>Maps</span></a>
+      <div class="workspace-label"><span data-icon="compass"></span> <span data-i18n>Academic planning</span></div>
+      <h1 id="map-title">Machine Learning Path</h1>
+      <p data-i18n>Explore mentor recommendations and build on completed work.</p>
+    </header>
+
+    <div class="workspace-grid">
+      <section class="map-card" aria-labelledby="view-title">
+        <header class="map-header">
+          <div>
+            <button id="back" class="back" hidden><span data-icon="back"></span> <span data-i18n>Development Map</span></button>
+            <h2 id="view-title">Development Map</h2>
+            <p id="view-description">Select a session on the axis to compare its recommendations.</p>
+          </div>
+          <div class="focus-anchor">
+            <button id="focus-toggle" class="button focus-toggle" aria-expanded="false" aria-controls="focus-panel">
+              <span data-icon="filter"></span> <span data-i18n>Focus</span> <span id="filter-count" hidden></span>
+            </button>
+            <section id="focus-panel" class="focus-panel" aria-labelledby="focus-title" hidden>
+              <div class="panel-heading"><h3 id="focus-title" data-i18n>Focus filter</h3><button id="focus-done" class="icon-button" aria-label="Close focus filter" data-i18n-aria data-icon="close"></button></div>
+              <div id="focus-types" class="focus-types" role="group" aria-label="Filter type" data-i18n-aria>
+                <button type="button" data-filter="origin" data-i18n>Origin</button>
+                <button type="button" data-filter="path" data-i18n>Node path</button>
+                <button type="button" data-filter="current" data-i18n>Current</button>
+                <button type="button" data-filter="completed" data-i18n>Completed</button>
+              </div>
+              <div id="focus-options"></div>
+              <footer class="focus-footer"><span id="focus-summary" aria-live="polite"></span><button class="text-button" id="clear-focus" data-i18n>Clear filter</button></footer>
+            </section>
+          </div>
+        </header>
+
+        <div class="chart-tools">
+          <div id="map-tools" class="map-tools">
+            <div class="tool-group" aria-label="Map navigation" data-i18n-aria role="group">
+              <button class="tool-button" data-nav="overview"><span data-icon="overview"></span> <span data-i18n>Overview</span></button>
+              <button class="tool-button" data-nav="latest"><span data-icon="latest"></span> <span data-i18n>Latest</span></button>
+            </div>
+            <div class="zoom-group" aria-label="Map zoom" data-i18n-aria role="group">
+              <button class="tool-button zoom-button" data-nav="out" aria-label="Zoom out" data-i18n-aria data-icon="minus"></button>
+              <output id="zoom-level" aria-label="Zoom level" data-i18n-aria></output>
+              <button class="tool-button zoom-button" data-nav="in" aria-label="Zoom in" data-i18n-aria data-icon="plus"></button>
+            </div>
+          </div>
+
+          <div id="frontier-legend" class="legend frontier-legend" hidden>
+            <span><i class="legend-frontier"></i> <span data-i18n>Pareto frontier</span></span>
+          </div>
+        </div>
+
+        <div id="stage" class="stage" aria-label="Recommendation plot" data-i18n-aria>
+          <svg id="grid" class="plot-svg" aria-hidden="true"></svg>
+          <svg id="relationships" class="plot-svg plot-ink" aria-hidden="true"></svg>
+          <svg id="comparison" class="plot-svg plot-ink" aria-hidden="true"></svg>
+          <div id="marks" class="marks"></div>
+          <div id="session-ticks" class="session-ticks" role="group" aria-label="Compare recommendations by session" data-i18n-aria></div>
+        </div>
+
+        <footer id="map-legend" class="map-footer">
+          <div id="origin-legend" class="legend" aria-label="Origins" data-i18n-aria></div>
+          <div class="legend state-legend" aria-label="Task states" data-i18n-aria>
+            <span><i class="legend-current"></i> <span data-i18n>Current</span></span>
+            <span><i class="legend-completed" data-icon="check"></i> <span data-i18n>Completed</span></span>
+          </div>
+        </footer>
+      </section>
+
+      <aside id="detail" class="detail-card" aria-label="Recommendation details" data-i18n-aria></aside>
+    </div>
+    <div class="sr-only" id="announcement" role="status"></div>
+  </main>
+
+  <dialog id="continue-dialog" aria-labelledby="continue-title">
+    <form id="continue-form">
+      <header class="panel-heading">
+        <h2 id="continue-title" data-i18n>Continue Session</h2>
+        <button type="button" class="icon-button" data-close="continue-dialog" data-icon="close" aria-label="Close" data-i18n-aria></button>
+      </header>
+      <p class="dialog-copy" id="continue-source"></p>
+      <label for="initial-input" data-i18n>Initial input</label>
+      <textarea id="initial-input" rows="7" required></textarea>
+      <p class="field-hint" data-i18n>The prototype uses this input for a new mock session.</p>
+      <footer class="dialog-actions">
+        <button type="button" class="button" data-close="continue-dialog" data-i18n>Cancel</button>
+        <button id="start-session" type="submit" class="button primary"><span id="start-label">Start mock session</span> <span data-icon="arrow"></span></button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="session-results" aria-labelledby="session-results-title">
+    <header class="panel-heading">
+      <h2 id="session-results-title" data-i18n>Session complete</h2>
+      <button type="button" class="icon-button" data-close="session-results" data-icon="close" aria-label="Close" data-i18n-aria></button>
+    </header>
+    <p class="dialog-copy" id="session-results-copy"></p>
+    <ul id="session-recommendations" class="session-recommendations"></ul>
+    <p id="map-save-error" class="field-hint" role="alert" hidden data-i18n>This browser couldn’t save the new map. You can try again.</p>
+    <footer class="dialog-actions">
+      <button type="button" class="button" data-close="session-results" data-i18n>Done</button>
+      <button type="button" id="create-map" class="button primary" data-i18n>Create Development Map</button>
+    </footer>
+  </dialog>
+
+  <dialog id="overlap-dialog" aria-labelledby="overlap-title">
+    <header class="panel-heading">
+      <h2 id="overlap-title" data-i18n>Recommendations at this point</h2>
+      <button type="button" class="icon-button" data-close="overlap-dialog" data-icon="close" aria-label="Close" data-i18n-aria></button>
+    </header>
+    <div id="overlap-options" class="overlap-options"></div>
+  </dialog>
+</body>
+</html>

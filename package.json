@@ -1,0 +1,11 @@
+{
+  "name": "roundtable-map-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.js",
+    "build": "node build.js",
+    "preview": "node serve.js --dist",
+    "test": "node --test model.test.js"
+  }
+}
